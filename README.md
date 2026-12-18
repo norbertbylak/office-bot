@@ -1,9 +1,14 @@
 <h1 align="center">
-  <img src="docs/media/github-preview.png" width="100%" alt="Office Bot — Give your AI team a workflow and a schedule.">
+  <br>
+  <img src="docs/media/github-preview.png" width="100%" alt="Office Bot — Give your AI team a workflow and a schedule. Works with Codex and Claude Code.">
 </h1>
 <p align="center">
+  <img src="src/renderer/public/icon.png" width="92" alt="">
+</p>
+<p align="center">
   <strong>Build your own AI office.</strong> Open-source automation for macOS.<br>
-  Start with Mira, your office manager. Create agents for the work you do and give them a schedule.
+  Start with Mira, your office manager. Create agents for the work you do and give them a schedule.<br>
+  Use your existing ChatGPT or Claude subscription. No extra cost within your plan’s limits.
 </p>
 <p align="center">
   <a href="#run-on-macos">Run on macOS</a> ·
@@ -56,18 +61,20 @@ In our demo office, Ada groups duplicate reports. Theo checks the likely causes.
 
 ## Run on macOS
 
-This is a **source preview** for macOS 13+. Start with [Codex CLI](https://developers.openai.com/codex/cli/) signed in through ChatGPT, Node.js **24.24.0** and pnpm **10.32.1**. Office Bot uses your local CLI. You don’t paste an API key into the app.
+This is a **source preview** for macOS 13+. Install Node.js **24.24.0**, pnpm **10.32.1** and one of the following CLIs. Office Bot uses your local sign-in and doesn’t need an API key.
+
+- **[Codex CLI](https://developers.openai.com/codex/cli/)** — Run `codex login`, choose ChatGPT and check `codex login status`.
+- **[Claude Code](https://code.claude.com/docs/en/quickstart)** (experimental) — Run `claude auth login`, choose your Claude subscription and check `claude auth status`.
 
 Download the source or clone the repository. In its root directory, run
 
 ```sh
-codex login status
 pnpm install --frozen-lockfile
 pnpm build
 pnpm start
 ```
 
-If needed, run `codex login` and choose ChatGPT. Open Office Bot, select **Continue** and name your workspace. Review **Agent access** before selecting **Open office**. [Setup and troubleshooting](docs/getting-started.md)
+Open Office Bot, select **Continue** and name your workspace. Review **Agent access** before selecting **Open office**. [Setup and troubleshooting](docs/getting-started.md)
 
 > [!IMPORTANT]
 > Before your first message, expand **Agent access**. The defaults are **Full access**, **Automatic** and **Computer Use On**. An agent can change or delete files outside its folder without asking. For a first trial choose **Workspace**, **Ask when needed** and **Computer Use Off**. The CLI can send content to its provider. [How access and data sharing work](PRIVACY.md)
