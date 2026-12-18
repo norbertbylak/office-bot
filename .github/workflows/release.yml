@@ -12,6 +12,8 @@ jobs:
   build:
     if: github.actor == github.repository_owner && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == '1'
     uses: ./.github/workflows/check.yml
+    with:
+      release: true
 
   mac-sign:
     needs: build
