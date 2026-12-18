@@ -49,6 +49,10 @@ const statusReply = "Mira confirmed that the QA report is ready.";
 const discuss =
   "Discuss the title and description with Ada and create a ticket for my review before assignment.";
 const criterion = "Tab moves from the title to the description.";
+const followUp =
+  "@Mira Which channels did you check? Should we change anything?";
+const explanation =
+  "Stable and Preview both passed. I recommend keeping the current settings.";
 const table = [
   "| Name | Job title | Instructions to paste |",
   "| --- | --- | --- |",
@@ -203,6 +207,7 @@ function installCLI() {
         fragments,
         answer: { ...chat, workflow: null, reply: fragments.join("") },
       },
+      [followUp]: { answer: { reply: explanation } },
       "TASK-8": { reportFolder: true, answer: completed },
       "TASK-9": { reportFolder: true, answer: completed },
       "TASK-10": {
@@ -1537,6 +1542,24 @@ async function verify(page) {
   await button("Apply").press("Enter");
   await page.getByText("Gotowe", { exact: true }).first().waitFor();
   await capture("39-language");
+  await button("Zadania").click();
+  await page.getByRole("button", { name: /^Gotowe \d/ }).click();
+  await page
+    .locator("details")
+    .getByRole("button", { name: /TASK-10.*Verify release/ })
+    .click();
+  const plDialog = page.getByRole("dialog");
+  const comment = plDialog.getByRole("textbox", { name: "Dodaj komentarz" });
+  await comment.fill("@Mir");
+  await page.getByRole("option", { name: /Mira/ }).click();
+  await comment.pressSequentially("Które kanały sprawdziłaś?");
+  await button("Zapytaj @Mira").waitFor();
+  assert.match(await plDialog.ariaSnapshot(), /textbox "Dodaj komentarz"/);
+  await waitForDialogAnimation(plDialog);
+  await capture("61-ask-pl");
+  await comment.clear();
+  await page.keyboard.press("Escape");
+  assert.equal((await ticket(10)).status, "done");
   assert.deepEqual(errors, []);
   console.log("PASS", { narrow, wide, output });
 }
@@ -1558,7 +1581,9 @@ async function verifyTicketHistory(page, capture, ticket) {
   await button("Add attachment").click();
   await button("Remove icon.png").waitFor();
   await button("Create ticket").click();
-  const card = page.getByRole("button", { name: /TASK-10.*Verify release/ });
+  const card = page
+    .locator("details")
+    .getByRole("button", { name: /TASK-10.*Verify release/ });
   await card.waitFor();
   assert.equal(await button("Start TASK-10").count(), 0);
   const stage = (label) =>
@@ -1791,6 +1816,38 @@ async function verifyTicketHistory(page, capture, ticket) {
   await capture("50-returned");
   await draft.clear();
   await page.keyboard.press("Escape");
+
+  // Asking on a completed ticket used to leave a passive note. Manually
+  // requeuing it ran the original assignment again and hid the answer in Done.
+  await card.click();
+  await draft.fill("@Mir");
+  await page.getByRole("option", { name: /Mira/, selected: true }).waitFor();
+  await draft.press("Tab");
+  await draft.pressSequentially(followUp.slice("@Mira ".length));
+  const ask = button("Ask Mira");
+  await ask.waitFor();
+  assert.match(await dialog.ariaSnapshot(), /textbox "Add comment"/);
+  assert.match(await dialog.ariaSnapshot(), /button "Ask Mira"/);
+  await waitForDialogAnimation(dialog);
+  await capture("58-ask");
+  await draft.press("Meta+Enter");
+  await dialog.locator("li").getByText(explanation, { exact: true }).waitFor();
+  await button("Mark as done").waitFor();
+  const answered = await ticket(10);
+  assert.equal(answered.chat.thread, interrupted.chat.thread);
+  assert.equal(answered.status, "todo");
+  assert.equal(answered.agentId, "me");
+  assert.equal(answered.activity.at(-2).text, followUp);
+  assert.equal(answered.activity.at(-1).text, explanation);
+  await capture("59-reply");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Open \d/ }).click();
+  await card.getByText("Reply from Mira").waitFor();
+  await capture("60-returned-ticket");
+  await card.click();
+  await button("Mark as done").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal((await ticket(10)).status, "done");
 }
 
 let app;

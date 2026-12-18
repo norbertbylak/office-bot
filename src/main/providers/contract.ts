@@ -35,7 +35,7 @@ export interface ProviderTurn {
   activity: (step: WorkStep) => void;
 }
 
-export class MissingSession extends Error {}
+export class SessionUnavailable extends Error {}
 
 export class ProviderFailure extends Error {
   constructor(readonly status: Exclude<RunStatus, "running" | "complete">) {

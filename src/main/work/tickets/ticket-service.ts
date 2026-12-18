@@ -3,10 +3,12 @@ import { trimWithMentions } from "../../mentions";
 import type { ProjectAccessService } from "../../workspace/project-access";
 import type { DatabaseSync } from "node:sqlite";
 import { chatLimits, type SendRequest } from "#shared/chat/conversation";
-import type { WorkAnswer } from "#shared/work/board";
+import type { TicketComment, WorkAnswer } from "#shared/work/board";
 import {
   appendActivity,
+  canAskAgent,
   outputQuestion,
+  questionRecipient,
   resolveConsultation,
 } from "#shared/work/decision";
 import type { Revision } from "#shared/work/revision";
@@ -22,7 +24,11 @@ import {
   type TicketDraft,
   type TicketStatus,
 } from "#shared/work/tickets";
-import { projectForPeer, projectAccess } from "#shared/workspace/locations";
+import {
+  privateSpace,
+  projectForPeer,
+  projectAccess,
+} from "#shared/workspace/locations";
 import {
   referencingTicket,
   sameProject,
@@ -231,13 +237,10 @@ export class TicketService {
   }
 
   comment(
-    expected: Revision,
-    position: number,
-    text: string,
-    authorId: string | null = null,
-    mentions?: Ticket["mentions"],
+    { type, current, position, text, mentions }: TicketComment,
+    authorId: string | null,
   ) {
-    const ticket = this.tickets.current(expected);
+    const ticket = this.tickets.current(current);
     const history = ticket.activity ?? [];
     if (
       ticket.approval ||
@@ -247,15 +250,35 @@ export class TicketService {
       text.length > ticketLimits.comment
     )
       throw new Error("Invalid comment");
+    const entry = {
+      authorId,
+      text: text.trim(),
+      ...trimWithMentions(text, mentions),
+    };
+    if (type === "askTicket") {
+      const target = questionRecipient(entry.text, entry.mentions);
+      if (authorId !== null || !canAskAgent(ticket) || !target)
+        throw new TicketConflict();
+      const agentId = target.agentId;
+      const project = retainedProject(ticket, agentId) ?? privateSpace(agentId);
+      this.access.require({ agentId, project });
+      this.tickets.update(ticket, {
+        status: "todo",
+        agentId,
+        project,
+        chat: ticket.chat?.agentId === agentId ? ticket.chat : null,
+        activity: appendActivity(ticket, {
+          ...entry,
+          kind: "ask",
+          toId: agentId,
+        }),
+      });
+      return;
+    }
     // Appending a note must not invalidate an in-flight job's revision.
     this.tickets.save({
       ...ticket,
-      activity: appendActivity(ticket, {
-        kind: "comment",
-        authorId,
-        text: text.trim(),
-        ...trimWithMentions(text, mentions),
-      }),
+      activity: appendActivity(ticket, { ...entry, kind: "comment" }),
     });
   }
 

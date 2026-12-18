@@ -9,6 +9,7 @@ import { useDraft } from "../../../shared/workspace/drafts";
 import { useTranslation } from "react-i18next";
 import { Ticket as TicketIcon, Pause } from "lucide-react";
 import { revisionOf } from "#shared/work/revision";
+import { ownerReply } from "#shared/work/decision";
 import {
   ticketLimits,
   ticketLocked,
@@ -152,6 +153,15 @@ function EditTicket({
   const invalid =
     incompatible || (draft.status === "done" && waiting.length > 0);
   const mine = draft.agentId === officeOwnerId;
+  const replyFirst = saved && ownerReply(saved);
+  const discussion = saved && (
+    <TicketDiscussion
+      ticket={saved}
+      assignments={assignments}
+      allowComments
+      dirty={dirty}
+    />
+  );
   const queue = Boolean(!mine && draft.agentId && draft.status === "todo");
   const patch = (change: Partial<TicketDraft>) =>
     setDraft({ ...draft, ...change });
@@ -219,6 +229,7 @@ function EditTicket({
                 value={draft.title}
                 onChange={(title) => patch({ title })}
               />
+              {replyFirst && discussion}
               {saved?.status === "blocked" &&
                 saved.agentId &&
                 saved.agentId !== officeOwnerId && (
@@ -331,14 +342,7 @@ function EditTicket({
                   {t(incompatible ? "jobs.invalidLink" : "jobs.openLink")}
                 </p>
               )}
-              {saved && (
-                <TicketDiscussion
-                  ticket={saved}
-                  assignments={assignments}
-                  allowComments
-                  dirty={dirty}
-                />
-              )}
+              {!replyFirst && discussion}
               {saved?.syncError &&
                 draft.status === "review" &&
                 saved.description === draft.description && (

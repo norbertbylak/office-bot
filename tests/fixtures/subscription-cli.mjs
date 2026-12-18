@@ -88,6 +88,17 @@ if (args.includes("status")) {
         appendFileSync("interrupts.jsonl", JSON.stringify(params) + "\n");
       send({ id, result: {} });
     } else if (method === "thread/start" || method === "thread/resume") {
+      if (method === "thread/resume" && existsSync("busy-" + params.threadId)) {
+        send({
+          id,
+          error: {
+            code: -32600,
+            message:
+              "thread " + params.threadId + " already has an active writer",
+          },
+        });
+        continue;
+      }
       if (
         method === "thread/resume" &&
         existsSync("missing-" + params.threadId)

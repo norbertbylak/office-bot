@@ -25,6 +25,13 @@ export interface WorkBoard {
   runs: Run[];
 }
 
+export interface TicketComment extends WithMentions {
+  type: "comment" | "askTicket";
+  current: Revision;
+  position: number;
+  text: string;
+}
+
 export type WorkCommand =
   | {
       type: "ticket";
@@ -34,12 +41,7 @@ export type WorkCommand =
       uploads?: { key: string; ids: number[] };
     }
   | { type: "takeQuestion"; current: Revision }
-  | ({
-      type: "comment";
-      current: Revision;
-      position: number;
-      text: string;
-    } & WithMentions)
+  | TicketComment
   | { type: "deleteTicket"; current: Revision; position: number }
   | { type: "resumeTicket"; current: Revision }
   | { type: "pauseTicket"; current: Revision }

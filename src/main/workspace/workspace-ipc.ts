@@ -295,7 +295,7 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
     const window = store.conversations.reviewWindow(turnId);
     if (!window || !store.access.canUse(address)) return review;
     try {
-      const { directory } = store.access.workspace(dataDir, address, false);
+      const { directory } = store.access.workspace(dataDir, address);
       const commits = await reviewCommits(
         directory,
         review,

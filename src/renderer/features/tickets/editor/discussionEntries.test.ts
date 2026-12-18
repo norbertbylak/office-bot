@@ -44,4 +44,13 @@ it("shows a stored result exactly once and keeps the outstanding question out of
     question.text,
   ]);
   expect(discussionEntries({ ...retry, status: "done" })).toHaveLength(3);
+
+  // Closing a proposal must not show a second copy of its summary.
+  const proposal = discussionEntries({
+    ...item,
+    activity: [
+      { kind: "handoff", authorId: "qa", toId: "me", at: 3, text: "Passed" },
+    ],
+  });
+  expect(proposal.map(({ text }) => text)).toEqual(["Passed", question.text]);
 });

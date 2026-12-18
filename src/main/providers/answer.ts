@@ -36,6 +36,7 @@ const chat = {
 };
 const step = { reply, outcome: z.enum(["done", "blocked"]) };
 const revision = { ...step, question: question.nullable() };
+const replyOnly = format(z.strictObject({ reply }));
 
 export const answerFormats = {
   repair: format(
@@ -54,7 +55,8 @@ export const answerFormats = {
       tool: officeTools.delegated,
     }),
   ),
-  peer: format(z.strictObject({ reply })),
+  peer: replyOnly,
+  reply: replyOnly,
   consultation: format(
     z.strictObject({
       reply,

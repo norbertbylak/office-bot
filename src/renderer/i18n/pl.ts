@@ -330,6 +330,12 @@ export const pl = {
     pauseTicket: "Wstrzymaj pracę",
     addNote: "Dodaj komentarz",
     noteHint: "Napisz komentarz lub wspomnij @kogoś…",
+    askHint: "Napisz komentarz lub zacznij od @, by zapytać agenta…",
+    askAgent: "Zapytaj @{{name}}",
+    replyOnly:
+      "Agent tylko odpowie. Zadanie wróci do Ciebie i pozostanie otwarte.",
+    saveToAsk: "Zapisz lub odrzuć zmiany przed wysłaniem pytania.",
+    replyFrom: "Odpowiedź od @{{name}}",
     agentUnavailable: "Agent niedostępny",
     noMention: "Nie znaleziono takiej osoby",
     nextTurn:

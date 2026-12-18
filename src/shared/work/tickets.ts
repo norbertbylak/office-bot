@@ -98,7 +98,14 @@ export interface TicketRecovery {
 }
 
 export interface TicketEntry extends WithMentions {
-  kind: "comment" | "handoff" | "result" | "pause" | "assignment" | "denied";
+  kind:
+    | "comment"
+    | "ask"
+    | "handoff"
+    | "result"
+    | "pause"
+    | "assignment"
+    | "denied";
   at: number;
   authorId: string | null;
   text: string;

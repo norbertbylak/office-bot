@@ -1,4 +1,5 @@
 import { officeOwnerId } from "#shared/office/team";
+import { pendingInquiry } from "#shared/work/decision";
 import type { ProjectAccessService } from "../workspace/project-access";
 import { randomUUID } from "node:crypto";
 import type { SendRequest } from "#shared/chat/conversation";
@@ -11,7 +12,7 @@ import type { Run, Workflow } from "#shared/work/workflows";
 import { projectForPeer, type ChatAddress } from "#shared/workspace/locations";
 
 export interface TicketJob extends ChatAddress {
-  kind: "ticket" | "revision" | "consultation" | "report";
+  kind: "ticket" | "reply" | "revision" | "consultation" | "report";
   workerThread?: string;
   inputs?: Ticket[];
   recovery?: TicketRecovery;
@@ -27,6 +28,13 @@ export interface WorkflowJob extends ChatAddress {
 
 export type Job = TicketJob | WorkflowJob;
 
+export function workspaceMode(job?: Job) {
+  if (job?.kind === "reply") return "readOnly";
+  if (job?.kind === "consultation" || job?.kind === "report")
+    return "consultation";
+  return "work";
+}
+
 export function ticketJob(
   ticket: Ticket,
   access: ProjectAccessService,
@@ -41,6 +49,10 @@ export function ticketJob(
     (!consulting && ticket.status !== "todo")
   )
     throw new Error("Ticket is not queued");
+  if (!consulting && pendingInquiry(ticket)) {
+    if (!ticket.project) throw new Error("Missing question folder");
+    return { kind: "reply", ticket, agentId, project: ticket.project };
+  }
   // A returning worker may resume in the actual work folder after selection.
   const project =
     consulting && ticket.chat
@@ -134,6 +146,17 @@ export function jobRequest(job: Job): SendRequest {
     };
   }
   const { ticket } = job;
+  if (job.kind === "reply") {
+    const inquiry = pendingInquiry(ticket)!;
+    return {
+      ...address,
+      thread: job.workerThread ?? randomUUID(),
+      ticketIds: [ticket.id],
+      ...(job.recovery
+        ? { text: "" }
+        : { text: inquiry.text, mentions: inquiry.mentions }),
+    };
+  }
   const last = ticket.questions?.at(-1);
   const question = last?.agentId === agentId ? last : undefined;
   const answered =

@@ -1,7 +1,7 @@
 import { PendingApprovals } from "../cli/pending-approvals";
 import { EventEmitter, on } from "node:events";
 import { fields, failure, type openStream } from "../cli/provider-process";
-import { MissingSession, ProviderFailure } from "../contract";
+import { SessionUnavailable, ProviderFailure } from "../contract";
 import { codexFailure } from "./failure";
 
 export class UnresponsiveServer extends ProviderFailure {
@@ -19,13 +19,17 @@ interface Pending {
 }
 
 function rejection(method: string, error: unknown) {
-  if (
-    method === "thread/resume" &&
-    /thread not found:|no rollout found|missing source rollout/i.test(
-      String(fields(error).message),
+  if (method === "thread/resume") {
+    const message = String(fields(error).message);
+    // A previous process may still own the thread after a permission change.
+    // Only resume rejection can safely fall back to the local conversation.
+    if (
+      /thread not found:|no rollout found|missing source rollout|already has an active writer/i.test(
+        message,
+      )
     )
-  )
-    return new MissingSession();
+      return new SessionUnavailable();
+  }
   return codexFailure(error);
 }
 

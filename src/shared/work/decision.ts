@@ -1,6 +1,8 @@
 import { officeOwnerId } from "../office/team";
+import { endOf, type Mention } from "../office/mentions";
 import {
   ticketLimits,
+  ticketLocked,
   rejected,
   pendingQuestion,
   type Ticket,
@@ -8,6 +10,47 @@ import {
   type TicketQuestion,
   type TicketReply,
 } from "./tickets";
+
+export function canAskAgent(ticket: Ticket) {
+  return (
+    !ticketLocked(ticket) &&
+    ticket.report?.state !== "failed" &&
+    (ticket.status === "done" ||
+      (ticket.status === "todo" && ticket.agentId === officeOwnerId))
+  );
+}
+
+// Only a selected, leading mention addresses the question. Pasted names and
+// references in the body remain ordinary comments.
+export function questionRecipient(text: string, mentions?: Mention[]) {
+  const first = mentions?.[0];
+  if (
+    first &&
+    first.agentId !== officeOwnerId &&
+    !text.slice(0, first.start).trim() &&
+    text.slice(endOf(first)).trim()
+  )
+    return first;
+  return undefined;
+}
+
+// A retry is still a question, even after a pause or an additional note.
+export function pendingInquiry(ticket: Ticket) {
+  const entry = ticket.activity?.findLast(
+    ({ kind }) => kind !== "comment" && kind !== "pause",
+  );
+  return entry?.kind === "ask" && entry.toId === ticket.agentId
+    ? entry
+    : undefined;
+}
+
+export function ownerReply(ticket: Ticket) {
+  if (ticket.status !== "todo" || ticket.agentId !== officeOwnerId) return;
+  const entry = ticket.activity?.findLast(({ kind }) => kind !== "comment");
+  return entry?.kind === "handoff" && entry.toId === officeOwnerId
+    ? entry
+    : undefined;
+}
 
 export function outputVersion(ticket: Ticket) {
   return ticket.questions?.filter((question) => question.isOutput).length ?? 0;
@@ -104,7 +147,10 @@ export function handoffTicket(
     throw new Error("Invalid handoff");
   const history = ticket.activity ?? [];
   const boundary = history.findLastIndex(
-    (entry) => entry.kind === "pause" || entry.kind === "assignment",
+    (entry) =>
+      entry.kind === "pause" ||
+      entry.kind === "assignment" ||
+      entry.kind === "ask",
   );
   const hops = history
     .slice(boundary + 1)
@@ -123,8 +169,8 @@ export function handoffTicket(
     status: "todo",
     agentId: toId,
     project: manual && project?.startsWith("private:") ? null : project,
-    chat: null,
-    note: "",
+    chat: manual ? ticket.chat : null,
+    note: manual ? note.slice(0, 2000) : "",
     activity: appendActivity(ticket, { ...entry, kind: "handoff" }),
   };
 }

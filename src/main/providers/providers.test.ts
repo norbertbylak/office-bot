@@ -1,4 +1,5 @@
 import type { ProviderTurn } from "./contract";
+import { SessionUnavailable } from "./contract";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -375,6 +376,23 @@ cli(
     expect(
       JSON.parse(readFileSync(join(dir, "interrupts.jsonl"), "utf8")),
     ).toHaveProperty("turnId");
+  },
+);
+
+cli(
+  "signals a rejected Codex resume without sending a question to the writing process",
+  async () => {
+    const { dir, send } = fixture("codex");
+    const bind = vi.fn<ProviderTurn["bind"]>();
+    await send("first", { bind });
+    const sessionId = bind.mock.calls[0]![0];
+    writeFileSync(join(dir, "busy-" + sessionId), "");
+    const workspace = { directory: dir, fullAccess: false, readOnly: true };
+    await expect(
+      send("follow-up", { bind, sessionId, workspace }),
+    ).rejects.toBeInstanceOf(SessionUnavailable);
+    expect(bind).toHaveBeenCalledTimes(1);
+    expect(requests(dir)).toHaveLength(1);
   },
 );
 

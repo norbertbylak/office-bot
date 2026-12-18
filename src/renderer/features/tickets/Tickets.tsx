@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { GoalProgress } from "./GoalProgress";
 import { remainingDependencies } from "#shared/work/dependencies";
-import { outputVersion } from "#shared/work/decision";
+import { outputVersion, ownerReply } from "#shared/work/decision";
 import {
   assignedToMe,
   pendingQuestion,
@@ -297,6 +297,9 @@ export function Tickets({
                     const member = item.agentId
                       ? members.get(item.agentId)
                       : undefined;
+                    const sender = members.get(
+                      ownerReply(item)?.authorId ?? "",
+                    );
 
                     return (
                       <div
@@ -330,6 +333,13 @@ export function Tickets({
                           </span>
                           <span className="min-w-0 flex-1 text-sm font-medium">
                             <span className="block truncate">{item.title}</span>
+                            {sender && (
+                              <span className="mt-1 block truncate text-xs font-normal text-accent">
+                                {t("jobs.replyFrom", {
+                                  name: sender.agent.name,
+                                })}
+                              </span>
+                            )}
                             {item.report?.state === "failed" && (
                               <span className="mt-1 block truncate text-xs text-accent">
                                 {t("jobs.reportFailed")}

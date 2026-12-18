@@ -14,6 +14,7 @@ import {
   type Locations,
 } from "#shared/workspace/locations";
 import { ownerGuidance } from "#shared/work/guidance";
+import { pendingInquiry } from "#shared/work/decision";
 import { sameProject, displayTickets } from "#shared/work/dependencies";
 import {
   ticketLimits,
@@ -23,6 +24,7 @@ import {
 } from "#shared/work/tickets";
 import type { WorkspaceStore } from "../db/workspace-store";
 import { previousOutput, type Job, type TicketJob } from "../work/job";
+import type { RunWorkspace } from "../workspace/agent-workspace";
 import { imageMediaType } from "../workspace/image-media-type";
 import { storedFilePath } from "../workspace/chat-files";
 import { renderPrompt, type PromptMode } from "./prompts/render";
@@ -181,16 +183,22 @@ function assignmentContext(
   provider: Provider,
   job?: Job,
 ) {
-  if (job?.kind === "consultation") {
+  if (job?.kind === "reply" || job?.kind === "consultation") {
     const { ticket } = job;
+    const inquiry = pendingInquiry(ticket);
+    const details = {
+      ...ticketSummary(ticket),
+      description: ticket.description,
+      activity: ticket.activity?.filter((entry) => entry !== inquiry),
+      questions: ticket.questions,
+    };
+    if (job.kind === "reply")
+      return { mode: job.kind, user: inquiry?.text, work: { ticket: details } };
     return {
       mode: job.kind,
       work: {
         consultation: {
-          ...ticketSummary(ticket),
-          description: ticket.description,
-          activity: ticket.activity,
-          questions: ticket.questions,
+          ...details,
           planning: store.conversations.planningContext(ticket.source, request),
         },
       },
@@ -353,7 +361,7 @@ export function prepareTurn(
     readableFiles,
     images,
     prompt(
-      sharedDirectory: string | undefined,
+      workspace: RunWorkspace,
       after?: string | null,
       toolResults?: unknown[],
       retry?: Pick<Turn, "status" | "review">,
@@ -370,11 +378,9 @@ export function prepareTurn(
         work,
         toolResults,
         retry,
-        sharedDirectory,
+        sharedDirectory: workspace.sharedDirectory,
         projectFiles: locations.projects.includes(request.project),
-        readOnly:
-          job?.kind === "consultation" ||
-          projectAccess(locations, request) === "read",
+        readOnly: Boolean(workspace.readOnly),
         previousOfficeResult: after
           ? store.conversations.officeResult(request.thread, after)
           : undefined,
@@ -383,7 +389,9 @@ export function prepareTurn(
         earlierFiles:
           history.length && earlierFiles.length ? earlierFiles : undefined,
         conversationHandoff: history.length ? history : undefined,
-        user: job && "ticket" in job ? `TASK-${job.ticket.id}` : request.text,
+        user:
+          assignment.user ??
+          (job && "ticket" in job ? `TASK-${job.ticket.id}` : request.text),
       });
     },
   };

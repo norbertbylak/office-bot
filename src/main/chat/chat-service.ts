@@ -20,7 +20,7 @@ import { DuplicateAgentName } from "#shared/office/team";
 import { answerFormats } from "../providers/answer";
 import { providerFor } from "../providers";
 import { ProviderFailure, type ChatProvider } from "../providers/contract";
-import type { Job } from "../work/job";
+import { workspaceMode, type Job } from "../work/job";
 import { snapshot } from "../review/snapshot";
 import { compare } from "../review/compare";
 import { consultAgent, resolveOfficeTool } from "./office-tools";
@@ -95,7 +95,7 @@ export class ChatService {
     const workspace = this.store.access.workspace(
       this.dataDir,
       request,
-      job?.kind === "consultation" || job?.kind === "report",
+      workspaceMode(job),
     );
     const desktop = workspace.computerUse && this.computerServer?.();
     if (desktop) workspace.desktop = desktop;
@@ -424,7 +424,7 @@ export class ChatService {
       () => this.store.conversations.session(request.thread, provider),
       (after) =>
         context.prompt(
-          workspace.sharedDirectory,
+          workspace,
           after,
           executor.results.length ? executor.results : undefined,
           turn.retry,

@@ -1,4 +1,5 @@
 import { officeOwnerId } from "#shared/office/team";
+import { canAskAgent, questionRecipient } from "#shared/work/decision";
 import {
   MentionText,
   useMentionText,
@@ -228,7 +229,7 @@ export function TicketDiscussion({
       <h3 className="text-xs font-medium text-muted">
         {t(ticket.approval ? "jobs.feedbackHistory" : "jobs.comments")}
       </h3>
-      {allowComments && <AddComment ticket={ticket} />}
+      {allowComments && <AddComment ticket={ticket} dirty={dirty} />}
       {!result && receipt}
       <ol className="space-y-4">
         {entries.map((entry) => (
@@ -246,7 +247,12 @@ export function TicketDiscussion({
   );
 }
 
-function AddComment({ ticket }: Pick<ActivityProps, "ticket">) {
+interface CommentProps {
+  ticket: Ticket;
+  dirty: boolean;
+}
+
+function AddComment({ ticket, dirty }: CommentProps) {
   const { t } = useTranslation();
   const {
     value: draft,
@@ -255,13 +261,17 @@ function AddComment({ ticket }: Pick<ActivityProps, "ticket">) {
   } = useDraft(`comment:${ticket.id}`, () => ({ text: "" }));
   const { text, mentions } = useMentionText(draft.text, draft.mentions);
   const { submit, error, pending } = useWorkAction();
+  const available = canAskAgent(ticket);
+  const recipient = available ? questionRecipient(text, mentions) : undefined;
+  const canSend = !pending && !!text.trim() && !(recipient && dirty);
+
   function send() {
-    if (!text.trim() || pending) {
+    if (!canSend) {
       return;
     }
     submit(
       {
-        type: "comment",
+        type: recipient ? "askTicket" : "comment",
         current: revisionOf(ticket),
         position: ticket.activity?.length ?? 0,
         text,
@@ -276,12 +286,18 @@ function AddComment({ ticket }: Pick<ActivityProps, "ticket">) {
       <TicketComposer
         mentions={mentions}
         value={text}
-        placeholder={t("jobs.noteHint")}
+        placeholder={t(available ? "jobs.askHint" : "jobs.noteHint")}
+        ask={recipient && t("jobs.askAgent", { name: recipient.name })}
         pending={pending}
-        canSend={!pending && Boolean(text.trim())}
+        canSend={canSend}
         onChange={(value, ranges) => change({ text: value, mentions: ranges })}
         onSend={send}
       />
+      {recipient && (
+        <p className="text-xs text-muted">
+          {t(dirty ? "jobs.saveToAsk" : "jobs.replyOnly")}
+        </p>
+      )}
       {ticket.status === "running" && (
         <p className="text-xs text-muted">{t("jobs.nextTurn")}</p>
       )}

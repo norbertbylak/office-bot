@@ -7,6 +7,7 @@ import {
   assignConsultation,
   resolveConsultation,
   handoffTicket,
+  pendingInquiry,
 } from "#shared/work/decision";
 import type { Revision } from "#shared/work/revision";
 import {
@@ -65,12 +66,13 @@ export class TicketExecution {
       if (!inputs) continue;
       const job = ticketJob(ticket, this.access);
       const recovery = this.service.recovery(ticket);
-      if (job.kind === "ticket") {
+      if (job.kind === "ticket" || job.kind === "reply") {
         const previous = this.tickets.workerChat(ticket, job.agentId);
         if (previous) {
           job.workerThread = previous.thread;
           // A person answering a question can deliberately select a new folder.
-          if (!ticket.chat || recovery) job.project = previous.project;
+          if (job.kind === "reply" || !ticket.chat || recovery)
+            job.project = previous.project;
         }
       }
       yield { ...job, inputs, ...(recovery && { recovery }) };
@@ -148,6 +150,13 @@ export class TicketExecution {
     const expected = job.kind === "consultation" ? "consulting" : "running";
     if (ticket.status !== expected || ticket.version !== job.ticket.version + 1)
       return;
+    if (job.kind === "reply" && answer) {
+      this.tickets.update(
+        ticket,
+        handoffTicket(ticket, officeOwnerId, ticket.project, reply),
+      );
+      return;
+    }
     if (job.kind !== "ticket" || !answer) {
       this.tickets.update(ticket, ticketResult(ticket, answer, reply));
       return;
@@ -192,12 +201,13 @@ export class TicketExecution {
       };
 
     if (answer.handoffTo) {
-      if (answer.tickets?.length || this.access.require(request) !== "write")
-        throw new Error("Invalid handoff");
+      if (answer.tickets?.length) throw new Error("Invalid handoff");
       const agentId = answer.handoffTo;
-      const note = reply.trim().slice(0, ticketLimits.comment);
+      const note = reply.trim();
       if (agentId === officeOwnerId)
         return handoffTicket(ticket, agentId, ticket.project, note);
+      if (this.access.require(request) !== "write")
+        throw new Error("Invalid handoff");
       const project = projectForPeer(
         { ...request, project: ticket.project ?? request.project },
         agentId,
@@ -215,7 +225,7 @@ export class TicketExecution {
     result.activity = appendActivity(ticket, {
       kind: result.status === "done" ? "result" : "comment",
       authorId: request.agentId,
-      text: reply.slice(0, ticketLimits.comment),
+      text: reply,
     });
     if (result.status === "done") {
       result.resultTurn = request.id;
@@ -255,14 +265,19 @@ export class TicketExecution {
       });
       return;
     }
-    if (job.kind === "ticket") {
+    if (job.kind === "ticket" || job.kind === "reply") {
+      if ((job.kind === "reply") !== Boolean(pendingInquiry(item)))
+        throw new Error("Stale ticket question");
       const previous = this.tickets.workerChat(item, chat.agentId);
       if (
         previous?.thread !== job.workerThread ||
         (previous && previous.thread !== chat.thread)
       )
         throw new Error("Stale worker conversation");
-      if (previous && (!item.chat || job.recovery)) {
+      if (job.kind === "reply") {
+        if (chat.project !== (previous?.project ?? item.project))
+          throw new Error("Stale question folder");
+      } else if (previous && (!item.chat || job.recovery)) {
         if (previous.project !== chat.project)
           throw new Error("Stale worker folder");
       } else this.access.checkSelected(chat);

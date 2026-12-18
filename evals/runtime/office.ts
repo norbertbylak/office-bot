@@ -46,6 +46,7 @@ export class EvalOffice {
   schemaBytes = 0;
   interventions = 0;
   consultations = 0;
+  lastReadOnly = false;
 
   constructor(
     private readonly root: string,
@@ -98,6 +99,7 @@ export class EvalOffice {
         sendMessage: (turn) => {
           if (turn.workspace.fullAccess) throw new Error("Full access in eval");
           this.calls++;
+          this.lastReadOnly = !!turn.workspace.readOnly;
           this.promptBytes += Buffer.byteLength(turn.prompt);
           this.schemaBytes += Buffer.byteLength(
             JSON.stringify(turn.response.schema),

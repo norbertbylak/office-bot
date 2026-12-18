@@ -314,6 +314,12 @@ export const en = {
     pauseTicket: "Pause work",
     addNote: "Add comment",
     noteHint: "Write a comment or mention @someone…",
+    askHint: "Comment or start with @ to ask an agent…",
+    askAgent: "Ask {{name}}",
+    replyOnly:
+      "The agent will only answer. The ticket returns to you and stays open.",
+    saveToAsk: "Save or discard your edits before asking.",
+    replyFrom: "Reply from {{name}}",
     agentUnavailable: "Agent unavailable",
     noMention: "No matching teammates",
     nextTurn:

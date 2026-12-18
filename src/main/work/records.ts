@@ -1,9 +1,9 @@
 import type { Goal } from "#shared/work/board";
 import type { Provider } from "#shared/chat/providers";
 import type { DatabaseSync } from "node:sqlite";
-import { turnKind } from "../db/conversation-repository";
+import { completedTicketReply, turnKind } from "../db/conversation-repository";
 import type { Revision } from "#shared/work/revision";
-import type { Ticket } from "#shared/work/tickets";
+import { ticketLimits, type Ticket } from "#shared/work/tickets";
 import type { Workflow, Run } from "#shared/work/workflows";
 
 type Tables = { tickets: Ticket; workflows: Workflow; workflow_runs: Run };
@@ -131,6 +131,20 @@ export class WorkflowRecords extends VersionedRecords<"workflows"> {
 export class TicketRecords extends VersionedRecords<"tickets"> {
   constructor(db: DatabaseSync) {
     super(db, "tickets");
+  }
+
+  // The worker turn is authoritative if the last result was saved as a
+  // comment-sized excerpt. Never replace a different or edited comment.
+  protected override read(row: Record<string, unknown>) {
+    const ticket = super.read(row);
+    if (!ticket.resultTurn || !ticket.chat) return ticket;
+    const result = ticket.activity?.findLast(
+      (entry) => entry.kind === "result",
+    );
+    if (result?.text.length !== ticketLimits.comment) return ticket;
+    const reply = completedTicketReply(this.db, ticket);
+    if (reply?.startsWith(result.text)) result.text = reply;
+    return ticket;
   }
 
   workerChat(ticket: Ticket, agentId: string) {

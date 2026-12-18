@@ -10,7 +10,9 @@ export function discussionEntries(ticket: Ticket) {
     ticket.status === "done" &&
     ticket.completedAt &&
     ticket.note &&
-    !ticket.activity?.some((entry) => entry.kind === "result")
+    !ticket.activity?.some(
+      (entry) => entry.kind === "result" || entry.kind === "handoff",
+    )
   ) {
     entries.push({
       kind: "result",

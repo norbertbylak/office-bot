@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { ticketLimits } from "#shared/work/tickets";
 import { privateSpace } from "#shared/workspace/locations";
-import { MissingSession } from "../providers/contract";
+import { SessionUnavailable } from "../providers/contract";
 import { address, answer, flow, setup, task } from "./work-fixture";
 
 it("keeps a proposed workflow paused and never saves a partially invalid batch", async () => {
@@ -196,7 +196,7 @@ it("recovers a missing native session with history once, without re-sending a st
       turn.activity({ kind: "command", detail: "" });
       return Promise.resolve(answer);
     })
-    .mockRejectedValueOnce(new MissingSession())
+    .mockRejectedValueOnce(new SessionUnavailable())
     .mockImplementationOnce((turn) => {
       turn.bind("replacement");
       return Promise.resolve(answer);
