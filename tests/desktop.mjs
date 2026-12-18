@@ -40,14 +40,15 @@ const recurring = "Create a paused backlog review every hour.";
 const adjust = "Change the interval to 15 minutes.";
 const removeFlow = "Delete the backlog review workflow.";
 const changeLanguage = "Switch to Polish.";
-const triage = "Improve the backlog title and description and assign it to QA.";
+const triage =
+  "Improve the backlog title and description, assign it to QA and create a Chat quality goal for it.";
 const remove = "Delete TASK-7.";
 const proposal = "Suggest a team.";
 const hire = "Great, add those two new agents.";
 const question = "Ask Mira for a status update.";
 const statusReply = "Mira confirmed that the QA report is ready.";
 const discuss =
-  "Discuss the title and description with Ada and create a ticket for my review before assignment.";
+  "Discuss the title and description with Ada and create a ticket under Chat quality for my review before assignment.";
 const criterion = "Tab moves from the title to the description.";
 const followUp =
   "@Mira Which channels did you check? Should we change anything?";
@@ -172,6 +173,7 @@ function installCLI() {
                 description:
                   "Reopen the chat and check that the reply appears once.",
                 agentId: "Ada",
+                goal: "Chat quality",
                 status: null,
               },
             ],
@@ -265,6 +267,7 @@ function installCLI() {
               title: "Audit the main chat flows",
               description: "Send the report to Mira.",
               agentId: "Ada",
+              goal: null,
               backlog: false,
               after: [],
             },
@@ -272,6 +275,7 @@ function installCLI() {
               title: "Stream chat replies",
               description: "Show partial text.",
               agentId: "Theo",
+              goal: null,
               backlog: false,
               after: [],
             },
@@ -279,6 +283,7 @@ function installCLI() {
               title: "Verify streaming",
               description: "Test cancellation and reopening a conversation.",
               agentId: "Ada",
+              goal: null,
               backlog: false,
               after: ["step-2"],
             },
@@ -394,6 +399,7 @@ function installCLI() {
               title: "Simplify the ticket title and description",
               description: "Highlight the fields on hover. " + criterion,
               agentId: null,
+              goal: "Chat quality",
               backlog: true,
               after: [],
             },
@@ -1387,6 +1393,9 @@ async function verify(page) {
     "Reopen the chat and check that the reply appears once.",
   );
   await choice("Assignee").getByText("Ada").waitFor();
+  await editorGoal.getByText("Chat quality").waitFor();
+  const chatGoalId = (await ticket(7)).goalId;
+  assert(chatGoalId);
   await capture("33-edited");
   await page.keyboard.press("Escape");
   await send(remove);
@@ -1534,6 +1543,8 @@ async function verify(page) {
   await prepared.click();
   await choice("Status").getByText("Backlog", { exact: true }).waitFor();
   const draft = await ticket(11);
+  await editorGoal.getByText("Chat quality").waitFor();
+  assert.equal(draft.goalId, chatGoalId);
   assert.equal(draft.agentId, null);
   assert.equal(draft.chat, null);
   assert(draft.description.includes(criterion));

@@ -284,9 +284,11 @@ if (args.includes("status")) {
           (agent) => agent.name === scripted.answer.handoffTo,
         ).id;
       }
-      for (const ticket of scripted?.answer?.tool?.changes ??
-        scripted?.answer?.tickets ??
-        []) {
+      const changes = scripted?.answer?.tool?.changes;
+      const tickets = Array.isArray(changes)
+        ? changes
+        : scripted?.answer?.tickets;
+      for (const ticket of tickets ?? []) {
         const owner = context.work.roster.find(
           (agent) => agent.name === ticket.agentId,
         );

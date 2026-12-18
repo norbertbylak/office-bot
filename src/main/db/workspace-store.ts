@@ -390,11 +390,19 @@ export class WorkspaceStore {
         const applied = this.work.applyTicketChanges(request, changes, job);
         const { ids } = applied;
         completion = applied.completion;
-        this.conversations.activity(request.id, {
-          kind: changes.kind === "update" ? "ticketsUpdated" : "ticketsDeleted",
-          detail: ids.map((id) => "TASK-" + id).join(", "),
-          ...(changes.kind === "update" && { updatedTicketIds: ids }),
-        });
+        this.conversations.activity(
+          request.id,
+          changes.kind === "goal"
+            ? { kind: "edit", detail: changes.name }
+            : {
+                kind:
+                  changes.kind === "update"
+                    ? "ticketsUpdated"
+                    : "ticketsDeleted",
+                detail: ids.map((id) => "TASK-" + id).join(", "),
+                ...(changes.kind === "update" && { updatedTicketIds: ids }),
+              },
+        );
       }
       if (status === "complete" && answer.tool) {
         if (answer.tool.name !== "create_agents")

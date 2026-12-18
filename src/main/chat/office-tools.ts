@@ -75,29 +75,28 @@ async function resolveTicketTool(
   { request, store, selection, requests, clock }: ToolContext,
 ): Promise<ResolvedTurn> {
   const sender = request.agentId;
-  const keys =
-    tool.name === "update_tickets"
-      ? tool.changes.map((edit) => edit.key)
-      : tool.keys;
-  const items = selectTickets(selection, keys);
-  if (
-    (tool.name === "delete_tickets" && items.some(ticketLocked)) ||
-    projectAccess(store.locations(), request) !== "write"
-  )
+  if (projectAccess(store.locations(), request) !== "write")
     throw new TicketConflict();
   if (tool.name === "update_tickets") {
+    const edits = tool.changes;
+    const result = { answer: { ...answer, tool: null }, actorId: sender };
+    if (!Array.isArray(edits))
+      return { ...result, changes: { kind: "goal", name: edits.goal } };
+    const items = selectTickets(
+      selection,
+      edits.map((edit) => edit.key),
+    );
     return {
-      answer: { ...answer, tool: null },
-      actorId: sender,
+      ...result,
       changes: {
         kind: "update",
-        items: items.map((current, i) => ({
-          current,
-          draft: patchTicket(current, tool.changes[i]!),
-        })),
+        items: items.map((current, i) => patchTicket(current, edits[i]!)),
       },
     };
   }
+  const keys = tool.keys;
+  const items = selectTickets(selection, keys);
+  if (items.some(ticketLocked)) throw new TicketConflict();
   const decision = await clock.waitForUser(
     requests.ask(
       request,

@@ -2,6 +2,7 @@ import type { Goal } from "#shared/work/board";
 import type { Provider } from "#shared/chat/providers";
 import type { DatabaseSync } from "node:sqlite";
 import { completedTicketReply, turnKind } from "../db/conversation-repository";
+import { goalName } from "./validation";
 import type { Revision } from "#shared/work/revision";
 import { ticketLimits, type Ticket } from "#shared/work/tickets";
 import type { Workflow, Run } from "#shared/work/workflows";
@@ -202,7 +203,8 @@ export class TicketRecords extends VersionedRecords<"tickets"> {
 
   // Creation and assignment share the ticket transaction. Reuse an existing
   // name even if another editor saved it while this draft was open.
-  findOrCreateGoal(name: string) {
+  findOrCreateGoal(input: string) {
+    const name = goalName.parse(input);
     const key = name.toLowerCase();
     const existing = this.goals().find(
       (goal) => goal.name.toLowerCase() === key,

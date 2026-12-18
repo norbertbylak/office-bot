@@ -77,6 +77,8 @@ Check the effects of each new action in the application. Prompt text grants no p
 
 A goal is a workspace name shared by tickets. Creating a goal and saving the ticket happen in one transaction. Workers see the goal on referenced tickets. Only the original planning turn connects a batch, its context and the owner’s clarifications. Changing a goal keeps this history intact. Moving a ticket across project boundaries clears its origin.
 
+Any agent in a writable chat can set `goal` on new tickets or individual `update_tickets` edits. A name creates or reuses the workspace goal. On edits, `null` keeps the link and `""` removes it. To create a goal without a ticket, send `changes: { goal: "Public beta" }` to the same tool. If one edit fails, the entire batch rolls back, including new goals.
+
 A comment that starts with an agent selected from the mention menu and includes a message reassigns a finished ticket or one in the owner’s **To do** list. The worker receives a normal ticket turn with the original thread when available. The agent can return advice to the owner, consult a teammate or act on an explicit request using existing permissions. Pasted names, mentions inside a comment and backlog notes stay passive. Comments cannot approve a pending decision.
 
 A batch resolves positional dependencies before insertion. Cycles or missing step numbers roll the transaction back. A single isolated turn may correct local dependencies. The original task, tools, file changes and existing ticket links are never replayed or replaced by the correction.

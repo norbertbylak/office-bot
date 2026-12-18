@@ -1,1 +1,1 @@
-Review our tickets, improve their titles and descriptions and assign them to the right agents.
+Review our tickets, improve their titles and descriptions and assign them to the right agents. Create the goal “Public beta” and assign TASK-3 through TASK-6 to it. Remove TASK-7 from its goal. Leave TASK-8’s goal unchanged.

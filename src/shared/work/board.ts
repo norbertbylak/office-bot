@@ -61,6 +61,7 @@ export interface WorkAnswer {
   consultation?: "answer" | "escalate" | null;
   approvalTitle?: string | null;
   tickets?: (Pick<TicketDraft, "title" | "description" | "agentId"> & {
+    goal?: string | null;
     backlog?: boolean;
     after?: string[];
   })[];

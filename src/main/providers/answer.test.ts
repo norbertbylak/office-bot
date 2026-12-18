@@ -17,6 +17,7 @@ it("rejects malformed control fields instead of interpreting string booleans as 
     title: "Test",
     description: "",
     agentId: null,
+    goal: null,
     backlog: false,
     after: [],
   };

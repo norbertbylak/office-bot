@@ -21,7 +21,6 @@ import {
   defaultStages,
   stages,
   type Ticket,
-  type TicketDraft,
   type TicketStatus,
 } from "#shared/work/tickets";
 import {
@@ -40,16 +39,12 @@ import {
   TicketConflict,
   type CompletionEdit,
   type TicketChanges,
+  type TicketSave,
 } from "./ticket-changes";
 import { planOrder, validateDependencies } from "./dependencies";
 import { recoveryFor } from "./recovery";
 import { TicketRecords } from "../records";
-import {
-  goalName,
-  ticketTitle,
-  validateStatuses,
-  validateTicket,
-} from "../validation";
+import { ticketTitle, validateStatuses, validateTicket } from "../validation";
 
 export class TicketService {
   readonly tickets: TicketRecords;
@@ -93,27 +88,29 @@ export class TicketService {
       .run(JSON.stringify(rows));
   }
 
-  save(
-    {
-      draft: input,
-      current: expected,
-      newGoal,
-    }: { draft: TicketDraft; current?: Revision; newGoal?: string },
-    origin?: { source: string; creatorId: string; followUpOf?: number },
-    authorId: string | null = null,
-  ) {
-    const validated = validateTicket(input, this.statuses());
-    const { agentId } = validated;
-    const item = expected ? this.tickets.current(expected) : undefined;
+  private validateDraft({ draft, newGoal }: TicketSave) {
+    const validated = validateTicket(draft, this.statuses());
     if (newGoal !== undefined) {
-      if (authorId || origin) throw new TicketConflict();
-      validated.goalId = this.tickets.findOrCreateGoal(goalName.parse(newGoal));
+      validated.goalId = this.tickets.findOrCreateGoal(newGoal);
     } else if (
       validated.goalId != null &&
       !this.tickets.goalName(validated.goalId)
     ) {
       throw new TicketConflict();
     }
+    return validated;
+  }
+
+  save(
+    input: TicketSave,
+    origin?: { source: string; creatorId: string; followUpOf?: number },
+    authorId: string | null = null,
+  ) {
+    const item = input.current
+      ? this.tickets.current(input.current)
+      : undefined;
+    const validated = this.validateDraft(input);
+    const { agentId } = validated;
     let project = validated.project ?? retainedProject(item, agentId);
     if (agentId && agentId !== officeOwnerId) {
       project ??= this.access.current(agentId);
@@ -189,9 +186,14 @@ export class TicketService {
     // The selection came from the prompt. Recheck access and revisions inside
     // the turn transaction, including time spent waiting for confirmation.
     if (this.access.require(request) !== "write") throw new TicketConflict();
+    if (changes.kind === "goal") {
+      this.tickets.findOrCreateGoal(changes.name);
+      return { ids: [], completion: undefined };
+    }
     if (changes.kind === "update") {
       let completion: CompletionEdit | undefined;
-      const ids = changes.items.map(({ current, draft }) => {
+      const ids = changes.items.map((edit) => {
+        const { current, draft } = edit;
         if (current.id === assignedId) {
           // The worker result owns this revision. Saving it here would invalidate
           // the running job before its reply and activity can be recorded.
@@ -208,15 +210,13 @@ export class TicketService {
               }) !== "write")
           )
             throw new TicketConflict();
-          const { title, description, status, mentions } = validateTicket(
-            draft,
-            this.statuses(),
-          );
-          completion = { title, description, status, mentions };
+          const { title, description, status, mentions, goalId } =
+            this.validateDraft(edit);
+          completion = { title, description, status, mentions, goalId };
           return ticket.id;
         }
         this.editable(current, request.project);
-        return this.save({ current, draft }, undefined, request.agentId);
+        return this.save(edit, undefined, request.agentId);
       });
       return { ids, completion };
     }
@@ -363,8 +363,10 @@ export class TicketService {
       this.tickets,
       request.project,
     )) {
+      if (readOnly && draft.goal != null) throw new TicketConflict();
       const id = this.save(
         {
+          ...(draft.goal != null && { newGoal: draft.goal }),
           draft: {
             ...draft,
             dependsOn: dependencies(batch),

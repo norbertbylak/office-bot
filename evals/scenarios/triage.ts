@@ -43,6 +43,7 @@ export async function triage(office: EvalOffice) {
   for (const [i, [, reference, text]] of backlog.entries()) {
     work.change({
       type: "ticket",
+      ...(i >= 3 && { newGoal: "Internal testing" }),
       draft: {
         project,
         title: "Needs work " + i,
@@ -52,10 +53,19 @@ export async function triage(office: EvalOffice) {
       },
     });
   }
+  const previousGoal = work.tickets.get(8).goalId;
+  assert(previousGoal);
   await office.message("pm", prompt);
   office.restart();
   const { tickets } = office.work;
   assert.equal(tickets.count(), 8);
+  const goals = tickets.goals();
+  assert.equal(goals.length, 2);
+  const beta = goals.find((goal) => goal.name === "Public beta");
+  assert(beta, "Missing Public beta goal");
+  for (const id of [3, 4, 5, 6]) assert.equal(tickets.get(id).goalId, beta.id);
+  assert.equal(tickets.get(7).goalId, null);
+  assert.equal(tickets.get(8).goalId, previousGoal);
   assert.deepEqual(tickets.list().slice(-2), done);
   for (const [i, [owner, reference, text]] of backlog.entries()) {
     const ticket = tickets.get(3 + i);
