@@ -106,6 +106,39 @@ it.each(["lead", "dev"])(
   },
 );
 
+it("finds tickets by goal without revealing another project's matches", async () => {
+  const { work, provider, request, chat, idle, store } = fixture();
+  store.addProject(address, "/hidden", "write", false);
+  work.change({ type: "ticket", draft, newGoal: "Public beta" });
+  work.change({
+    type: "ticket",
+    draft: {
+      ...draft,
+      project: "/hidden",
+      title: "Private issue",
+      goalId: work.tickets.get(2).goalId,
+    },
+  });
+  provider
+    .mockResolvedValueOnce({
+      reply: "Searching",
+      tool: { name: "search_tickets", query: "BETA", offset: 0 },
+    })
+    .mockResolvedValueOnce({
+      reply: "Reading",
+      tool: { name: "read_tickets", keys: ["TASK-2"] },
+    })
+    .mockResolvedValueOnce({ reply: "Found one ticket." });
+  chat.sendMessage(request);
+  await idle();
+  expect(provider).toHaveBeenCalledTimes(3);
+  for (const [turn] of provider.mock.calls.slice(1)) {
+    expect(turn.prompt).toContain("Public beta");
+    expect(turn.prompt).toContain("TASK-2");
+    expect(turn.prompt).not.toContain("Private issue");
+  }
+});
+
 it("loads omitted descriptions once and keeps the original revision across the extra call", async () => {
   const { work, provider, request, chat, idle, last } = fixture();
   for (let i = 0; i < 3; i++)

@@ -279,7 +279,7 @@ if (args.includes("status")) {
         );
         if (recipient) tool.agentId = recipient.id;
       }
-      if (scripted?.answer?.handoffTo) {
+      if (scripted?.answer?.handoffTo && scripted.answer.handoffTo !== "me") {
         scripted.answer.handoffTo = context.work.roster.find(
           (agent) => agent.name === scripted.answer.handoffTo,
         ).id;

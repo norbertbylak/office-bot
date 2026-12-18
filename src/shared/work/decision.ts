@@ -11,7 +11,7 @@ import {
   type TicketReply,
 } from "./tickets";
 
-export function canAskAgent(ticket: Ticket) {
+export function canMessageAgent(ticket: Ticket) {
   return (
     !ticketLocked(ticket) &&
     ticket.report?.state !== "failed" &&
@@ -20,9 +20,9 @@ export function canAskAgent(ticket: Ticket) {
   );
 }
 
-// Only a selected, leading mention addresses the question. Pasted names and
+// Only a selected, leading mention addresses the agent. Pasted names and
 // references in the body remain ordinary comments.
-export function questionRecipient(text: string, mentions?: Mention[]) {
+export function messageRecipient(text: string, mentions?: Mention[]) {
   const first = mentions?.[0];
   if (
     first &&
@@ -32,16 +32,6 @@ export function questionRecipient(text: string, mentions?: Mention[]) {
   )
     return first;
   return undefined;
-}
-
-// A retry is still a question, even after a pause or an additional note.
-export function pendingInquiry(ticket: Ticket) {
-  const entry = ticket.activity?.findLast(
-    ({ kind }) => kind !== "comment" && kind !== "pause",
-  );
-  return entry?.kind === "ask" && entry.toId === ticket.agentId
-    ? entry
-    : undefined;
 }
 
 export function ownerReply(ticket: Ticket) {
@@ -147,10 +137,7 @@ export function handoffTicket(
     throw new Error("Invalid handoff");
   const history = ticket.activity ?? [];
   const boundary = history.findLastIndex(
-    (entry) =>
-      entry.kind === "pause" ||
-      entry.kind === "assignment" ||
-      entry.kind === "ask",
+    (entry) => entry.kind === "pause" || entry.kind === "assignment",
   );
   const hops = history
     .slice(boundary + 1)

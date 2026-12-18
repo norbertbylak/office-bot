@@ -1,5 +1,5 @@
 import { officeOwnerId } from "#shared/office/team";
-import { canAskAgent, questionRecipient } from "#shared/work/decision";
+import { canMessageAgent, messageRecipient } from "#shared/work/decision";
 import {
   MentionText,
   useMentionText,
@@ -124,7 +124,7 @@ function Entry({
             ? author.agent.name
             : t(authorId ? "removal.deletedAgent" : "jobs.me")}
           {(activity?.kind === "handoff" ||
-            activity?.kind === "assignment") && (
+            (activity?.kind === "assignment" && !activity.text)) && (
             <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-accent">
               <ArrowRight size={12} />
               {activity.toId === officeOwnerId ? t("jobs.me") : targetLabel}
@@ -261,8 +261,8 @@ function AddComment({ ticket, dirty }: CommentProps) {
   } = useDraft(`comment:${ticket.id}`, () => ({ text: "" }));
   const { text, mentions } = useMentionText(draft.text, draft.mentions);
   const { submit, error, pending } = useWorkAction();
-  const available = canAskAgent(ticket);
-  const recipient = available ? questionRecipient(text, mentions) : undefined;
+  const available = canMessageAgent(ticket);
+  const recipient = available ? messageRecipient(text, mentions) : undefined;
   const canSend = !pending && !!text.trim() && !(recipient && dirty);
 
   function send() {
@@ -271,7 +271,7 @@ function AddComment({ ticket, dirty }: CommentProps) {
     }
     submit(
       {
-        type: recipient ? "askTicket" : "comment",
+        type: "comment",
         current: revisionOf(ticket),
         position: ticket.activity?.length ?? 0,
         text,
@@ -286,8 +286,7 @@ function AddComment({ ticket, dirty }: CommentProps) {
       <TicketComposer
         mentions={mentions}
         value={text}
-        placeholder={t(available ? "jobs.askHint" : "jobs.noteHint")}
-        ask={recipient && t("jobs.askAgent", { name: recipient.name })}
+        placeholder={t(available ? "jobs.messageHint" : "jobs.noteHint")}
         pending={pending}
         canSend={canSend}
         onChange={(value, ranges) => change({ text: value, mentions: ranges })}
@@ -295,7 +294,9 @@ function AddComment({ ticket, dirty }: CommentProps) {
       />
       {recipient && (
         <p className="text-xs text-muted">
-          {t(dirty ? "jobs.saveToAsk" : "jobs.replyOnly")}
+          {dirty
+            ? t("jobs.saveToSend")
+            : t("jobs.sendTo", { name: recipient.name })}
         </p>
       )}
       {ticket.status === "running" && (

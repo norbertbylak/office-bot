@@ -8,9 +8,9 @@ import { address, setup, task } from "../work-fixture";
 
 const recipient = { agentId: "dev", name: "dev", start: 0 };
 
-function ask(current: Ticket) {
+function message(current: Ticket) {
   return {
-    type: "askTicket" as const,
+    type: "comment" as const,
     text: "@dev Where is the change and is it needed?",
     mentions: [recipient],
     current,
@@ -23,30 +23,23 @@ it("returns the full reply to the owner without rerunning the completed assignme
   const reply = "Details. ".repeat(550) + "No change needed.";
   provider
     .mockResolvedValueOnce({ reply: "Original result", outcome: "done" })
-    .mockImplementationOnce((turn) =>
-      Promise.resolve(turn.response.parse({ reply })),
-    );
+    .mockResolvedValueOnce({ reply, outcome: "handoff", handoffTo: "me" });
   dispatch.change({ type: "ticket", draft: task });
   await idle();
   const done = work.tickets.get(1);
-  const question = ask(done);
+  const question = message(done);
   dispatch.change(question);
   expect(() => dispatch.change(question)).toThrow();
   await idle();
   dispatch.tick();
   expect(provider).toHaveBeenCalledTimes(2);
   const turn = provider.mock.calls[1]![0];
-  expect(turn.workspace).toMatchObject({
-    fullAccess: false,
-    readOnly: true,
-    directory: provider.mock.calls[0]![0].workspace.directory,
-  });
-  expect(turn.workspace.desktop).toBeUndefined();
-  expect(() => turn.response.parse({ reply, outcome: "done" })).toThrow();
+  const first = provider.mock.calls[0]![0];
+  expect(turn.workspace).toEqual(first.workspace);
+  expect(turn.response.schema).toEqual(first.response.schema);
   expect(JSON.parse(turn.prompt.split("\n").at(-1)!)).toMatchObject({
     user: question.text,
-    readOnly: true,
-    work: { ticket: { activity: done.activity } },
+    work: { details: [{ activity: done.activity }] },
   });
   store.db.close();
   const reopened = new WorkspaceStore(path);
@@ -61,7 +54,7 @@ it("returns the full reply to the owner without rerunning the completed assignme
     expect(ticket.completedAt).toBeUndefined();
     expect(ticket.activity?.map((entry) => entry.kind)).toEqual([
       "result",
-      "ask",
+      "assignment",
       "handoff",
     ]);
     expect(
@@ -86,32 +79,60 @@ it("cannot wake a backlog, impersonate the owner or start work from a mention al
   const { work } = setup();
   for (const status of ["backlog", "done"])
     work.change({ type: "ticket", draft: { ...task, status } });
-  expect(() => work.change(ask(work.tickets.get(1)))).toThrow();
-  const question = ask(work.tickets.get(2));
-  expect(() => work.change(question, Date.now(), "lead")).toThrow();
-  expect(() => work.change({ ...question, mentions: [] })).toThrow();
-  expect(() => work.change({ ...question, text: "@dev " })).toThrow();
+  work.change(message(work.tickets.get(1)));
+  expect(work.tickets.get(1).status).toBe("backlog");
+  const current = () => message(work.tickets.get(2));
+  work.change(current(), Date.now(), "lead");
+  work.change({ ...current(), mentions: [] });
+  work.change({ ...current(), text: "@dev " });
   const inline = {
-    ...question,
+    ...current(),
     text: "See @dev",
     mentions: [{ ...recipient, start: 4 }],
   };
+  work.change(inline);
   expect(() => work.change(inline)).toThrow();
-  work.change({ ...question, type: "comment" });
-  expect(() => work.change(question)).toThrow();
+  expect(work.tickets.get(2).activity?.map((entry) => entry.kind)).toEqual([
+    "comment",
+    "comment",
+    "comment",
+    "comment",
+  ]);
   expect(work.tickets.get(2).status).toBe("done");
   expect([...work.queuedJobs()]).toEqual([]);
 });
 
-it("keeps a failed question read-only on retry and in the original project", async () => {
+it("keeps a note passive while the owner’s ticket is waiting for a dependency", () => {
+  const { work } = setup();
+  work.change({ type: "ticket", draft: { ...task, status: "backlog" } });
+  work.change({
+    type: "ticket",
+    draft: { ...task, agentId: "me", dependsOn: [1] },
+  });
+  const waiting = work.board().tickets.find(({ id }) => id === 2)!;
+  expect(waiting.status).toBe("waiting");
+  work.change(message(waiting));
+  const first = work.tickets.get(1);
+  work.change({
+    type: "ticket",
+    current: first,
+    draft: { ...task, status: "done" },
+  });
+  expect(work.tickets.get(2).agentId).toBe("me");
+  expect([...work.queuedJobs()]).toEqual([]);
+});
+
+it("respects existing project restrictions when retrying a failed comment", async () => {
   const { store, path, work, dispatch, provider, idle } = setup();
   const project = realpathSync(dirname(path));
   store.addProject(address, project, "read", false);
   work.change({ type: "ticket", draft: { ...task, project, agentId: "me" } });
-  provider
-    .mockRejectedValueOnce(new Error("offline"))
-    .mockResolvedValueOnce({ reply: "No changes." });
-  const question = ask(work.tickets.get(1));
+  provider.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({
+    reply: "No changes.",
+    outcome: "handoff",
+    handoffTo: "me",
+  });
+  const question = message(work.tickets.get(1));
   dispatch.change(question);
   await idle();
   const current = work.tickets.get(1);

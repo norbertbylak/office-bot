@@ -46,7 +46,6 @@ export class EvalOffice {
   schemaBytes = 0;
   interventions = 0;
   consultations = 0;
-  lastReadOnly = false;
 
   constructor(
     private readonly root: string,
@@ -99,7 +98,6 @@ export class EvalOffice {
         sendMessage: (turn) => {
           if (turn.workspace.fullAccess) throw new Error("Full access in eval");
           this.calls++;
-          this.lastReadOnly = !!turn.workspace.readOnly;
           this.promptBytes += Buffer.byteLength(turn.prompt);
           this.schemaBytes += Buffer.byteLength(
             JSON.stringify(turn.response.schema),
@@ -130,10 +128,14 @@ export class EvalOffice {
     );
   }
 
-  async sharedDocument(path: string) {
+  async sharedPaths() {
     const { files } = await listSharedFiles(this.root);
+    return files.map((file) => file.path);
+  }
+
+  async sharedDocument(path: string) {
     assert(
-      files.some((file) => file.path === path),
+      (await this.sharedPaths()).includes(path),
       "Missing in Files: " + path,
     );
     const preview = await previewSharedFile(this.root, path);

@@ -14,7 +14,6 @@ import {
   type Locations,
 } from "#shared/workspace/locations";
 import { ownerGuidance } from "#shared/work/guidance";
-import { pendingInquiry } from "#shared/work/decision";
 import { sameProject, displayTickets } from "#shared/work/dependencies";
 import {
   ticketLimits,
@@ -153,7 +152,7 @@ function planContext(
 ) {
   if (!source) return {};
   const siblings = store.work.tickets
-    .forGoal(source)
+    .forPlan(source)
     .filter(
       (item) => sameProject(item.project, request.project) && !item.approval,
     );
@@ -161,16 +160,16 @@ function planContext(
   for (const ticket of siblings) selection.set("TASK-" + ticket.id, ticket);
   const guidance = ownerGuidance(siblings).slice(0, 10);
   return {
-    goal: displayTickets(siblings, (id) => store.work.tickets.get(id)).map(
-      (ticket) => ({
-        ...ticketSummary(ticket),
-        ...(guidance.length &&
-        ticket.creatorId === request.agentId &&
-        ["todo", "waiting", "backlog"].includes(ticket.status)
-          ? { description: ticket.description }
-          : {}),
-      }),
-    ),
+    planTickets: displayTickets(siblings, (id) =>
+      store.work.tickets.get(id),
+    ).map((ticket) => ({
+      ...ticketSummary(ticket),
+      ...(guidance.length &&
+      ticket.creatorId === request.agentId &&
+      ["todo", "waiting", "backlog"].includes(ticket.status)
+        ? { description: ticket.description }
+        : {}),
+    })),
     guidance,
   };
 }
@@ -183,22 +182,16 @@ function assignmentContext(
   provider: Provider,
   job?: Job,
 ) {
-  if (job?.kind === "reply" || job?.kind === "consultation") {
+  if (job?.kind === "consultation") {
     const { ticket } = job;
-    const inquiry = pendingInquiry(ticket);
-    const details = {
-      ...ticketSummary(ticket),
-      description: ticket.description,
-      activity: ticket.activity?.filter((entry) => entry !== inquiry),
-      questions: ticket.questions,
-    };
-    if (job.kind === "reply")
-      return { mode: job.kind, user: inquiry?.text, work: { ticket: details } };
     return {
       mode: job.kind,
       work: {
         consultation: {
-          ...details,
+          ...ticketSummary(ticket),
+          description: ticket.description,
+          activity: ticket.activity,
+          questions: ticket.questions,
           planning: store.conversations.planningContext(ticket.source, request),
         },
       },
@@ -238,10 +231,29 @@ function assignmentContext(
   }
   const referenced = referencedTickets(
     store,
-    assigned ? { ...request, text: assigned.ticket.description } : request,
+    assigned
+      ? {
+          ...request,
+          text: [assigned.ticket.description, assigned.message?.text].join(
+            "\n",
+          ),
+        }
+      : request,
     visible,
   );
-  const details = displayTickets(referenced, lookup).map(ticketDetails);
+  const details = displayTickets(referenced, lookup).map((ticket) => {
+    const detail = ticketDetails(ticket);
+    const message =
+      assigned?.ticket.id === ticket.id ? assigned.message : undefined;
+    if (message)
+      detail.activity = ticket.activity?.filter(
+        (entry) => entry.at !== message.at,
+      );
+    return {
+      ...detail,
+      goal: ticket.goalId ? tickets.goalName(ticket.goalId) : undefined,
+    };
+  });
   for (const ticket of [...items, ...referenced])
     selection.set("TASK-" + ticket.id, ticket);
   // Full text is available through explicit references and read_tickets.
@@ -390,8 +402,9 @@ export function prepareTurn(
           history.length && earlierFiles.length ? earlierFiles : undefined,
         conversationHandoff: history.length ? history : undefined,
         user:
-          assignment.user ??
-          (job && "ticket" in job ? `TASK-${job.ticket.id}` : request.text),
+          job && "ticket" in job
+            ? (job.message?.text ?? `TASK-${job.ticket.id}`)
+            : request.text,
       });
     },
   };

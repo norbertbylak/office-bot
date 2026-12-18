@@ -1,4 +1,5 @@
 import { officeOwnerId } from "#shared/office/team";
+import { GoalSelect } from "../GoalSelect";
 import { TicketChats } from "./TicketChats";
 import { useState } from "react";
 import { TicketTitle } from "./TicketTitle";
@@ -114,7 +115,6 @@ function EditTicket({
 }: EditorProps) {
   const { t } = useTranslation();
   const saved = initial && "id" in initial ? initial : undefined;
-  const goal = board.goals?.find((item) => item.source === saved?.source);
   const createKey = initial ? "ticket:guide" : "ticket:new";
   const key = saved
     ? (`ticket:${saved.id}:${saved.version}` as const)
@@ -151,7 +151,9 @@ function EditTicket({
   const waiting = remainingDependencies(dependencies, (id) => byId.get(id));
   const held = draft.status === "todo" && waiting.length > 0;
   const invalid =
-    incompatible || (draft.status === "done" && waiting.length > 0);
+    (draft.newGoal !== undefined && !draft.newGoal.trim()) ||
+    incompatible ||
+    (draft.status === "done" && waiting.length > 0);
   const mine = draft.agentId === officeOwnerId;
   const replyFirst = saved && ownerReply(saved);
   const discussion = saved && (
@@ -201,6 +203,7 @@ function EditTicket({
                 draft: editableFields(
                   finish ? { ...draft, status: "done" } : draft,
                 ),
+                ...(draft.newGoal && { newGoal: draft.newGoal }),
                 ...(draft.removedFiles?.length && {
                   removedFiles: draft.removedFiles,
                 }),
@@ -379,24 +382,18 @@ function EditTicket({
                   onChange={(status) => patch({ status })}
                 />
               </div>
-              {goal && (
-                <button
-                  type="button"
-                  className="block w-full rounded-lg text-left text-xs text-muted hover:text-ink"
-                  onClick={() => {
-                    onChat(goal);
-                    onClose();
-                  }}
-                >
-                  <span className="text-accent">{t("jobs.goalChat")} ↗</span>
-                  <span className="mt-1 block truncate" title={goal.title}>
-                    {goal.title}
-                  </span>
-                </button>
-              )}
+              <GoalSelect
+                goals={board.goals}
+                goalId={draft.goalId}
+                newGoal={draft.newGoal}
+                disabled={disabled}
+                onSelect={(goalId) =>
+                  setDraft({ ...draft, goalId, newGoal: undefined })
+                }
+                onCreate={(newGoal) => setDraft({ ...draft, newGoal })}
+              />
               {saved && (
                 <TicketChats
-                  goalThread={goal?.thread}
                   ticket={saved}
                   assignments={assignments}
                   onChat={onChat}

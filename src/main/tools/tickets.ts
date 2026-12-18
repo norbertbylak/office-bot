@@ -32,6 +32,9 @@ export async function ticketTool(tool: TicketOperation, session: Session) {
   const { work } = store;
   if (tool.name === "search_tickets") {
     const query = tool.query.trim().toLowerCase();
+    const goals = new Map(
+      work.tickets.goals().map(({ id, name }) => [id, name]),
+    );
     const found = work.tickets.list().filter((ticket) => {
       if (!visibleInProject(ticket, request.project)) return false;
       const fields = [
@@ -39,6 +42,7 @@ export async function ticketTool(tool: TicketOperation, session: Session) {
         ticket.title,
         ticket.description,
         ticket.status,
+        (ticket.goalId && goals.get(ticket.goalId)) || "",
       ];
       return fields.some((field) => field.toLowerCase().includes(query));
     });
@@ -46,13 +50,18 @@ export async function ticketTool(tool: TicketOperation, session: Session) {
     const items = result.items.map((ticket) => {
       const key = "TASK-" + ticket.id;
       if (!selection.has(key)) selection.set(key, ticket);
-      return summary(selection.get(key)!);
+      const selected = selection.get(key)!;
+      return {
+        ...summary(selected),
+        goal: selected.goalId ? goals.get(selected.goalId) : undefined,
+      };
     });
     return { ...result, items };
   }
   if (tool.name === "read_tickets")
     return selectTickets(selection, tool.keys).map((ticket) => ({
       ...summary(ticket),
+      goal: ticket.goalId ? work.tickets.goalName(ticket.goalId) : undefined,
       description: ticket.description,
       activity: ticket.activity?.slice(-10),
       questions: ticket.questions?.slice(-3),

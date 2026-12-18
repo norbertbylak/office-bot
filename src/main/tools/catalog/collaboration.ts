@@ -19,7 +19,7 @@ export const collaboration = [
   ),
   tool(
     "search_tickets",
-    "Search all visible tickets beyond the recent index by key, title, description or status.",
+    "Search all visible tickets beyond the recent index by key, title, description, goal or status.",
     page,
   ),
   tool(

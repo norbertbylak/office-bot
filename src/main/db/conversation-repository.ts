@@ -60,6 +60,10 @@ export class ConversationRepository {
       .prepare(
         `
         SELECT h.id AS thread, h.project, h.agent AS agentId, h.title,
+          h.id=(SELECT origin.thread FROM tickets k
+            JOIN turns origin ON origin.id=json_extract(k.data,'$.source')
+            JOIN turn_context c ON c.turn=origin.id
+            WHERE k.id=$ticket AND c.automatic=${turnKind.manual}) AS isPlan,
           (SELECT origin.thread FROM turns first
             JOIN turn_context c ON c.turn=first.id
             JOIN tickets k ON k.id=json_extract(c.tickets,'$[0]')
@@ -93,6 +97,7 @@ export class ConversationRepository {
       .all({ ticket: ticket ?? null })
       .map((row) => ({
         thread: String(row.thread),
+        ...(row.isPlan && { isPlan: true }),
         ...(row.planThread && row.planThread !== row.thread
           ? { planThread: String(row.planThread) }
           : {}),

@@ -67,7 +67,7 @@ In earlier trials with Codex CLI 0.177.1, the next attempt after HTTP 429 could 
 
 ## Extending prompts
 
-Markdown ships with the application. Edit the appropriate section and verify its entry in `sections`. Shared rules belong in `agent.md`. Templates accept only numeric limits such as `{{title}}`. The renderer of the prompt appends JSON context after substitution, leaving user text untouched. For tickets, `user` identifies the ticket. Its description and questions appear in `work.details` or `work.consultation`. History retains the full assignment during recovery.
+Markdown ships with the application. Edit the appropriate section and verify its entry in `sections`. Shared rules belong in `agent.md`. Templates accept only numeric limits such as `{{title}}`. The renderer of the prompt appends JSON context after substitution, leaving user text untouched. For ticket work, `user` contains the latest directed message or the ticket key. Its description and questions appear in `work.details` or `work.consultation`. History retains the full assignment during recovery.
 
 Define each tool’s arguments and usage in the [catalog](../src/main/tools/catalog/). Keep cross-tool policies and task instructions in Markdown. The mode selects both Markdown sections and a response format in `answerFormats`. Both CLIs receive a schema generated from that mode’s Zod validator. Ticket consultations allow only a reply and an escalation decision. Any agent in chat can use `workflow`. Delegation to the manager is for hiring only. Chat, ticket and regular workflow turns share the collaboration tools in the registry. They can consult peers, inspect shared files, search guidance and memory, read workflows and edit the board. Only interactive chats manage the office. The app verifies the current assignment before saving. The [command coverage test](../src/main/tools/coverage.test.ts) requires each new UI command to map to a tool or a human decision. Test both valid responses and rejection of fields from other modes.
 
@@ -75,7 +75,9 @@ Check the effects of each new action in the application. Prompt text grants no p
 
 ## Continuing a plan
 
-The manual turn that created a batch identifies its goal. The app derives progress from the tickets and reads owner clarifications from their original entries, newest first. Moving a ticket across project boundaries clears its origin. Related conversations remain individually searchable.
+A goal is a workspace name shared by tickets. Creating a goal and saving the ticket happen in one transaction. Workers see the goal on referenced tickets. Only the original planning turn connects a batch, its context and the owner’s clarifications. Changing a goal keeps this history intact. Moving a ticket across project boundaries clears its origin.
+
+A comment that starts with an agent selected from the mention menu and includes a message reassigns a finished ticket or one in the owner’s **To do** list. The worker receives a normal ticket turn with the original thread when available. The agent can return advice to the owner, consult a teammate or act on an explicit request using existing permissions. Pasted names, mentions inside a comment and backlog notes stay passive. Comments cannot approve a pending decision.
 
 A batch resolves positional dependencies before insertion. Cycles or missing step numbers roll the transaction back. A single isolated turn may correct local dependencies. The original task, tools, file changes and existing ticket links are never replayed or replaced by the correction.
 

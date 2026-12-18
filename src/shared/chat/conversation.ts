@@ -90,6 +90,7 @@ export interface Turn extends WithMentions {
 
 export interface Conversation extends ThreadAddress {
   planThread?: string;
+  isPlan?: boolean;
   last?: { at: number; status: RunStatus; preview: string };
   draftFile?: string;
   title: string;

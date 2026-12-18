@@ -67,7 +67,6 @@ const work = {
   ticket: "update_tickets",
   deleteTicket: "delete_tickets",
   comment: "comment_ticket",
-  askTicket: "human",
   queue: "control_ticket",
   pauseTicket: "control_ticket",
   resumeTicket: "control_ticket",

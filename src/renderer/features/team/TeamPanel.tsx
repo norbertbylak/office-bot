@@ -3,7 +3,6 @@ import { ConversationStamp } from "../../shared/work/ConversationStamp";
 import { MessageCircle, Plus, Search, X } from "lucide-react";
 
 import { useTranslation } from "react-i18next";
-import type { Goal } from "#shared/work/board";
 import type { Conversation } from "#shared/chat/conversation";
 import { DeleteAgent } from "./DeleteAgent";
 import type { DeleteResult } from "../../ui/DeleteButton";
@@ -15,7 +14,6 @@ import { useDraftStore } from "../../shared/workspace/drafts";
 import { Button } from "../../ui/Controls";
 
 interface TeamPanelProps {
-  goals: Goal[] | undefined;
   assignments: readonly Assignment[];
   onRemove: (id: string) => Promise<DeleteResult>;
   onAdd: (profile: AgentProfile) => void;
@@ -31,7 +29,6 @@ const portrait =
   "grid size-10 shrink-0 place-items-center rounded-xl bg-raised";
 
 export function TeamPanel({
-  goals,
   assignments,
   filter,
   onRemove,
@@ -54,7 +51,6 @@ export function TeamPanel({
     assignments.map((assignment) => [assignment.agent.id, assignment]),
   );
   const selected = filter && members.get(filter);
-  const plans = Map.groupBy(goals ?? [], (goal) => goal.thread);
   const rows = history?.flatMap((conversation) => {
     const member = members.get(conversation.agentId);
     if (!member || (filter && conversation.agentId !== filter)) {
@@ -66,16 +62,13 @@ export function TeamPanel({
       draft?.references[0] ||
       conversation.draftFile ||
       (draft?.tickets[0] && "TASK-" + draft.tickets[0]);
-    const plan = plans.get(conversation.thread);
     const title =
-      plan?.find((item) => item.title.toLowerCase().includes(term))?.title ||
-      conversation.title ||
-      (text ? t("teamHistory.draft", { text }) : "");
+      conversation.title || (text ? t("teamHistory.draft", { text }) : "");
 
     if (
       !ticket &&
       term &&
-      ![title, conversation.title, member.agent.name].some((value) =>
+      ![title, member.agent.name].some((value) =>
         value.toLowerCase().includes(term),
       )
     ) {

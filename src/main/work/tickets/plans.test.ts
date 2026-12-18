@@ -343,7 +343,10 @@ it("orders forward references and keeps independent work available", async () =>
   await idle();
   const { tickets, goals } = work.board();
   const prepare = tickets.find((t) => t.title === "Prepare")!;
-  expect(goals).toMatchObject([{ source: "origin", thread }]);
+  expect(goals).toEqual([]);
+  expect(store.conversations.history(prepare.id)).toMatchObject([
+    { thread, isPlan: true },
+  ]);
   expect(tickets.find((t) => t.title === "Review")).toMatchObject({
     dependsOn: [prepare.id],
     status: "waiting",

@@ -14,6 +14,9 @@ import { workflowLimits, schedules } from "#shared/work/workflows";
 // an editor, a ticket proposal or a previous workflow version.
 const requiredText = (max: number) => z.string().max(max).trim().min(1);
 const agentId = requiredText(200);
+export const goalName = requiredText(ticketLimits.goalName).transform((name) =>
+  name.normalize().replace(/\s+/gu, " "),
+);
 export const ticketTitle = requiredText(ticketLimits.title);
 
 const statuses = z
@@ -39,6 +42,7 @@ export function validateStatuses(input: TicketStatus[]) {
 const ticket = z.object({
   project: z.string().nullable().optional(),
   title: ticketTitle,
+  goalId: z.int().positive().nullable().optional(),
   description: z.string().max(ticketLimits.description).trim(),
   agentId: agentId.nullable(),
   dependsOn: z

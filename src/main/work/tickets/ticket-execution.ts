@@ -7,7 +7,6 @@ import {
   assignConsultation,
   resolveConsultation,
   handoffTicket,
-  pendingInquiry,
 } from "#shared/work/decision";
 import type { Revision } from "#shared/work/revision";
 import {
@@ -66,12 +65,12 @@ export class TicketExecution {
       if (!inputs) continue;
       const job = ticketJob(ticket, this.access);
       const recovery = this.service.recovery(ticket);
-      if (job.kind === "ticket" || job.kind === "reply") {
+      if (job.kind === "ticket") {
         const previous = this.tickets.workerChat(ticket, job.agentId);
         if (previous) {
           job.workerThread = previous.thread;
           // A person answering a question can deliberately select a new folder.
-          if (job.kind === "reply" || !ticket.chat || recovery)
+          if (job.message || !ticket.chat || recovery)
             job.project = previous.project;
         }
       }
@@ -150,13 +149,6 @@ export class TicketExecution {
     const expected = job.kind === "consultation" ? "consulting" : "running";
     if (ticket.status !== expected || ticket.version !== job.ticket.version + 1)
       return;
-    if (job.kind === "reply" && answer) {
-      this.tickets.update(
-        ticket,
-        handoffTicket(ticket, officeOwnerId, ticket.project, reply),
-      );
-      return;
-    }
     if (job.kind !== "ticket" || !answer) {
       this.tickets.update(ticket, ticketResult(ticket, answer, reply));
       return;
@@ -265,20 +257,20 @@ export class TicketExecution {
       });
       return;
     }
-    if (job.kind === "ticket" || job.kind === "reply") {
-      if ((job.kind === "reply") !== Boolean(pendingInquiry(item)))
-        throw new Error("Stale ticket question");
+    if (job.kind === "ticket") {
       const previous = this.tickets.workerChat(item, chat.agentId);
       if (
         previous?.thread !== job.workerThread ||
         (previous && previous.thread !== chat.thread)
       )
         throw new Error("Stale worker conversation");
-      if (job.kind === "reply") {
-        if (chat.project !== (previous?.project ?? item.project))
-          throw new Error("Stale question folder");
-      } else if (previous && (!item.chat || job.recovery)) {
-        if (previous.project !== chat.project)
+      const fixedProject = job.message
+        ? (previous?.project ?? item.project)
+        : !item.chat || job.recovery
+          ? previous?.project
+          : undefined;
+      if (fixedProject) {
+        if (fixedProject !== chat.project)
           throw new Error("Stale worker folder");
       } else this.access.checkSelected(chat);
     }

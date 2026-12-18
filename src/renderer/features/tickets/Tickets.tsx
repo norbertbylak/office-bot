@@ -15,7 +15,7 @@ import {
   Ticket as TicketIcon,
   Tickets as TicketsIcon,
 } from "lucide-react";
-import { GoalProgress } from "./GoalProgress";
+import { goalChoices } from "./GoalSelect";
 import { remainingDependencies } from "#shared/work/dependencies";
 import { outputVersion, ownerReply } from "#shared/work/decision";
 import {
@@ -67,18 +67,11 @@ export function Tickets({
   const [search, setSearch] = useState("");
   const [agentId, setAgentId] = useState("");
   const [done, setDone] = useState(false);
-  const [source, setSource] = useState("");
-  const goals = board.goals ?? [];
-  const goal = goals.find((item) => item.source === source);
-  const scope = goal
-    ? {
-        ...board,
-        tickets: board.tickets.filter(
-          (ticket) => ticket.source === goal.source,
-        ),
-      }
-    : board;
-  const { groups, open, completed, result } = ticketGroups(scope, {
+  const [goalId, setGoalId] = useState<number | null>(null);
+  const goals = board.goals;
+  const byGoal = new Map(goals.map((goal) => [goal.id, goal.name]));
+  const { groups, open, completed, result } = ticketGroups(board, {
+    goalId,
     search,
     agentId,
     done,
@@ -152,19 +145,15 @@ export function Tickets({
                   <WorkSelect
                     compact
                     label={t("jobs.goal")}
-                    value={goal?.source ?? ""}
-                    onChange={setSource}
+                    value={String(goalId ?? "")}
+                    onChange={(value) => setGoalId(Number(value) || null)}
                     choices={[
                       {
                         value: "",
                         label: t("jobs.allGoals"),
                         icon: <Target size={16} />,
                       },
-                      ...goals.map((item) => ({
-                        value: item.source,
-                        label: item.title || t("jobs.workPlan"),
-                        icon: <Target size={16} />,
-                      })),
+                      ...goalChoices(goals),
                     ]}
                   />
                 </div>
@@ -196,15 +185,6 @@ export function Tickets({
                 />
               </div>
             </div>
-            {goal && (
-              <GoalProgress
-                goal={goal}
-                completed={completed}
-                tickets={scope.tickets}
-                onChat={onChat}
-                onOpen={setEditor}
-              />
-            )}
             {result && (
               <div className="flex flex-col items-center gap-3 rounded-2xl border border-line/60 bg-panel/60 px-4 py-9 text-center">
                 <CircleCheck
@@ -297,6 +277,10 @@ export function Tickets({
                     const member = item.agentId
                       ? members.get(item.agentId)
                       : undefined;
+                    const goal =
+                      item.goalId && !goalId
+                        ? byGoal.get(item.goalId)
+                        : undefined;
                     const sender = members.get(
                       ownerReply(item)?.authorId ?? "",
                     );
@@ -408,6 +392,18 @@ export function Tickets({
                             </span>
                           )}
                         </button>
+                        {goal && (
+                          <button
+                            type="button"
+                            title={goal}
+                            aria-label={t("jobs.filterGoal", { name: goal })}
+                            className="mr-3 flex max-w-[30%] shrink-0 items-center gap-1.5 rounded-full bg-accent/10 px-2.5 py-1 text-xs text-accent hover:bg-accent/20"
+                            onClick={() => setGoalId(item.goalId ?? null)}
+                          >
+                            <Target size={13} className="shrink-0" />
+                            <span className="truncate">{goal}</span>
+                          </button>
+                        )}
                         {item.status === "backlog" &&
                           item.agentId &&
                           item.agentId !== officeOwnerId && (
@@ -431,7 +427,7 @@ export function Tickets({
             onCreated={(status) => {
               setDone(status === "done");
               setAgentId("");
-              setSource("");
+              setGoalId(null);
               setSearch("");
             }}
             board={board}

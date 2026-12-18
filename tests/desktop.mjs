@@ -207,7 +207,14 @@ function installCLI() {
         fragments,
         answer: { ...chat, workflow: null, reply: fragments.join("") },
       },
-      [followUp]: { answer: { reply: explanation } },
+      [followUp]: {
+        answer: {
+          ...completed,
+          reply: explanation,
+          outcome: "handoff",
+          handoffTo: "me",
+        },
+      },
       "TASK-8": { reportFolder: true, answer: completed },
       "TASK-9": { reportFolder: true, answer: completed },
       "TASK-10": {
@@ -1111,24 +1118,40 @@ async function verify(page) {
   await page.keyboard.press("Escape");
   await page.getByText("3 / 3", { exact: true }).waitFor();
   await button("Tickets").click();
-  await choice("Goal").click();
-  await page
-    .getByRole("option", { name: /Plan and start the release tasks/ })
-    .press("Enter");
-  await button("Plan conversation").waitFor();
-  await page
-    .locator("summary")
-    .filter({ hasText: "Your clarifications" })
-    .press("Enter");
+  // A plan alone should never create a goal. Commit the new name only with the ticket.
+  assert.equal(await choice("Goal").count(), 0);
+  await page.getByRole("button", { name: /^Done \d/ }).click();
+  const resultRow = page
+    .locator("details")
+    .getByRole("button", { name: /TASK-4.*Verify streaming/ });
+  await resultRow.click();
+  const goalDialog = page.getByRole("dialog");
+  const editorGoal = goalDialog.getByRole("combobox", {
+    name: "Goal",
+    exact: true,
+  });
+  const goalInput = field("Goal name");
+  await editorGoal.click();
+  await page.getByRole("option", { name: "New goal" }).press("Enter");
+  await goalInput.waitFor();
+  assert(await goalInput.evaluate((input) => input === document.activeElement));
+  await goalInput.fill("   ");
+  assert(await button("Save").isDisabled());
+  await goalInput.press("Escape");
+  await editorGoal.getByText("No goal").waitFor();
+  await editorGoal.click();
+  await page.getByRole("option", { name: "New goal" }).click();
+  await goalInput.fill("Public beta");
+  assert.match(await goalDialog.ariaSnapshot(), /textbox "Goal name"/);
+  await waitForDialogAnimation(goalDialog);
+  await capture("goal-create");
+  await button("Save").click();
+  await button("Filter by goal · Public beta").click();
+  await choice("Goal").getByText("Public beta").waitFor();
   await capture("goal");
-  await page
-    .getByRole("button", { name: /TASK-4.*Use keyboard navigation/ })
-    .press("Enter");
-  await page
-    .getByRole("dialog")
-    .getByText(clarificationText, { exact: true })
-    .waitFor();
-  await page.keyboard.press("Escape");
+  await resultRow.click();
+  await goalDialog.getByText(clarificationText, { exact: true }).waitFor();
+  await editorGoal.getByText("Public beta").waitFor();
   await button("Plan conversation").press("Enter");
   await page.getByRole("log").getByText("3 / 3", { exact: true }).waitFor();
   await page.getByRole("tab", { name: "Team" }).click();
@@ -1141,6 +1164,8 @@ async function verify(page) {
   await button("Tickets").click();
   await button("New ticket").click();
   await field("Title").fill("Publish release notes");
+  await editorGoal.click();
+  await page.getByRole("option", { name: "Public beta" }).click();
   await choice("Assignee").click();
   await page.getByRole("option", { name: /Theo/ }).click();
   const description = field("Description");
@@ -1178,6 +1203,9 @@ async function verify(page) {
   await page.keyboard.press("Escape");
   await button("Create ticket").click();
   await choice("Goal").getByText("All goals").waitFor();
+  assert((await ticket(4)).goalId);
+  assert.equal((await ticket(5)).goalId, (await ticket(4)).goalId);
+  await capture("goal-reused");
   await page
     .getByRole("button", { name: /TASK-5.*Publish release notes/ })
     .click();
@@ -1212,6 +1240,11 @@ async function verify(page) {
     .getByText("Include the shortcuts, @Theo", { exact: true })
     .waitFor();
   await button("Usuń TASK-4").waitFor();
+  await goalDialog
+    .getByRole("combobox", { name: "Cel", exact: true })
+    .getByText("Public beta")
+    .waitFor();
+  assert.match(await goalDialog.ariaSnapshot(), /combobox "Cel"/);
   await capture("29-comment");
   await choice("Status").click();
   await page.getByRole("option", { name: "Do zrobienia", exact: true }).click();
@@ -1553,10 +1586,11 @@ async function verify(page) {
   await comment.fill("@Mir");
   await page.getByRole("option", { name: /Mira/ }).click();
   await comment.pressSequentially("Które kanały sprawdziłaś?");
-  await button("Zapytaj @Mira").waitFor();
+  await plDialog.getByText("@Mira przejmie to zadanie.").waitFor();
+  await button("Dodaj komentarz").waitFor();
   assert.match(await plDialog.ariaSnapshot(), /textbox "Dodaj komentarz"/);
   await waitForDialogAnimation(plDialog);
-  await capture("61-ask-pl");
+  await capture("61-message-pl");
   await comment.clear();
   await page.keyboard.press("Escape");
   assert.equal((await ticket(10)).status, "done");
@@ -1824,12 +1858,11 @@ async function verifyTicketHistory(page, capture, ticket) {
   await page.getByRole("option", { name: /Mira/, selected: true }).waitFor();
   await draft.press("Tab");
   await draft.pressSequentially(followUp.slice("@Mira ".length));
-  const ask = button("Ask Mira");
-  await ask.waitFor();
+  await dialog.getByText("@Mira will pick up this ticket.").waitFor();
   assert.match(await dialog.ariaSnapshot(), /textbox "Add comment"/);
-  assert.match(await dialog.ariaSnapshot(), /button "Ask Mira"/);
+  assert.match(await dialog.ariaSnapshot(), /button "Add comment"/);
   await waitForDialogAnimation(dialog);
-  await capture("58-ask");
+  await capture("58-message");
   await draft.press("Meta+Enter");
   await dialog.locator("li").getByText(explanation, { exact: true }).waitFor();
   await button("Mark as done").waitFor();

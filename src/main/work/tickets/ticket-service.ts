@@ -6,9 +6,9 @@ import { chatLimits, type SendRequest } from "#shared/chat/conversation";
 import type { TicketComment, WorkAnswer } from "#shared/work/board";
 import {
   appendActivity,
-  canAskAgent,
+  canMessageAgent,
   outputQuestion,
-  questionRecipient,
+  messageRecipient,
   resolveConsultation,
 } from "#shared/work/decision";
 import type { Revision } from "#shared/work/revision";
@@ -30,6 +30,7 @@ import {
   projectAccess,
 } from "#shared/workspace/locations";
 import {
+  waitingForInputs,
   referencingTicket,
   sameProject,
   retainedProject,
@@ -43,7 +44,12 @@ import {
 import { planOrder, validateDependencies } from "./dependencies";
 import { recoveryFor } from "./recovery";
 import { TicketRecords } from "../records";
-import { ticketTitle, validateStatuses, validateTicket } from "../validation";
+import {
+  goalName,
+  ticketTitle,
+  validateStatuses,
+  validateTicket,
+} from "../validation";
 
 export class TicketService {
   readonly tickets: TicketRecords;
@@ -91,13 +97,23 @@ export class TicketService {
     {
       draft: input,
       current: expected,
-    }: { draft: TicketDraft; current?: Revision },
+      newGoal,
+    }: { draft: TicketDraft; current?: Revision; newGoal?: string },
     origin?: { source: string; creatorId: string; followUpOf?: number },
     authorId: string | null = null,
   ) {
     const validated = validateTicket(input, this.statuses());
     const { agentId } = validated;
     const item = expected ? this.tickets.current(expected) : undefined;
+    if (newGoal !== undefined) {
+      if (authorId || origin) throw new TicketConflict();
+      validated.goalId = this.tickets.findOrCreateGoal(goalName.parse(newGoal));
+    } else if (
+      validated.goalId != null &&
+      !this.tickets.goalName(validated.goalId)
+    ) {
+      throw new TicketConflict();
+    }
     let project = validated.project ?? retainedProject(item, agentId);
     if (agentId && agentId !== officeOwnerId) {
       project ??= this.access.current(agentId);
@@ -237,7 +253,7 @@ export class TicketService {
   }
 
   comment(
-    { type, current, position, text, mentions }: TicketComment,
+    { current, position, text, mentions }: TicketComment,
     authorId: string | null,
   ) {
     const ticket = this.tickets.current(current);
@@ -255,11 +271,16 @@ export class TicketService {
       text: text.trim(),
       ...trimWithMentions(text, mentions),
     };
-    if (type === "askTicket") {
-      const target = questionRecipient(entry.text, entry.mentions);
-      if (authorId !== null || !canAskAgent(ticket) || !target)
-        throw new TicketConflict();
+    const target =
+      authorId === null &&
+      canMessageAgent(ticket) &&
+      !waitingForInputs(ticket, (id) => this.tickets.get(id))
+        ? messageRecipient(entry.text, entry.mentions)
+        : undefined;
+    if (target) {
       const agentId = target.agentId;
+      if (this.access.agent(agentId).name !== target.name)
+        throw new TicketConflict();
       const project = retainedProject(ticket, agentId) ?? privateSpace(agentId);
       this.access.require({ agentId, project });
       this.tickets.update(ticket, {
@@ -269,7 +290,7 @@ export class TicketService {
         chat: ticket.chat?.agentId === agentId ? ticket.chat : null,
         activity: appendActivity(ticket, {
           ...entry,
-          kind: "ask",
+          kind: "assignment",
           toId: agentId,
         }),
       });

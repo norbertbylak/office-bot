@@ -285,13 +285,12 @@ export class ProjectAccessService {
   workspace(
     dataDir: string,
     address: ChatAddress,
-    mode: "work" | "consultation" | "readOnly" = "work",
+    consultation = false,
   ): RunWorkspace {
     const permission = this.require(address);
-    if (mode === "consultation") return this.readOnly(dataDir, address);
+    if (consultation) return this.readOnly(dataDir, address);
     const workspace = resolveWorkspace(dataDir, address);
-    if (mode === "readOnly" || permission === "read")
-      return { ...workspace, readOnly: true };
+    if (permission === "read") return { ...workspace, readOnly: true };
     return {
       ...workspace,
       ...executionPolicy(this.locations(), address.agentId),

@@ -42,6 +42,31 @@ it("orders Done by completion after filtering and keeps backlog in queue order",
   expect(ids({ ...filter, done: false })).toEqual([5, 6]);
 });
 
+it("limits open and completed counts to the selected goal across unrelated plans", () => {
+  const board = {
+    tickets: [
+      { ...ticket, goalId: 2, source: "one" },
+      { ...ticket, id: 2, status: "todo", goalId: 2 },
+      { ...ticket, id: 3, goalId: 1, source: "one" },
+      { ...ticket, id: 4, status: "backlog" },
+    ],
+    runs: [],
+    workflows: [],
+    statuses: [{ id: "done", label: "Done" }],
+  };
+  const filter = { search: "", agentId: "", goalId: 2, done: false };
+  const { open, completed, groups } = ticketGroups(board, filter);
+  expect([open, completed]).toEqual([1, 1]);
+  expect(groups.flatMap((group) => group.items.map((item) => item.id))).toEqual(
+    [2],
+  );
+  expect(
+    ticketGroups(board, { ...filter, done: true }).groups[0]?.items.map(
+      (item) => item.id,
+    ),
+  ).toEqual([1]);
+});
+
 it("offers the last result by completion time only for the unfiltered empty queue", () => {
   const latest: Ticket = { ...ticket, completedAt: 20 };
   const board = {

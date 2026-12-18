@@ -129,7 +129,6 @@ export class WorkService {
           }
           break;
         }
-        case "askTicket":
         case "comment":
           this.ticketService.comment(command, authorId);
           break;

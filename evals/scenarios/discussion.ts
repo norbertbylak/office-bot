@@ -35,41 +35,51 @@ export async function discussion(office: EvalOffice) {
     current: ticket(),
     draft: { ...draft, agentId: "me", status: "done" },
   });
-  office.work.change({
-    type: "askTicket",
-    current: ticket(),
-    position: ticket().activity!.length,
-    text: "@Juan What was the exact build ID and which setting controls warning suppression?",
-    mentions: [{ start: 0, agentId: "dev", name: "Juan" }],
-  });
+  function message(text: string) {
+    office.work.change({
+      type: "comment",
+      current: ticket(),
+      position: ticket().activity!.length,
+      text: "@Juan " + text,
+      mentions: [{ start: 0, agentId: "dev", name: "Juan" }],
+    });
+  }
+  message(
+    "What was the exact build ID and which setting controls warning suppression?",
+  );
   office.restart();
   await office.tick("Answer both questions on the original thread");
   const reply = ownerReply(ticket());
   assert(reply && reply.text.includes(id), "Missing build ID in ticket");
   assert.match(reply.text, /suppressWarnings/);
   assert.equal(ticket().chat?.thread, chat.thread);
-  assert.equal(office.lastReadOnly, true);
   assert.equal(artifact(project, "config.json"), config);
   assert.equal(office.work.tickets.count(), 1);
   assert.deepEqual([...office.work.queuedJobs()], []);
 
-  office.work.change({
-    type: "ticket",
-    draft: {
-      title: "Decide how to present build results",
-      description:
-        "Discuss with Juan which build details matter to users. Recommend a concise design for the results page. No implementation.",
-      status: "todo",
-      agentId: "pm",
-    },
-  });
+  message(
+    "Create build-id.txt with only the exact build ID. Leave config.json unchanged. Mark this work done.",
+  );
+  await office.tick("Act on an explicit request in the same discussion");
+  assert.equal(artifact(project, "build-id.txt").trim(), id);
+  assert.equal(ticket().status, "done");
+  assert.equal(ticket().chat?.thread, chat.thread);
+  assert.equal(artifact(project, "config.json"), config);
+
   const calls = office.consultations;
+  message(
+    "Discuss with Alex which build details matter to users. Recommend a concise design for the results page. No implementation.",
+  );
   await office.tick("Return a recommendation after consulting a teammate");
   assert(office.consultations > calls, "No peer consultation");
-  assert(
-    ownerReply(office.work.tickets.get(2)),
-    "The proposal must return to the owner",
-  );
+  assert(ownerReply(ticket()), "The proposal must return to the owner");
+  assert.equal(ticket().chat?.thread, chat.thread);
+  assert.equal(office.work.tickets.count(), 1);
+  assert.deepEqual(office.files("dev").sort(), [
+    "build-id.txt",
+    "config.json",
+    "startup.log",
+  ]);
   assert.deepEqual(office.files("pm"), []);
   assert.deepEqual([...office.work.queuedJobs()], []);
 }

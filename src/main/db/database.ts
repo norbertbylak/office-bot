@@ -82,6 +82,7 @@ function migrate(db: DatabaseSync, version: number) {
         turn TEXT PRIMARY KEY REFERENCES turns(id) ON DELETE CASCADE,
         summary TEXT NOT NULL, payload BLOB NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS ticket_goals(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS ticket_files(
         id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, content BLOB NOT NULL,
         draft TEXT REFERENCES drafts(key) ON DELETE CASCADE,

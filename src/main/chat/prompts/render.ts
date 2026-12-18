@@ -19,7 +19,6 @@ import automatic from "./automatic.md?raw";
 import question from "./question.md?raw";
 import report from "./report.md?raw";
 import ticket from "./ticket.md?raw";
-import reply from "./reply.md?raw";
 import consultation from "./consultation.md?raw";
 import workflow from "./workflow.md?raw";
 import revision from "./revision.md?raw";
@@ -36,7 +35,6 @@ const sections = {
   delegated: [delegated, manager],
   report: [report, tickets],
   ticket: [automatic, projects, ticket, question, tickets, board],
-  reply: [reply],
   consultation: [consultation],
   revision: [automatic, revision, question, approval],
   workflow: [automatic, workflow, tickets, board],

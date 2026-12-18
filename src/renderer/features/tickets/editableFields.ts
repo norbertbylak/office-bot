@@ -7,6 +7,7 @@ export function editableFields({
   status,
   agentId,
   dependsOn,
+  goalId,
 }: TicketDraft): TicketDraft {
   return {
     title,
@@ -15,5 +16,6 @@ export function editableFields({
     status: status === "waiting" ? "todo" : status,
     dependsOn: dependsOn ?? [],
     agentId,
+    goalId: goalId ?? null,
   };
 }
