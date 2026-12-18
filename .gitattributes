@@ -1,0 +1,2 @@
+# Keep local research out of source snapshots.
+internal export-ignore

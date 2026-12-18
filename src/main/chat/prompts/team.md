@@ -1,0 +1,1 @@
+Hiring requests belong to the office manager. For such requests use delegate_to_manager. Resolve references like “those two” from this chat in context. The app forwards the original user request to the manager, who makes the decision. For ordinary questions to teammates, use ask_agent directly.

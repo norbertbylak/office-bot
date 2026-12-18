@@ -1,0 +1,392 @@
+import { expect, it, vi } from "vitest";
+import { privateSpace } from "#shared/workspace/locations";
+import { setup, address } from "../work/work-fixture";
+import { MissingSession, ProviderFailure } from "../providers/contract";
+import { answerFormats } from "../providers/answer";
+import { officeActivity } from "../db/office-activity";
+
+const dev = { agentId: "dev", project: privateSpace("dev") };
+const profile = {
+  name: "Ada",
+  jobTitle: "Tester",
+  instructions: "Check the app",
+};
+const create = { name: "create_agents", agents: [profile] } as const;
+const handoff = {
+  name: "delegate_to_manager",
+  context: "Discussed QA",
+} as const;
+const request = { text: "Add Ada", id: "request" };
+const question = {
+  name: "ask_agent",
+  scope: "project",
+  agentId: "lead",
+  question: "Any news?",
+} as const;
+
+it("rejects privileged tools and recursive handoffs at the provider boundary", () => {
+  const response = {
+    reply: "Done",
+    memories: [],
+    tickets: [],
+    approvalTitle: null,
+    workflow: null,
+    tool: create,
+  };
+  expect(() => answerFormats.chat.parse(response)).toThrow();
+  expect(() =>
+    answerFormats.manager.parse({ ...response, workflow: null, tool: handoff }),
+  ).toThrow();
+  expect(() =>
+    answerFormats.delegated.parse({
+      reply: "Ask",
+      tool: handoff,
+    }),
+  ).toThrow();
+  expect(() =>
+    answerFormats.peer.parse({ reply: "Done", tool: create }),
+  ).toThrow();
+});
+
+it("commits an entire hire once, rejecting duplicate names, permission injection and worker writes", () => {
+  const { store } = setup();
+  const message = { ...request, ...address, thread: store.newChat(address) };
+  store.start(message, "codex");
+  const hire = (...agents: (typeof profile)[]) =>
+    store.finish(message, "complete", {
+      reply: "Added",
+      tool: { name: "create_agents", agents },
+    });
+  expect(() => hire(profile, { ...profile, name: " ADA " })).toThrow();
+  expect(() => hire({ ...profile, ...{ role: "manager" } })).toThrow();
+  expect(store.office().assignments).toHaveLength(2);
+  hire(profile);
+  hire(profile);
+  const team = store.office().assignments;
+  expect(team).toHaveLength(3);
+  const added = team[2]!.agent;
+  expect(added).toMatchObject(profile);
+  expect(
+    store.checkAddress({ agentId: added.id, project: privateSpace(added.id) })
+      .name,
+  ).toBe("Ada");
+  const attempt = {
+    ...dev,
+    ...request,
+    id: "other",
+    thread: store.newChat(dev),
+  };
+  store.start(attempt, "codex");
+  expect(() =>
+    store.finish(attempt, "complete", {
+      tool: { name: "create_agents", agents: [{ ...profile, name: "Eve" }] },
+    }),
+  ).toThrow("Manager required");
+  expect(store.office().assignments).toHaveLength(3);
+});
+
+it("routes hiring through the manager without attaching the sender's session or escalating file access", async () => {
+  const { store, provider, chat, idle } = setup();
+  const message = {
+    ...dev,
+    ...request,
+    text: "Hire Ada",
+    thread: store.newChat(dev),
+  };
+  store.conversations.bindSession(message.thread, "codex", "native");
+  provider
+    .mockResolvedValueOnce({ reply: "Routing", tool: handoff })
+    .mockResolvedValueOnce({
+      reply: "Added",
+      tool: { ...create, agents: [profile] },
+    });
+  chat.sendMessage(message);
+  await idle();
+  expect(provider).toHaveBeenCalledTimes(2);
+  const manager = provider.mock.calls[1]![0];
+  expect(manager.prompt).toContain(message.text);
+  expect(manager.sessionId).toBeUndefined();
+  expect(manager.workspace).toMatchObject({
+    consultation: true,
+    fullAccess: false,
+  });
+  expect(store.office().assignments.at(-1)?.agent.name).toBe("Ada");
+  expect(store.conversations.session(message.thread, "codex")?.id).toBe(
+    "native",
+  );
+});
+
+it("shows a real visit in progress and drops a late peer response after Stop", async () => {
+  const { store, provider, chat, idle } = setup();
+  const message = { ...dev, ...request, thread: store.newChat(dev) };
+  const waiting = Promise.withResolvers<{ reply: string }>();
+  provider
+    .mockResolvedValueOnce({ reply: "Pretend result", tool: question })
+    .mockReturnValueOnce(waiting.promise);
+  chat.sendMessage(message);
+  await vi.waitFor(() =>
+    expect(officeActivity(store.db)[0]?.partnerId).toBe("lead"),
+  );
+  chat.stop(message, message.id);
+  waiting.resolve({ reply: "Late" });
+  await idle();
+  expect(store.conversations.transcript(message).turns[0]).toMatchObject({
+    status: "stopped",
+    reply: "",
+  });
+  expect(provider.mock.calls[1]![0].signal.aborted).toBe(true);
+  expect(provider).toHaveBeenCalledTimes(2);
+  expect(store.work.tickets.count()).toBe(0);
+});
+
+it("uses the recipient's project only and makes the verified reply available when resuming", async () => {
+  const { store, provider, chat, idle } = setup();
+  const own = {
+    ...request,
+    ...address,
+    thread: store.newChat(address),
+    text: "Private user message",
+    id: "own",
+  };
+  store.start(own, "codex");
+  store.finish(own, "complete", { reply: "QA-194" });
+  const message = { ...request, ...dev, thread: store.newChat(dev) };
+  store.conversations.bindSession(message.thread, "codex", "session");
+  provider
+    .mockResolvedValueOnce({ reply: "Will check", tool: question })
+    .mockResolvedValueOnce({ reply: "QA-194" })
+    .mockResolvedValueOnce({ reply: "The lead checked QA-194." });
+  chat.sendMessage(message);
+  await idle();
+  const peer = provider.mock.calls[1]![0];
+  expect(peer.prompt).toContain("QA-194");
+  expect(peer.sessionId).toBeUndefined();
+  expect(provider.mock.calls[2]![0].sessionId).toBe("session");
+  expect(provider.mock.calls[2]![0].prompt).toContain("QA-194");
+  expect(store.conversations.transcript(message).turns).toMatchObject([
+    { status: "complete", reply: "The lead checked QA-194." },
+  ]);
+  expect(peer.prompt).not.toContain(own.text);
+  expect(store.conversations.recentWork(dev).today).toHaveLength(1);
+  expect(
+    store.conversations.recentWork({ ...address, project: "other" }).today,
+  ).toEqual([]);
+  chat.sendMessage({ ...message, id: "follow", text: "And then?" });
+  await idle();
+  expect(provider.mock.calls[3]![0].prompt).toContain("QA-194");
+  expect(store.work.tickets.count()).toBe(0);
+});
+
+it("keeps a consultation inside the sender's turn and saves the requested ticket exactly once", async () => {
+  const { store, provider, chat, idle } = setup();
+  const message = {
+    ...address,
+    id: "discuss",
+    thread: store.newChat(address),
+    text: "Discuss the form and create a ticket for me to review before assignment.",
+  };
+  const ask = {
+    ...question,
+    scope: "shared",
+    agentId: "dev",
+    question: "Which acceptance check?",
+  } as const;
+  const peer = Promise.withResolvers<{ reply: string }>();
+  const check = "Tab moves from the title to the description.";
+  provider
+    .mockImplementationOnce(({ bind }) => {
+      bind("caller");
+      return Promise.resolve({ reply: "", tool: ask });
+    })
+    .mockImplementationOnce(({ onReply }) => {
+      onReply?.("Partial peer response");
+      return peer.promise;
+    })
+    .mockResolvedValueOnce({
+      reply: "Ready for review.",
+      tickets: [
+        {
+          title: "Ticket fields",
+          description: check,
+          agentId: null,
+          backlog: true,
+        },
+      ],
+    });
+
+  chat.sendMessage(message);
+  await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
+  expect(store.conversations.transcript(message).turns).toMatchObject([
+    { status: "running", reply: "" },
+  ]);
+  expect(store.work.tickets.count()).toBe(0);
+  peer.resolve({ reply: check });
+  await idle();
+
+  const followUp = provider.mock.calls[2]![0];
+  expect(followUp.sessionId).toBe("caller");
+  expect(followUp.prompt).not.toContain(message.text);
+  expect(JSON.parse(followUp.prompt.split("\n").at(-1)!)).toMatchObject({
+    remaining: 7,
+    toolResults: [
+      {
+        tool: "ask_agent",
+        result: { agentId: "dev", name: "dev", reply: check },
+      },
+    ],
+  });
+  chat.sendMessage(message);
+  await idle();
+  expect(provider).toHaveBeenCalledTimes(3);
+  expect(store.conversations.transcript(message).turns).toMatchObject([
+    {
+      status: "complete",
+      reply: "Ready for review.",
+      steps: [
+        { kind: "contact", partnerId: "dev" },
+        { kind: "summary", detail: check },
+      ],
+    },
+  ]);
+  expect(store.work.tickets.list()).toMatchObject([
+    {
+      source: message.id,
+      creatorId: address.agentId,
+      description: check,
+      status: "backlog",
+      agentId: null,
+      chat: null,
+    },
+  ]);
+});
+
+it("carries successive replies in order without sharing one peer's context with the next", async () => {
+  const { store, provider, chat, idle } = setup();
+  store.change({
+    type: "addAgent",
+    teamId: "one",
+    agent: { id: "qa", name: "QA" },
+  });
+  const message = {
+    ...dev,
+    id: "compare",
+    text: "Ask both and compare",
+    thread: store.newChat(dev),
+  };
+  provider
+    .mockResolvedValueOnce({ reply: "", tool: question })
+    .mockResolvedValueOnce({ reply: "First finding" })
+    .mockResolvedValueOnce({ reply: "", tool: { ...question, agentId: "qa" } })
+    .mockResolvedValueOnce({ reply: "Second finding" })
+    .mockResolvedValueOnce({ reply: "Compared." });
+  chat.sendMessage(message);
+  await idle();
+  expect(provider.mock.calls[3]![0].prompt).not.toContain("First finding");
+  const final = provider.mock.calls[4]![0];
+  expect(JSON.parse(final.prompt.split("\n").at(-1)!)).toMatchObject({
+    toolResults: [
+      { result: { agentId: "lead", reply: "First finding" } },
+      { result: { agentId: "qa", reply: "Second finding" } },
+    ],
+  });
+  expect(store.conversations.transcript(message).turns).toMatchObject([
+    { status: "complete", reply: "Compared." },
+  ]);
+});
+
+it("passes each receipt once in the bound CLI session and refreshes the next user message", async () => {
+  const { store, provider, chat, idle } = setup();
+  const thread = store.newChat(address);
+  const marker = "Check access then check progress";
+  provider
+    .mockImplementationOnce(({ bind }) => {
+      bind("attached");
+      return Promise.resolve({
+        reply: "",
+        tool: { name: "permissions" as const },
+      });
+    })
+    .mockResolvedValueOnce({ reply: "", tool: { name: "progress" } })
+    .mockResolvedValueOnce({ reply: "Checked" });
+  chat.sendMessage({ ...address, thread, id: "inspect", text: marker });
+  await idle();
+
+  const [first, second, third] = provider.mock.calls.map(([turn]) => turn);
+  expect(first!.prompt).toContain(marker);
+  for (const [turn, tool] of [
+    [second!, "permissions"],
+    [third!, "progress"],
+  ] as const) {
+    expect(turn.sessionId).toBe("attached");
+    expect(turn.prompt).not.toContain(marker);
+    const data: unknown = JSON.parse(turn.prompt.split("\n").at(-1)!);
+    expect(data).toMatchObject({ toolResults: [{ tool }] });
+    expect(data).not.toHaveProperty("work");
+    expect(data).not.toHaveProperty("memories");
+  }
+  chat.sendMessage({ ...address, thread, id: "next", text: "Next message" });
+  await idle();
+  const next = provider.mock.calls[3]![0];
+  expect(next.sessionId).toBe("attached");
+  expect(JSON.parse(next.prompt.split("\n").at(-1)!)).toMatchObject({
+    user: "Next message",
+    work: { ticketCount: 0 },
+  });
+});
+
+it.each([true, false])(
+  "restores context after a rejected session only, preserving earlier changes (missing=%s)",
+  async (missing) => {
+    const { store, provider, chat, idle, work } = setup();
+    const thread = store.newChat(address);
+    work.change({
+      type: "ticket",
+      draft: {
+        title: "Test",
+        description: "",
+        agentId: null,
+        status: "backlog",
+      },
+    });
+    provider
+      .mockImplementationOnce(({ bind }) => {
+        bind("old");
+        return Promise.resolve({
+          reply: "",
+          tool: {
+            name: "comment_ticket" as const,
+            key: "TASK-1",
+            text: "Checked once",
+          },
+        });
+      })
+      .mockResolvedValueOnce({ reply: "", tool: { name: "list_shared" } })
+      .mockRejectedValueOnce(
+        missing ? new MissingSession() : new ProviderFailure("connectionLost"),
+      )
+      .mockImplementationOnce(({ bind }) => {
+        bind("new");
+        return Promise.resolve({ reply: "Complete" });
+      });
+    const text = "Leave a note and list shared files";
+    chat.sendMessage({ ...address, thread, id: "save", text });
+    await idle();
+    expect(
+      work.tickets.get(1).activity?.filter((item) => item.kind === "comment"),
+    ).toHaveLength(1);
+    expect(provider).toHaveBeenCalledTimes(missing ? 4 : 3);
+    if (!missing) {
+      expect(store.chat(address, thread).turns.at(-1)?.status).toBe(
+        "connectionLost",
+      );
+      return;
+    }
+    const recovered = provider.mock.calls[3]![0];
+    expect(recovered.sessionId).toBeUndefined();
+    expect(JSON.parse(recovered.prompt.split("\n").at(-1)!)).toMatchObject({
+      user: text,
+      toolResults: [{ tool: "comment_ticket" }, { tool: "list_shared" }],
+    });
+    expect(store.chat(address, thread).turns.at(-1)?.status).toBe("complete");
+  },
+);

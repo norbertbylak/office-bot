@@ -1,0 +1,35 @@
+name: Bug report
+description: Describe a reproducible problem with Office Bot.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For vulnerabilities, use SECURITY.md instead. Use synthetic examples only.
+        Remove credentials, account names, local paths and private content.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include version or commit, macOS, chip, native or Rosetta, installation method, CLI version and relevant permissions.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start with a disposable office. Mention any simulated steps.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Observed behavior and impact
+      description: Include frequency and whether the problem survives a restart. Attach only sanitized screenshots.
+    validations:
+      required: true

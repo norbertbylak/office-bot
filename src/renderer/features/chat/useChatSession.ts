@@ -1,0 +1,54 @@
+import { useCallback, useState, useSyncExternalStore } from "react";
+import { chatTopic } from "#shared/workspace/bridge";
+import type { ChatAddress, ThreadAddress } from "#shared/workspace/locations";
+import { useDraftStore } from "../../shared/workspace/drafts";
+import { useWorkspaceQuery } from "../../shared/workspace/useWorkspaceQuery";
+
+export function useChatSession(project: string, agentId: string) {
+  const [threads, setThreads] = useState<Record<string, string>>({});
+  const [creating, setCreating] = useState(false);
+  const [creationError, setCreationError] = useState<ChatAddress>();
+  const selected = threads[agentId];
+  const read = useCallback(
+    () => window.officeBot.chat(agentId, selected),
+    [agentId, selected],
+  );
+  const { data: view, failed } = useWorkspaceQuery(chatTopic(agentId), read);
+  const drafts = useDraftStore();
+  const hasDraft = useSyncExternalStore(drafts.subscribe, () =>
+    Boolean(view && drafts.read(`chat:${view.thread}`)),
+  );
+  const canCreate =
+    !creating &&
+    Boolean(view && (view.turns.length || view.draftFiles.length || hasDraft));
+
+  async function newChat() {
+    if (!canCreate) return;
+    setCreating(true);
+    setCreationError(undefined);
+    try {
+      const thread = await window.officeBot.newChat({ project, agentId });
+      setThreads((current) =>
+        current[agentId] === selected
+          ? { ...current, [agentId]: thread }
+          : current,
+      );
+    } catch {
+      setCreationError({ project, agentId });
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  return {
+    view,
+    failed:
+      failed ||
+      (creationError?.project === project && creationError.agentId === agentId),
+    selectThread({ agentId, thread }: ThreadAddress) {
+      setThreads((current) => ({ ...current, [agentId]: thread }));
+    },
+    newChat,
+    canCreate,
+  };
+}

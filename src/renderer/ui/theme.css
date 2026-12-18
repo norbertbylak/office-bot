@@ -1,0 +1,80 @@
+@import "tailwindcss" source(none);
+@source "../";
+@theme {
+  --color-sunrise: #ff9949;
+  --color-welcome: #151519;
+  --color-mint: #8af6d2;
+  --color-cream: #ffebd4;
+  --color-visor: #322537;
+  --color-pot: #db845a;
+  --color-leaf: #78b695;
+  --color-shadow: #0b0b10;
+  --color-laptop: #42414e;
+  --color-keel: #696878;
+  --background-image-office-light: radial-gradient(
+    ellipse at 55% 48%,
+    #293339 0%,
+    #181f24 49%,
+    #101417 95%
+  );
+  --radius-workspace: 30px;
+  --animate-space-in: space-in 190ms ease-out;
+  @keyframes space-in {
+    from {
+      opacity: 0;
+      transform: translateX(-6px) scale(0.98);
+    }
+  }
+  --animate-star-pop: star-pop 450ms ease-out;
+  @keyframes star-pop {
+    40% {
+      transform: scale(1.18) rotate(-5deg);
+      color: var(--color-honey);
+    }
+  }
+  --color-honey: #ffd17a;
+  --color-claude: #d97757;
+  --color-review-canvas: #17191e;
+  --color-review-plus: #83d6aa;
+  --color-review-minus: #f3999b;
+  --color-review-blue: #97bef2;
+  --color-usage: #8bc7a3;
+  --color-rail: #18191c;
+  --color-stage: #101417;
+  --color-composer: #353535;
+  --color-panel: #1c1d20;
+  --color-raised: #28292d;
+  --color-hover: #323438;
+  --color-line: #393a3f;
+  --color-ink: #f0efeb;
+  --color-muted: #a4a5ab;
+  --color-syntax-value: #a9cebe;
+  --color-accent: #ecc194;
+  --color-lilac: #bca9ee;
+  --color-coral: #ed9983;
+}
+@layer base {
+  :root {
+    color-scheme: dark;
+    font-family:
+      Inter,
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif;
+    @apply bg-panel text-ink antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+}
+/* The action pane curves into the floor at the grab point. */
+.split-grip {
+  clip-path: path(
+    "M 27 0 C 27 22 2 34 2 60 C 2 86 27 98 27 120 L 29 120 L 29 0 Z"
+  );
+}

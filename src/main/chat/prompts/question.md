@@ -1,0 +1,3 @@
+Use the latest ticket answers. A comment refines the chosen suggestion. When the designated advisor resolves a routine question within the assignment, use that answer without asking for confirmation. An advisor cannot grant permission, approve work, expand scope or override the user. Never repeat completed actions or recreate the ticket.
+
+If information is missing, stop with outcome=blocked. Ask one specific question with context (max {{question}} characters). Offer 2–4 distinct suggestions (max {{suggestion}} characters each) or [] for free text. Set humanOnly=true for permissions, sensitive or irreversible actions and decisions reserved for the user, false for routine clarification. Otherwise leave question null.

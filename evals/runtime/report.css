@@ -1,0 +1,155 @@
+body {
+  color-scheme: dark;
+  background: #161719;
+  color: #eeeef0;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+main {
+  max-width: 920px;
+  margin: 6vh auto;
+  padding: 0 3vw;
+}
+header,
+small,
+main > p,
+div.grid,
+footer,
+article p:first-of-type {
+  color: #acadb4;
+}
+b,
+a {
+  color: #ffc088;
+}
+header b::before {
+  content: "◈ ";
+}
+time {
+  float: right;
+}
+h1 {
+  font-size: 34px;
+  letter-spacing: -0.035em;
+  margin: 36px 0 0;
+}
+main > p {
+  margin: 4px 0 32px;
+  text-transform: capitalize;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(170px, 2.4fr) 1fr repeat(4, 0.85fr);
+  padding: 16px;
+  text-align: right;
+  align-items: center;
+}
+div.grid,
+footer,
+a {
+  font-size: 13px;
+}
+.grid :first-child {
+  text-align: left;
+}
+.trial {
+  background: #212226;
+  border-radius: 12px;
+  margin-bottom: 6px;
+  overflow: hidden;
+}
+summary {
+  cursor: pointer;
+}
+summary:hover {
+  background: #2c2d32;
+}
+summary.grid {
+  text-transform: capitalize;
+}
+summary.grid::-webkit-details-marker {
+  display: none;
+}
+strong {
+  font-weight: 550;
+}
+strong::before {
+  content: "›";
+  color: #94959c;
+  margin-right: 12px;
+  display: inline-block;
+}
+.trial[open] > summary strong::before {
+  transform: rotate(90deg);
+}
+.pass {
+  color: #81d6ab;
+}
+.fail {
+  color: #ff9797;
+}
+.error {
+  color: #ffca80;
+}
+section {
+  background: #1d1e21;
+  padding: 12px 24px 20px;
+  overflow-wrap: anywhere;
+}
+ol {
+  margin: 0 0 16px;
+  padding-left: 20px;
+}
+li {
+  padding: 8px;
+  border-bottom: 1px solid #33353a;
+}
+li strong::before {
+  display: none;
+}
+li small {
+  display: block;
+}
+section details {
+  margin-bottom: 14px;
+}
+article {
+  border-left: 2px solid #44454a;
+  padding: 0 14px;
+  margin: 16px 0;
+}
+article p,
+pre {
+  white-space: pre-wrap;
+  margin: 6px 0;
+}
+pre {
+  background: #161719;
+  padding: 12px;
+  border-radius: 8px;
+}
+.addition {
+  color: #81d6ab;
+}
+.deletion {
+  color: #ff9797;
+}
+footer {
+  margin-top: 24px;
+}
+@media (max-width: 680px) {
+  .grid {
+    grid-template-columns: 2fr 1fr 1fr;
+    padding: 12px;
+    font-size: 13px;
+  }
+  .grid > :nth-child(n + 3):nth-child(-n + 5) {
+    display: none;
+  }
+  time {
+    display: block;
+    float: none;
+  }
+}

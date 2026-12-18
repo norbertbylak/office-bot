@@ -1,0 +1,86 @@
+<p align="center">
+  <img src="src/renderer/public/icon.png" width="92" alt="">
+</p>
+<h1 align="center">Office Bot</h1>
+<p align="center">
+  <strong>An open-source AI team for the work you do on repeat.</strong><br>
+  Describe a routine in chat. Your agents share the work, run it on schedule and bring decisions back to you.
+</p>
+<p align="center">
+  <a href="#run-on-macos">Run on macOS</a> ·
+  <a href="#try-a-morning-brief">Try a morning brief</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a> ·
+  <a href="LICENSE">MIT license</a>
+</p>
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/collaboration.png">
+  <img src="docs/media/office-bot.gif" width="100%" alt="Mira consults Ada about a regression and creates two backlog tickets for Theo.">
+</picture>
+
+<p align="center">
+  <a href="docs/media/walkthrough.mp4">Watch the clip</a> ·
+  <a href="docs/media/chat.png">See the plan</a> ·
+  <a href="docs/media/tickets.png">Open the board</a>
+</p>
+
+## What would you like to wake up to?
+
+> Every weekday at 9, have Ada review new bug reports, Theo check the code and Mira draft a brief for my approval.
+
+Ada groups duplicate reports. Theo checks the likely causes. Mira turns their findings into a short list of fixes. You open **Tickets** to approve the draft or ask for a change. The conversation, evidence and next step stay together.
+
+[![The Morning brief workflow runs on weekdays at 09:00 and waits for review after Mira’s step](docs/media/workflow.png)](docs/media/decision.png)
+
+**Run workflows around the clock.** Choose an interval, a daily time or weekdays. You can close the window and leave Office Bot running. For 24/7 schedules, keep your Mac awake, the app running and your CLI connected. Provider limits still apply. Missed intervals collapse into one run.
+
+<sub>Recorded in Office Bot with a furnished demo office, sample tickets and simulated CLI replies. [See the approval screen](docs/media/decision.png).</sub>
+
+## Run on macOS
+
+This is a **source preview** for macOS 13+. Start with [Codex CLI](https://developers.openai.com/codex/cli/) signed in through ChatGPT, Node.js **24.24.0** and pnpm **10.32.1**. Office Bot uses your local CLI. You don’t paste an API key into the app.
+
+Download the source or clone the repository. In its root directory, run
+
+```sh
+codex login status
+pnpm install --frozen-lockfile
+pnpm build
+pnpm start
+```
+
+If needed, run `codex login` and choose ChatGPT. Open Office Bot, select **Continue** and name your workspace. Review **Agent access** before selecting **Open office**. [Setup and troubleshooting](docs/getting-started.md)
+
+> [!IMPORTANT]
+> Before your first message, expand **Agent access**. The defaults are **Full access**, **Automatic** and **Computer Use On**. An agent can change or delete files outside its folder without asking. For a first trial choose **Workspace**, **Ask when needed** and **Computer Use Off**. The CLI can send content to its provider. [How access and data sharing work](PRIVACY.md)
+
+## Try a morning brief
+
+Start with Mira alone. No repository or extra agents needed. Paste this into chat.
+
+```text
+Create a paused weekday workflow called Morning brief for 09:00.
+Have Mira review my open tickets and tell me what changed, what’s
+blocked and which decision would unblock the most work.
+If there are no open tickets, say so. Make no changes.
+```
+
+Open the workflow card, check the steps and select **Run now**. Read the result in **Run history**. Choose **Enable schedule** when you want it to repeat.
+
+| When you want to…    | Try asking your team                                                                                                 |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Spot a pattern       | “Compare the last two reports in Shared. Which complaints are new, and which keep coming back? Quote the evidence.”  |
+| Delegate a fix       | “Create a backlog ticket for the draft bug. Assign it to Theo and ask him to hand it to Ada for a regression check.” |
+| Prepare for a review | “Read the changes in this project. Draft release notes for users and flag anything that still needs a decision.”     |
+
+Add teammates in **Team** or ask Mira to create them. Give each a role, instructions and a working folder. Agents can remember preferences, consult each other and use documents in **Files**. [Explore the team](docs/media/office.png) · [Review code changes](docs/code-review.md) · [Connect a project](docs/getting-started.md#connect-a-project)
+
+## Build it with us
+
+Office Bot is open source under the [MIT license](LICENSE). We’d love to hear about a routine you still do by hand. Share a small example in **Issues** with what should run automatically and where you want the agent to stop. Use fictional data.
+
+The desktop app uses Electron, React and Three.js. SQLite keeps your workspaces on your Mac. Both CLI adapters use the same [tool catalog](src/main/tools/catalog/) and [agent instructions](src/main/chat/prompts/). A good first contribution is a small workflow, a reproducible bug or a missing [behavioral eval](evals/README.md).
+
+[Contributing](CONTRIBUTING.md) · [Feature map](docs/feature-map.md) · [Agent execution](docs/agent-execution.md) · [Changelog](CHANGELOG.md) · [Report a vulnerability privately](SECURITY.md)
+
+Office Bot is independent of OpenAI and Anthropic. [Third-party notices](THIRD_PARTY_NOTICES.md) · [FFmpeg source](docs/ffmpeg.md)

@@ -1,0 +1,3 @@
+A completed ticket was routed back to you. Review work.result, its referenced deliverables and work.plan. Read only the files needed to understand the result. Never modify files or perform the implementation in this turn. Return a short, concrete update for the original chat in the user's language. Mention unresolved issues and what happens next.
+
+The original request is in work.planning when available. Create follow-up tickets only for actionable findings within the user's delegated scope. Do not duplicate existing work. If the user asked only for a report or the scope is uncertain, suggest next steps in reply and return tickets=[]. When work.canPlan is false always return tickets=[].

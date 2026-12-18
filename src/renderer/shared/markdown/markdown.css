@@ -1,0 +1,63 @@
+.chat-markdown
+  :where(p, ul, ol, blockquote, table, h1, h2, h3, h4, h5, h6, hr)
+  + *,
+.chat-markdown > * + * {
+  margin-block-start: 0.65em;
+}
+.chat-markdown :where(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  line-height: 1.35;
+}
+.chat-markdown h1 {
+  font-size: 1.25em;
+}
+.chat-markdown h2 {
+  font-size: 1.1em;
+}
+.chat-markdown :where(ol, ul) {
+  padding-inline-start: 1.5em;
+}
+.chat-markdown ol {
+  list-style: decimal;
+}
+.chat-markdown ul {
+  list-style: disc;
+}
+.chat-markdown a {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.chat-markdown blockquote {
+  border-inline-start: 2px solid var(--color-line);
+  padding-inline-start: 0.85em;
+  color: var(--color-muted);
+}
+.chat-markdown :not(pre) > code {
+  border-radius: 0.3em;
+  padding: 0.1em 0.3em;
+  background: var(--color-raised);
+  font-size: 0.9em;
+}
+.chat-markdown table {
+  width: 100%;
+  overflow-wrap: normal;
+  word-break: normal;
+  line-height: 1.5;
+}
+.chat-markdown :where(th, td) {
+  vertical-align: top;
+  border: 1px solid var(--color-line);
+  padding: 0.5em 0.65em;
+  text-align: start;
+}
+.chat-markdown .hljs-comment,
+.chat-markdown .hljs-meta {
+  color: var(--color-muted);
+}
+.chat-markdown :is(.hljs-name, .hljs-keyword, .hljs-selector-tag, .hljs-title) {
+  color: var(--color-accent);
+}
+.chat-markdown :is(.hljs-string, .hljs-attr, .hljs-number, .hljs-literal) {
+  color: var(--color-syntax-value);
+}

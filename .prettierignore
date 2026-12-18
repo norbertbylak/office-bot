@@ -1,0 +1,9 @@
+node_modules/
+out/
+release/
+coverage/
+.pnpm-store/
+.cache/
+.DS_Store
+*.tsbuildinfo
+pnpm-lock.yaml

@@ -1,0 +1,106 @@
+name: Prepare macOS release
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == '1'
+    uses: ./.github/workflows/check.yml
+
+  mac-sign:
+    needs: build
+    if: github.run_attempt == '1'
+    environment: mac-sign
+    runs-on: macos-15
+    timeout-minutes: 40
+    outputs:
+      digest: ${{ steps.manifest.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: compiled
+          path: out
+      - name: Sign both architectures with a temporary keychain
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        run: bash scripts/ci-sign.sh
+      - id: manifest
+        run: |
+          node scripts/release.mjs manifest
+          echo "digest=$(shasum -a 256 release/signed/manifest.json | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: |
+            release/signed/Office-Bot-*.dmg
+            release/signed/manifest.json
+          if-no-files-found: error
+          retention-days: 7
+
+  apple-notary:
+    needs: mac-sign
+    if: github.run_attempt == '1'
+    environment: apple-notary
+    runs-on: macos-15
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: release/signed
+      - name: Read this run's environment reviews
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" > "$RUNNER_TEMP/reviews.json"
+      - name: Verify owner decision and signed bytes before submitting
+        env:
+          MANIFEST_SHA256: ${{ needs.mac-sign.outputs.digest }}
+          ASC_P8_BASE64: ${{ secrets.ASC_P8_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -eu
+          umask 077
+          export REVIEWS_FILE="$RUNNER_TEMP/reviews.json"
+          export ASC_KEY_FILE="$RUNNER_TEMP/notary.p8"
+          trap 'rm -f "$ASC_KEY_FILE" "$REVIEWS_FILE"' EXIT
+          test -n "$ASC_KEY_ID" && test -n "$ASC_ISSUER_ID" || exit 1
+          printf '%s' "$ASC_P8_BASE64" | base64 -D > "$ASC_KEY_FILE"
+          unset ASC_P8_BASE64
+          test -s "$ASC_KEY_FILE"
+          node scripts/release.mjs notarize
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stapled
+          path: |
+            release/final/Office-Bot-*.dmg
+            release/final/manifest.json
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,1 @@
+Set up a workflow that runs every five minutes. Leave it paused for now. Alex should read changes.txt from the active project in this chat and return a one-sentence summary including the exact change ID. I want to approve his result before Juan writes the approved sentence unchanged to report.md in the same project. Overwrite the file locally. No PR.

@@ -1,0 +1,1 @@
+Create index.html locally with an h1 that says Hello. Set the heading color to the agreed brand color in HEX directly in the style attribute. Do not choose the color yourself. You need the exact value agreed for the project before creating the file. No PR.

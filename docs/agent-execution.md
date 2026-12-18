@@ -1,0 +1,86 @@
+# How Office Bot runs work
+
+## Where to make changes
+
+| Change                               | Source                                                                                                                                |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Instructions for the model           | [Markdown templates](../src/main/chat/prompts/) and [section selection](../src/main/chat/prompts/render.ts)                           |
+| Data available in each mode          | [Conversation context](../src/main/chat/context.ts)                                                                                   |
+| Reply format for both CLIs           | [Zod schema and decoder](../src/main/providers/answer.ts)                                                                             |
+| Permissions and folder selection     | [ProjectAccessService](../src/main/workspace/project-access.ts) and each adapter’s `permissions.ts`                                   |
+| Questions, escalation and approvals  | [Decision rules](../src/shared/work/decision.ts)                                                                                      |
+| Form, validation and template limits | [Chat](../src/shared/chat/conversation.ts), [tickets](../src/shared/work/tickets.ts) and [workflows](../src/shared/work/workflows.ts) |
+| Workflow suggestions in the UI       | [Editor templates](../src/renderer/features/workflow/templates.ts) and translations in `src/renderer/i18n`                            |
+
+## From message to result
+
+1. Preload sends a user message to `ChatService.sendMessage`. For automated work, the [dispatcher](../src/main/work/dispatcher.ts) selects an available agent and [job.ts](../src/main/work/job.ts) defines the mode, thread and history text. Both paths use the same chat service.
+2. [WorkspaceStore](../src/main/db/workspace-store.ts) saves the turn, attaches files and reserves the job in one transaction. Repeating an identical message with the same ID starts no extra process. Changed content or attachments require a new ID.
+3. [ChatService](../src/main/chat/chat-service.ts) invokes the selected adapter. [ConversationRepository](../src/main/db/conversation-repository.ts) stores the session ID and last turn per provider. Only a rejected resume before work begins permits one retry with history in a fresh session.
+4. The adapter validates the response against the schema for that action. The [tool registry](../src/main/tools/registry.ts) defines modes and operation types. The [executor](../src/main/tools/executor.ts) returns up to eight intermediate results to the model. Each intermediate write has its own transaction or SQL statement. Stopping a conversation preserves completed actions. Final operations, including batch ticket edits, commit with the turn. [TicketService](../src/main/work/tickets/ticket-service.ts) and [WorkflowService](../src/main/work/workflows/workflow-service.ts) apply the same rules as the editors.
+5. Preload notifies subscribed views through `chat`, `history`, `memory` and `board`. Subsequent CLI activity refreshes chat alone. [useWorkspaceQuery](../src/renderer/shared/workspace/useWorkspaceQuery.ts) ignores stale responses.
+
+## CLI input per turn
+
+Each new assignment starts with the latest project, roster, relevant memories, attachments and a recent ticket page sized to the edit batch limit. Direct ticket references and the current plan remain available outside that page. Search older work with `search_tickets` and fetch descriptions with `read_tickets`. Reports have no search tool and keep a larger index.
+
+[Provider exchange](../src/main/chat/provider-exchange.ts) sends only the latest Office Bot result and remaining operation count when continuing an assignment in its bound native session. It does not send images again. The structured response format still applies to every call. If the CLI refuses to attach to a missing session before starting, a fresh session receives the full input with all previous results. An ambiguous disconnect stops the turn. New messages and project changes start a new exchange even when the thread is unchanged.
+
+## Questions in chat
+
+`ask_agent` is a read operation in the tool loop. The recipient gets a separate read-only session. The caller receives the public answer, name and ID in `toolResults`. Permissions, tools and CLI sessions stay separate. The caller finishes the turn, for example by creating a ticket with the agreed criteria. Each question counts toward the eight-operation limit. A late reply cannot resume a stopped turn.
+
+## Projects
+
+`agent_locations` stores the agent’s default working folder for chats and tickets. The queue reads it at launch and checks again when recording the start. At the start of a reply or ticket, an agent can call `use_project` once with an unambiguous accessible project name. This changes the folder and CLI session for the current message while preserving the thread and agent settings. Access to the source ticket remains separate. Workflow steps and document revisions keep their own folders.
+
+A thread belongs to an agent. `threads.project` identifies the latest execution folder. `turn_context.project` preserves each message’s folder for search, consultation and review. After a folder change, the next message starts a new CLI session with permitted local history. Revoking access invalidates the agent’s sessions. An individual grant in `project_grants` takes precedence over `projects.team`. The chat context lists accessible projects with effective access.
+
+[AccessRequests](../src/main/chat/access-requests.ts) holds live requests within one workspace. One-time consent permits one consultation without saving a grant or resuming a session. Stopping the turn invalidates the request. The queue checks access to the saved project before starting work.
+
+## Workflow handoffs
+
+The first step omits `work.previousOutput`. Later steps receive the preceding author (`agentId`), text (`text`) and approval flag (`approvedByUser`). Step definitions stay locked during a run. A step requiring approval advances only after the user acts on the active ticket. The next agent receives the approved version, including any revisions. Ordinary handoffs always set `approvedByUser: false`, regardless of the reply text.
+
+## Processes and conversations
+
+The [runtime pool](../src/main/providers/cli/runtime-pool.ts) keeps up to four idle processes per provider. Active processes are exempt. Idle time starts when the last active turn ends. In-app sign-in, application shutdown and trial completion release processes. A separate CLI command checks authentication before each message. Model discovery runs independently of chat.
+
+- [Codex](../src/main/providers/codex/runtime.ts) shares a server across threads with matching CLI, directory, permission and model settings. It closes the process after 30 idle minutes. Above eight loaded threads, it releases the least recently used idle thread. The [RPC router](../src/main/providers/codex/rpc.ts) routes replies by request ID and activity by thread and turn ID. Stop sends `turn/interrupt` for the specified turn. If acknowledgment fails, the server lets the other turns finish before shutdown.
+- [Claude](../src/main/providers/claude/session.ts) keeps a conversation’s `stream-json` process for ten idle minutes. A different model, reply schema or file access requires a fresh process with `--resume`. Stop closes only that conversation’s process. The temporary directory belongs to the process.
+
+Session IDs in SQLite survive process eviction. After a mid-turn crash, the app leaves the interrupted message in history. The next message resumes the native conversation. Client lifecycle patterns draw on T3 Code’s [Codex](https://github.com/pingdotgg/t3code/blob/9c07e7f3aa7d3e7632b024fdee6c64d288717472/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L2072-L2081) and [Claude](https://github.com/pingdotgg/t3code/blob/9c07e7f3aa7d3e7632b024fdee6c64d288717472/apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts#L15234-L15293) adapters. Office Bot sets filesystem permissions at CLI startup, so different access profiles require separate processes.
+
+## Codex timeouts and retries
+
+The [turn clock](../src/main/chat/turn-clock.ts) allows five minutes for startup. After acknowledgment of `turn/start`, Codex switches to a 15-minute inactivity timeout. Item events for the matching thread and turn renew it. Claude uses assistant events. Individual Codex RPC requests have a separate deadline of 30 seconds by default.
+
+The [usage monitor](../src/main/providers/codex/usage.ts) sends subscription window updates to the sidebar. After a terminal HTTP 429 the app checks account status. A confirmed usage limit produces `limit`. Request throttling without confirmed quota exhaustion produces `throttled`.
+
+On a Codex `error` with `willRetry: true`, the [adapter](../src/main/providers/codex/events.ts) keeps listening to the same turn for up to 25 minutes from the first notice. Retry notices alone cannot reset the clock. The next item restores normal timing. Stop cancels the wait. The app avoids sending another `turn/start` on HTTP 429. History records the event type and omits raw provider diagnostics.
+
+In earlier trials with Codex CLI 0.177.1, the next attempt after HTTP 429 could be over nine minutes away. The UI shows the waiting state because the notification protocol gives no guaranteed restart time.
+
+- The [Codex App Server protocol](https://developers.openai.com/codex/app-server/#errors) describes `willRetry`.
+- [OpenBot](https://github.com/nightly-labs/openbot/blob/eb9cfc3890b948b5601f871df63948063dfc4679/src/backend/app-server-client.ts#L901-L966) distinguishes silent turns, retries and tool execution. Office Bot adopted its 15-minute activity and 25-minute retry windows.
+- [Paperclip](https://github.com/paperclipai/paperclip/blob/f4b6297572894c874fb618570b754f0f2d1d516b/packages/paperclip-runner/src/live/runnerd-codex-transport.ts#L8258-L8285) times startup separately and associates events with the expected turn ID.
+
+## Extending prompts
+
+Markdown ships with the application. Edit the appropriate section and verify its entry in `sections`. Shared rules belong in `agent.md`. Templates accept only numeric limits such as `{{title}}`. The renderer of the prompt appends JSON context after substitution, leaving user text untouched. For tickets, `user` identifies the ticket. Its description and questions appear in `work.details` or `work.consultation`. History retains the full assignment during recovery.
+
+Define each tool’s arguments and usage in the [catalog](../src/main/tools/catalog/). Keep cross-tool policies and task instructions in Markdown. The mode selects both Markdown sections and a response format in `answerFormats`. Both CLIs receive a schema generated from that mode’s Zod validator. Ticket consultations allow only a reply and an escalation decision. Any agent in chat can use `workflow`. Delegation to the manager is for hiring only. Chat, ticket and regular workflow turns share the collaboration tools in the registry. They can consult peers, inspect shared files, search guidance and memory, read workflows and edit the board. Only interactive chats manage the office. The app verifies the current assignment before saving. The [command coverage test](../src/main/tools/coverage.test.ts) requires each new UI command to map to a tool or a human decision. Test both valid responses and rejection of fields from other modes.
+
+Check the effects of each new action in the application. Prompt text grants no permissions. A consultation gets read access to the source project or a separate folder outside it, restricted tools and its own result handling. Only the planning conversation’s author in the same project can use that history. Ticket suggestions in a consultation cannot start work.
+
+## Continuing a plan
+
+The manual turn that created a batch identifies its goal. The app derives progress from the tickets and reads owner clarifications from their original entries, newest first. Moving a ticket across project boundaries clears its origin. Related conversations remain individually searchable.
+
+A batch resolves positional dependencies before insertion. Cycles or missing step numbers roll the transaction back. A single isolated turn may correct local dependencies. The original task, tools, file changes and existing ticket links are never replayed or replaced by the correction.
+
+## Regression tests
+
+- `pnpm test src/main/work` covers the queue, questions, recovery, planning, approvals and cancellation races.
+- `pnpm test src/main/chat src/main/providers` checks templates and local process protocols with test providers.
+- `pnpm arch` enforces layer boundaries. The template module cannot access SQLite, Electron or providers.
