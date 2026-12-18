@@ -2,8 +2,8 @@
   <img src="docs/media/github-preview.png" width="100%" alt="Office Bot — Give your AI team a workflow and a schedule.">
 </h1>
 <p align="center">
-  <strong>Open-source automation for macOS.</strong> Describe a routine in chat.<br>
-  Your agents split the work, run it on schedule and bring decisions back to you.
+  <strong>Build your own AI office.</strong> Open-source automation for macOS.<br>
+  Start with Mira, your office manager. Create agents for the work you do and give them a schedule.
 </p>
 <p align="center">
   <a href="#run-on-macos">Run on macOS</a> ·
@@ -15,7 +15,7 @@
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/collaboration.png">
-  <img src="docs/media/office-bot.gif" width="100%" alt="Mira consults Ada about a regression and creates two backlog tickets for Theo.">
+  <img src="docs/media/office-bot.gif" width="100%" alt="In our demo office, Mira consults Ada about a regression and creates two backlog tickets for Theo.">
 </picture>
 
 <p align="center">
@@ -23,6 +23,14 @@
   <a href="docs/media/chat.png">See the plan</a> ·
   <a href="docs/media/tickets.png">Open the board</a>
 </p>
+
+## Who would you add to your office?
+
+Every new office starts with just **Mira**. We added **Ada** and **Theo** for this demo. You can build the same team by asking Mira in chat.
+
+> Add Ada, a QA engineer who reproduces bugs and tests fixes, and Theo, a developer who investigates and fixes bugs.
+
+Need someone to write release notes or analyze customer feedback? Ask Mira to add another agent whenever you need one, or use **Team → Add new** to choose their name, job title and instructions yourself.
 
 ## Answer when you have time
 
@@ -38,7 +46,7 @@ Pick a suggestion, write a reply or do both. Your answer puts **TASK-1** [back i
 
 > Every weekday at 9, have Ada review new bug reports, Theo check the code and Mira draft a brief for my approval.
 
-Ada groups duplicate reports. Theo checks the likely causes. Mira turns their findings into a short list of fixes. You open **Tickets** to approve the draft or ask for a change. The conversation, evidence and next step stay together.
+In our demo office, Ada groups duplicate reports. Theo checks the likely causes. Mira turns their findings into a short list of fixes. You open **Tickets** to approve the draft or ask for a change. The conversation, evidence and next step stay together.
 
 [![The Morning brief workflow runs on weekdays at 09:00 and waits for review after Mira’s step](docs/media/workflow.png)](docs/media/decision.png)
 
@@ -77,13 +85,13 @@ If there are no open tickets, say so. Make no changes.
 
 Open the workflow card, check the steps and select **Run now**. Read the result in **Run history**. Choose **Enable schedule** when you want it to repeat.
 
-| When you want to…    | Try asking your team                                                                                                 |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Spot a pattern       | “Compare the last two reports in Shared. Which complaints are new, and which keep coming back? Quote the evidence.”  |
-| Delegate a fix       | “Create a backlog ticket for the draft bug. Assign it to Theo and ask him to hand it to Ada for a regression check.” |
-| Prepare for a review | “Read the changes in this project. Draft release notes for users and flag anything that still needs a decision.”     |
+| When you want to…    | Try asking your team                                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Spot a pattern       | “Compare the last two reports in Shared. Which complaints are new, and which keep coming back? Quote the evidence.” |
+| Delegate a fix       | “Create a backlog ticket for the draft bug. Ask my developer to fix it and hand it to my QA engineer for testing.”  |
+| Prepare for a review | “Read the changes in this project. Draft release notes for users and flag anything that still needs a decision.”    |
 
-Add teammates in **Team** or ask Mira to create them. Give each a role, instructions and a working folder. Agents can remember preferences, consult each other and use documents in **Files**. [Explore the team](docs/media/office.png) · [Review code changes](docs/code-review.md) · [Connect a project](docs/getting-started.md#connect-a-project)
+Agents can remember preferences, consult each other and use documents in **Files**. [Explore the demo team](docs/media/office.png) · [Review code changes](docs/code-review.md) · [Connect a project](docs/getting-started.md#connect-a-project)
 
 ## Build it with us
 
