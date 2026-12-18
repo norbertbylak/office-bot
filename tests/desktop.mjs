@@ -435,7 +435,10 @@ async function verify(page) {
       };
     });
   const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (error) => {
+    console.error("Renderer error", error.message);
+    errors.push(error.message);
+  });
   page.setDefaultTimeout(15000);
   const documentLanguage = () => page.locator("html").getAttribute("lang");
   await button("Continue").click();
@@ -1806,11 +1809,15 @@ try {
     "Contents/MacOS",
     build.productName,
   );
+  const args = ["--user-data-dir=" + profile];
+  // Hosted Intel Macs can lack a usable GPU. Keep the 3D office in the test.
+  if (process.env.GITHUB_ACTIONS === "true" && target === "x64")
+    args.push("--use-angle=swiftshader");
   app = await _electron.launch({
     timeout: 90000,
     executablePath,
     env,
-    args: ["--user-data-dir=" + profile],
+    args,
   });
   const actual = await app.evaluate(() => process.arch);
   console.log(

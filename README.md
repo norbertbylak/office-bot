@@ -1,13 +1,13 @@
+<h1 align="center">
+  <img src="docs/media/github-preview.png" width="100%" alt="Office Bot — Give your AI team a workflow and a schedule.">
+</h1>
 <p align="center">
-  <img src="src/renderer/public/icon.png" width="92" alt="">
-</p>
-<h1 align="center">Office Bot</h1>
-<p align="center">
-  <strong>An open-source AI team for the work you do on repeat.</strong><br>
-  Describe a routine in chat. Your agents share the work, run it on schedule and bring decisions back to you.
+  <strong>Open-source automation for macOS.</strong> Describe a routine in chat.<br>
+  Your agents split the work, run it on schedule and bring decisions back to you.
 </p>
 <p align="center">
   <a href="#run-on-macos">Run on macOS</a> ·
+  <a href="#answer-when-you-have-time">Explore tickets</a> ·
   <a href="#try-a-morning-brief">Try a morning brief</a> ·
   <a href="CONTRIBUTING.md">Contribute</a> ·
   <a href="LICENSE">MIT license</a>
@@ -19,10 +19,20 @@
 </picture>
 
 <p align="center">
-  <a href="docs/media/walkthrough.mp4">Watch the clip</a> ·
+  <a href="docs/media/walkthrough.mp4">Watch in full resolution</a> ·
   <a href="docs/media/chat.png">See the plan</a> ·
   <a href="docs/media/tickets.png">Open the board</a>
 </p>
+
+## Answer when you have time
+
+Mira asks Ada to check the latest build and turns her findings into two tickets for Theo. You start both. On **TASK-1**, Theo needs to know when to discard an unsent draft. He leaves the question in **Needs your answer** and starts **TASK-2**, a keyboard focus fix.
+
+[![The ticket board shows TASK-1 waiting for you while Theo works on TASK-2](docs/media/ticket-board.png)](docs/media/tickets.png)
+
+Pick a suggestion, write a reply or do both. Your answer puts **TASK-1** [back in Theo’s queue](docs/media/queued.png). When he’s free, he picks up the same conversation with your decision attached.
+
+![Theo asks when to discard a draft. The user selects a suggestion and adds a note to keep each conversation’s draft separate.](docs/media/ticket-detail.png)
 
 ## What would you like to wake up to?
 
