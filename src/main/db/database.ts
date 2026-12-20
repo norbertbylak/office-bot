@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 
-const schemaVersion = 11;
+const schemaVersion = 12;
 
 export function openDatabase(path: string) {
   return openVersionedDatabase(path, schemaVersion, initializeWorkspace, true);
@@ -207,6 +207,16 @@ function migrate(db: DatabaseSync, version: number) {
   if (version < 11) {
     // Older native sessions can contain context from other projects.
     db.exec("DELETE FROM provider_sessions");
+  }
+  if (version < 12) {
+    // Early v10 upgrades stored the activity array as a JSON string when
+    // removing verification metadata. Restore the array without replaying it.
+    db.exec(`
+      UPDATE tickets SET data=json_set(data,'$.activity',json(data->>'activity'))
+      WHERE json_type(data,'$.activity')='text'
+        AND json_valid(data->>'activity')
+        AND json_type(data->>'activity')='array';
+    `);
   }
   db.exec(
     "CREATE INDEX IF NOT EXISTS tickets_stage ON tickets(json_extract(data,'$.status'))",
