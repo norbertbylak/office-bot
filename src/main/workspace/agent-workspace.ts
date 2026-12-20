@@ -17,6 +17,7 @@ export interface ComputerServer {
 export interface RunWorkspace {
   desktop?: ComputerServer;
   directory: string;
+  worktree?: string;
   fullAccess: boolean;
   automatic?: boolean;
   computerUse?: boolean;

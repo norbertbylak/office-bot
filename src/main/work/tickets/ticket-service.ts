@@ -7,6 +7,7 @@ import type { TicketComment, WorkAnswer } from "#shared/work/board";
 import {
   appendActivity,
   canMessageAgent,
+  deliverMessage,
   outputQuestion,
   messageRecipient,
   resolveConsultation,
@@ -142,6 +143,7 @@ export class TicketService {
         syncError: false,
         ...(!keep && { report: null }),
         ...(item.agentId !== agentId && {
+          messageAt: null,
           blockReason: null,
           chat: null,
           materialsForThread: null,
@@ -155,9 +157,11 @@ export class TicketService {
         ...(!sameProject(item.project, project) && {
           blockReason: null,
           source: null,
+          worktreeProject: null,
           chat: null,
           note: "",
           resultTurn: null,
+          messageAt: null,
           questions: [],
           materialsForThread: null,
           activity: [],
@@ -285,18 +289,18 @@ export class TicketService {
         throw new TicketConflict();
       const project = retainedProject(ticket, agentId) ?? privateSpace(agentId);
       this.access.require({ agentId, project });
-      this.tickets.update(ticket, {
-        status: "todo",
-        agentId,
-        project,
-        report: null,
-        chat: ticket.chat?.agentId === agentId ? ticket.chat : null,
-        activity: appendActivity(ticket, {
-          ...entry,
-          kind: "assignment",
-          toId: agentId,
-        }),
+      const activity = appendActivity(ticket, {
+        ...entry,
+        kind: "queued",
+        toId: agentId,
       });
+      const next = { ...ticket, activity };
+      if (ticket.status === "running") this.tickets.save(next);
+      else
+        this.tickets.update(
+          ticket,
+          deliverMessage(next, activity.at(-1)!, project),
+        );
       return;
     }
     // Appending a note must not invalidate an in-flight job's revision.

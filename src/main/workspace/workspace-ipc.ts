@@ -21,6 +21,7 @@ import {
 } from "#shared/workspace/bridge";
 
 import { reviewCommits } from "../review/commits";
+import { ticketCheckout } from "./ticket-worktree";
 import { saveDraft } from "../db/drafts";
 import { officeActivity } from "../db/office-activity";
 import { WorkspaceDirectory } from "./directory";
@@ -217,6 +218,14 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
   scoped("previewSharedFile", ({ dataDir }, path) =>
     previewSharedFile(dataDir, path),
   );
+  scoped("showTicketFolder", async ({ store, dataDir }, id) => {
+    const project = store.work.tickets.get(id).worktreeProject;
+    if (!project || !store.locations().projects.includes(project))
+      throw new Error("Missing project");
+    const tree = await ticketCheckout(dataDir, project, id, false);
+    if (!tree || (await shell.openPath(tree.directory)))
+      throw new Error("Worktree unavailable");
+  });
   scoped("showSharedFolder", async ({ dataDir }, path) => {
     if (path !== undefined) {
       shell.showItemInFolder(await sharedFilePath(dataDir, path));
@@ -296,8 +305,15 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
     if (!window || !store.access.canUse(address)) return review;
     try {
       const { directory } = store.access.workspace(dataDir, address);
+      const ticket = store.work.tickets.forWorkerThread(
+        address.thread,
+        address.project,
+      );
+      const tree =
+        ticket &&
+        (await ticketCheckout(dataDir, address.project, ticket.id, false));
       const commits = await reviewCommits(
-        directory,
+        tree?.directory ?? directory,
         review,
         window.start,
         window.end,

@@ -24,6 +24,7 @@ interface MentionProps extends WithMentions {
   chat?: boolean;
   className?: string;
   label: string;
+  describedBy?: string | undefined;
   placeholder: string;
   value: string;
   maxLength: number;
@@ -40,6 +41,7 @@ export function MentionInput({
   className,
   inputRef,
   label,
+  describedBy,
   placeholder,
   value,
   maxLength,
@@ -131,6 +133,7 @@ export function MentionInput({
         <textarea
           ref={attachField}
           aria-label={label}
+          aria-describedby={describedBy}
           aria-autocomplete="list"
           aria-controls={open ? listId : undefined}
           aria-activedescendant={active ? listId + active.agent.id : undefined}

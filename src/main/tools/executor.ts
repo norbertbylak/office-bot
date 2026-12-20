@@ -70,6 +70,12 @@ export class ToolExecutor {
     switch (tool.name) {
       case "ask_agent":
         return session.consult(tool);
+      case "set_workflow_state": {
+        const { job, request } = session;
+        if (job?.kind !== "workflow" || !store.work.canApply(job, request))
+          throw new ProviderFailure("denied");
+        return store.work.workflowService.stageState(job, tool.key, tool.value);
+      }
       case "read_workflow":
       case "edit_workflow":
       case "control_workflow":
@@ -77,6 +83,7 @@ export class ToolExecutor {
       case "read_tickets":
       case "search_tickets":
       case "plan_ticket":
+      case "attach_files":
       case "comment_ticket":
       case "control_ticket":
       case "set_statuses":

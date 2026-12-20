@@ -45,6 +45,7 @@ const bridge = {
   sharedFiles: "list_shared",
   previewSharedFile: "read_shared",
   showSharedFolder: "human",
+  showTicketFolder: "human",
   addSharedFiles: "addSharedFiles",
   chooseTicketFiles: "human",
   previewTicketFile: "human",
@@ -122,7 +123,9 @@ it("exposes each mapped action to all teammates, with hiring delegated and perso
     if (route === "create_agents") expect(manager).toContain(route);
     else expect(available.has(route)).toBe(true);
   }
-  expect(new Set([...chat, ...manager])).toEqual(new Set(Object.keys(policy)));
+  expect(new Set([...chat, ...manager, "set_workflow_state"])).toEqual(
+    new Set(Object.keys(policy)),
+  );
   expect(
     manager.filter(
       (name) => name !== "create_agents" && name !== "request_access",
@@ -130,6 +133,7 @@ it("exposes each mapped action to all teammates, with hiring delegated and perso
   ).toEqual(chat.filter((name) => name !== "delegate_to_manager"));
   const collaboration = [
     "ask_agent",
+    "attach_files",
     "comment_ticket",
     "list_shared",
     "plan_ticket",
@@ -149,8 +153,10 @@ it("exposes each mapped action to all teammates, with hiring delegated and perso
         .unwrap()
         .options.map((option) => option.shape.name.value)
         .sort(),
-    ).toEqual([
-      ...collaboration,
-      ...(mode === "ticket" ? ["use_project"] : []),
-    ]);
+    ).toEqual(
+      [
+        ...collaboration,
+        ...(mode === "ticket" ? ["use_project"] : ["set_workflow_state"]),
+      ].sort(),
+    );
 });

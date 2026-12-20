@@ -29,23 +29,6 @@ export interface WorkflowJob extends ChatAddress {
 
 export type Job = TicketJob | WorkflowJob;
 
-// A directed owner comment is an assignment with a message. Later notes
-// and pauses keep it pending. A worker reply, handoff or question ends it.
-function assignmentMessage(ticket: Ticket) {
-  const entry = ticket.activity?.findLast(
-    ({ kind }) => kind !== "comment" && kind !== "pause",
-  );
-  if (
-    entry?.kind === "assignment" &&
-    entry.authorId === null &&
-    entry.toId === ticket.agentId &&
-    entry.text &&
-    entry.at > (ticket.questions?.at(-1)?.at ?? 0)
-  )
-    return entry;
-  return undefined;
-}
-
 export function ticketJob(
   ticket: Ticket,
   access: ProjectAccessService,
@@ -60,7 +43,15 @@ export function ticketJob(
     (!consulting && ticket.status !== "todo")
   )
     throw new Error("Ticket is not queued");
-  const message = consulting ? undefined : assignmentMessage(ticket);
+  const message =
+    consulting || !ticket.messageAt
+      ? undefined
+      : ticket.activity?.find(
+          (entry) =>
+            entry.at === ticket.messageAt &&
+            entry.toId === agentId &&
+            entry.kind === "assignment",
+        );
   // A returning worker may resume in the actual work folder after selection.
   const project =
     consulting && ticket.chat
@@ -111,12 +102,17 @@ export function stepTitle({ flow, run }: WorkflowJob) {
 }
 
 export function previousOutput({ flow, run }: WorkflowJob) {
-  const previous = flow.steps[run.index - 1];
+  const previous = flow.steps
+    .slice(0, run.index)
+    .reverse()
+    .find((step) => step.kind !== "condition");
   if (!previous) return undefined;
   // Active workflows cannot be edited. A gated step advances only when
   // WorkService accepts the user's approval of this exact revision.
   return {
-    agentId: previous.agentId,
+    ...(previous.kind === "script"
+      ? { source: "script" }
+      : { agentId: previous.agentId }),
     text: run.summary,
     approvedByUser: previous.approval,
   };

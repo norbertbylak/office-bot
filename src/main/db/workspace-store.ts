@@ -100,7 +100,7 @@ export class WorkspaceStore {
   }
 
   prepareRemoval(id: string) {
-    if (this.busyAgents().has(id) || this.access.consulting(id))
+    if (this.busyAgents().has(id) || this.access.inUse(id))
       return "busy" as const;
     return prepareAgentRemoval(this.db, this.work, this.savedOffice(), id);
   }

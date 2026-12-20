@@ -102,6 +102,7 @@ export interface TicketRecovery {
 export interface TicketEntry extends WithMentions {
   kind:
     | "comment"
+    | "queued"
     | "reply"
     | "handoff"
     | "result"
@@ -132,6 +133,8 @@ export interface Ticket extends TicketDraft, Revision {
   followUpOf?: number;
   creatorId?: string | null;
   activity?: TicketEntry[];
+  messageAt?: number | null;
+  worktreeProject?: string | null;
   questions?: TicketQuestion[];
   approval?: { runId: number | null; cancelled?: true };
   project: string | null;

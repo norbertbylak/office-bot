@@ -57,6 +57,7 @@ export function workspaceFiles(root: string, id: string) {
       "Shared",
       "attachments",
       "consultations",
+      "Worktrees",
     ].map((name) => join(base, name));
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id))
     throw new Error("Invalid workspace ID");

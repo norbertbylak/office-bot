@@ -91,13 +91,13 @@ export function filePreview(name: string, bytes: Buffer): SharedPreview {
   };
 }
 
-export async function previewSharedFile(
+export async function readSharedBytes(
   dataDir: string,
   key: string,
-): Promise<SharedPreview> {
+  limit: number,
+) {
   const { path, stat } = await regularFile(sharedDirectory(dataDir), key);
-  const limit = imageMediaType(key) ? 5 * 1024 * 1024 : maxTextBytes;
-  if (stat.size > limit) return { kind: "large" };
+  if (stat.size > limit) return;
   const handle = await open(
     path,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
@@ -107,17 +107,36 @@ export async function previewSharedFile(
     if (
       current.ino !== stat.ino ||
       current.dev !== stat.dev ||
+      current.size !== stat.size ||
       current.nlink !== 1 ||
       !current.isFile()
     )
       throw new Error("Shared file changed");
     const buffer = Buffer.alloc(stat.size);
-    const { bytesRead } = await handle.read(buffer);
-    const bytes = buffer.subarray(0, bytesRead);
-    return filePreview(key, bytes);
+    let offset = 0;
+    while (offset < stat.size) {
+      const { bytesRead } = await handle.read(
+        buffer,
+        offset,
+        stat.size - offset,
+        offset,
+      );
+      if (!bytesRead) throw new Error("Shared file changed");
+      offset += bytesRead;
+    }
+    return buffer;
   } finally {
     await handle.close();
   }
+}
+
+export async function previewSharedFile(
+  dataDir: string,
+  key: string,
+): Promise<SharedPreview> {
+  const limit = imageMediaType(key) ? 5 * 1024 * 1024 : maxTextBytes;
+  const bytes = await readSharedBytes(dataDir, key, limit);
+  return bytes ? filePreview(key, bytes) : { kind: "large" };
 }
 
 export async function importSharedFiles(dataDir: string, sources: string[]) {

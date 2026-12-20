@@ -15,6 +15,7 @@ function describe(flow: Workflow) {
     minutes,
     time,
     next,
+    needsReview: flow.needsReview,
     steps: steps.map((step) => ({
       ...step,
       project: projectLabel(step.project, step.agentId),
@@ -59,7 +60,7 @@ export class WorkflowTools {
           } = run;
           // A historical run may reference projects no longer present in the edited flow.
           const visible = canUseFlow(
-            { steps: run.chats },
+            { steps: [...run.chats, ...(run.scriptSources ?? [])] },
             locations,
             request.agentId,
           );

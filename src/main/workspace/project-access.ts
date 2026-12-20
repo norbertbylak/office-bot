@@ -47,7 +47,7 @@ const changeSchema = z.discriminatedUnion("kind", [
 export class ProjectAccessDenied extends Error {}
 
 export class ProjectAccessService {
-  private readonly peers = new Set<ChatAddress>();
+  private readonly activeFolders = new Set<ChatAddress>();
 
   constructor(
     private readonly db: DatabaseSync,
@@ -260,7 +260,7 @@ export class ProjectAccessService {
         .get(agentId, scope, scope);
       if (
         running ||
-        [...this.peers].some(
+        [...this.activeFolders].some(
           (peer) =>
             peer.agentId === agentId && (!scope || peer.project === scope),
         )
@@ -320,15 +320,21 @@ export class ProjectAccessService {
   ) {
     this.agent(address.agentId);
     if (!once) this.require(address);
-    this.peers.add(address);
+    return this.whileInUse(address, () =>
+      send(this.readOnly(dataDir, address)),
+    );
+  }
+
+  async whileInUse<T>(address: ChatAddress, execute: () => Promise<T>) {
+    this.activeFolders.add(address);
     try {
-      return await send(this.readOnly(dataDir, address));
+      return await execute();
     } finally {
-      this.peers.delete(address);
+      this.activeFolders.delete(address);
     }
   }
 
-  consulting(agentId: string) {
-    return [...this.peers].some((peer) => peer.agentId === agentId);
+  inUse(agentId: string) {
+    return [...this.activeFolders].some((peer) => peer.agentId === agentId);
   }
 }

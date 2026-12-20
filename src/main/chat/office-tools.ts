@@ -30,6 +30,7 @@ import { roster } from "./context";
 import type { AccessRequests } from "./access-requests";
 
 interface ContactContext {
+  checkout?: string | undefined;
   requests: AccessRequests;
   request: SendRequest;
   store: WorkspaceStore;
@@ -187,7 +188,13 @@ async function contact(
     : "";
   const send = (workspace: RunWorkspace) =>
     resolveProvider(target.provider ?? defaultProvider).sendMessage({
-      workspace,
+      workspace:
+        tools.checkout &&
+        peer.project === request.project &&
+        !delegated &&
+        tool.scope === "project"
+          ? { ...workspace, directory: tools.checkout }
+          : workspace,
       model: target.model,
       response: answerFormats[mode],
       prompt: renderPrompt(mode, {

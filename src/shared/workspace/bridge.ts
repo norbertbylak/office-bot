@@ -95,6 +95,7 @@ export interface WorkspaceBridge {
   sharedFiles(): Promise<SharedListing>;
   previewSharedFile(path: string): Promise<SharedPreview>;
   showSharedFolder(path?: string): Promise<void>;
+  showTicketFolder(id: number): Promise<void>;
   addSharedFiles(): Promise<number | null>;
   chooseTicketFiles(
     key: FileDraftKey,

@@ -1,6 +1,6 @@
 # Contributing to Office Bot
 
-Start with the [feature map](docs/feature-map.md) and [repository guide](AGENTS.md). Use the issue forms for reproducible bugs or proposals. Follow [private reporting](SECURITY.md) for vulnerabilities.
+Start with the [feature map](docs/feature-map.md) and [repository guide](AGENTS.md). Use the [pull request checklist](docs/REVIEW.md) before submitting or reviewing a change. Use the issue forms for reproducible bugs or proposals. Follow [private reporting](SECURITY.md) for vulnerabilities.
 
 ## Local checks
 

@@ -531,3 +531,52 @@ it("posts a worker's report once while allowing notes on other tickets", async (
     { kind: "comment", authorId: "dev", text: comment.text },
   ]);
 });
+
+it("keeps the assigned worker's report after Shared changes, including a repeated delivery", async () => {
+  const { work, provider, path, dispatch, idle, store } = setup();
+  const file = join(sharedDirectory(dirname(path)), "results.md");
+  writeFileSync(file, "Original report");
+  const tool = {
+    name: "attach_files",
+    key: "TASK-1",
+    paths: ["results.md"],
+  } as const;
+  provider
+    .mockResolvedValueOnce({
+      reply: "",
+      tool: { ...tool, paths: ["results.md"] },
+    })
+    .mockResolvedValueOnce({
+      reply: "",
+      tool: { ...tool, paths: ["Shared/results.md"] },
+    })
+    .mockResolvedValueOnce({ reply: "Report attached.", outcome: "done" });
+  dispatch.change({ type: "ticket", draft: task });
+  await idle();
+  writeFileSync(file, "Changed report");
+  expect(work.tickets.get(1)).toMatchObject({
+    status: "done",
+    files: [{ name: "results.md" }],
+  });
+  expect(
+    store.db
+      .prepare(
+        "SELECT CAST(content AS TEXT) AS body FROM ticket_files WHERE ticket=1",
+      )
+      .all(),
+  ).toEqual([{ body: "Original report" }]);
+});
+
+it("rejects a batch with a path outside Shared without attaching the first file", async () => {
+  const { work, path, send, idle, store } = fixture();
+  work.change({ type: "ticket", draft: backlog });
+  writeFileSync(join(sharedDirectory(dirname(path)), "report.md"), "Report");
+  send({
+    name: "attach_files",
+    key: "TASK-1",
+    paths: ["report.md", "../test.db"],
+  });
+  await idle();
+  expect(work.tickets.get(1).files).toBeUndefined();
+  expect(store.db.prepare("SELECT id FROM ticket_files").all()).toEqual([]);
+});

@@ -57,6 +57,15 @@ export class RunRecords extends Records<"workflow_runs"> {
     super(db, "workflow_runs");
   }
 
+  override save(run: Run) {
+    if (["working", "waiting", "queued"].includes(run.status))
+      return super.save(run);
+    const history = { ...run };
+    delete history.pendingState;
+    delete history.checkpoints;
+    super.save(history);
+  }
+
   add(value: Omit<Run, "id">) {
     const result = this.db
       .prepare("INSERT INTO workflow_runs(flow,data) VALUES(?,?)")
@@ -146,6 +155,22 @@ export class TicketRecords extends VersionedRecords<"tickets"> {
     const reply = completedTicketReply(this.db, ticket);
     if (reply?.startsWith(result.text)) result.text = reply;
     return ticket;
+  }
+
+  forWorkerThread(thread: string, project: string) {
+    const row = this.db
+      .prepare(
+        `
+      SELECT k.* FROM turn_context c
+      JOIN turns t ON c.turn=t.id
+      JOIN tickets k ON k.id=json_extract(c.tickets,'$[0]')
+      WHERE t.thread=? AND c.automatic=? AND c.project=?
+        AND json_extract(k.data,'$.worktreeProject')=?
+      ORDER BY t.rowid DESC LIMIT 1
+    `,
+      )
+      .get(thread, turnKind.job, project, project);
+    return row && this.read(row);
   }
 
   workerChat(ticket: Ticket, agentId: string) {

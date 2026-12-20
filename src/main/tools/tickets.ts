@@ -3,6 +3,7 @@ import {
   ticketLocked,
   type Ticket,
 } from "#shared/work/tickets";
+import { attachDeliverables } from "./deliverables";
 import { selectTickets, TicketConflict } from "../work/tickets/ticket-changes";
 import { page, type Operation, type Session } from "./session";
 
@@ -21,6 +22,7 @@ function summary(ticket: Ticket) {
 type TicketOperation = Operation<
   | "search_tickets"
   | "read_tickets"
+  | "attach_files"
   | "comment_ticket"
   | "plan_ticket"
   | "control_ticket"
@@ -64,6 +66,7 @@ export async function ticketTool(tool: TicketOperation, session: Session) {
       goal: ticket.goalId ? work.tickets.goalName(ticket.goalId) : undefined,
       description: ticket.description,
       activity: ticket.activity?.slice(-10),
+      files: ticket.files,
       questions: ticket.questions?.slice(-3),
       report: ticket.report,
       blockReason: ticket.blockReason,
@@ -83,7 +86,9 @@ export async function ticketTool(tool: TicketOperation, session: Session) {
     return { statuses: session.statuses };
   }
   const current = selectTickets(selection, [tool.key])[0]!;
-  if (tool.name === "comment_ticket") {
+  if (tool.name === "attach_files") {
+    await attachDeliverables(session, current, tool.paths);
+  } else if (tool.name === "comment_ticket") {
     // The running worker posts its own result atomically on completion.
     if (
       current.status === "running" &&
@@ -130,5 +135,8 @@ export async function ticketTool(tool: TicketOperation, session: Session) {
     detail: tool.key,
     updatedTicketIds: [saved.id],
   });
-  return { saved: summary(saved) };
+  return {
+    saved: summary(saved),
+    ...(tool.name === "attach_files" && { files: saved.files }),
+  };
 }

@@ -10,6 +10,8 @@ interface ComposerProps extends WithMentions {
   pending: boolean;
   canSend: boolean;
   answer?: boolean;
+  actionLabel?: string | undefined;
+  describedBy?: string | undefined;
   onChange: (value: string, mentions: Mention[]) => void;
   onSend: () => void;
 }
@@ -21,17 +23,20 @@ export function TicketComposer({
   pending,
   canSend,
   answer,
+  actionLabel,
+  describedBy,
   onChange,
   onSend,
 }: ComposerProps) {
   const { t } = useTranslation();
-  const action = t(answer ? "jobs.answer" : "jobs.addNote");
+  const action = actionLabel ?? t(answer ? "jobs.answer" : "jobs.addNote");
 
   return (
     <div className="flex items-end gap-2 rounded-2xl border border-line bg-raised/60 py-2 pr-2 pl-3.5 focus-within:border-accent/60">
       <MentionInput
         mentions={mentions}
         label={t(answer ? "jobs.comment" : "jobs.addNote")}
+        describedBy={describedBy}
         value={value}
         placeholder={placeholder}
         maxLength={answer ? ticketLimits.reply : ticketLimits.comment}
