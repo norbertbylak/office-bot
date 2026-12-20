@@ -254,7 +254,15 @@ it("protects the manager and busy agents, then releases work and removes only th
       schedule: "interval",
       minutes: 5,
       time: "09:00",
-      steps: [{ agentId: "dev", prompt: "Test", approval: false }],
+      steps: [
+        { agentId: "dev", prompt: "Test", approval: false },
+        {
+          kind: "condition",
+          agentId: "dev",
+          prompt: "truthy",
+          approval: false,
+        },
+      ],
     },
     enabled: true,
   });
@@ -280,14 +288,26 @@ it("protects the manager and busy agents, then releases work and removes only th
   const flow = work.flows.get(1);
   expect(flow).toMatchObject({
     next: null,
-    steps: [{ agentId: "", prompt: "Test" }],
+    steps: [
+      { agentId: "", prompt: "Test" },
+      { agentId: "", kind: "condition" },
+    ],
   });
   expect(() => work.change({ type: "resume", current: flow })).toThrow();
   work.change({
     type: "workflow",
     current: flow,
     enabled: true,
-    draft: { ...flow, steps: [{ ...flow.steps[0]!, agentId: "mira" }] },
+    draft: {
+      ...flow,
+      steps: [{ ...flow.steps[0]!, agentId: "mira" }, flow.steps[1]!],
+    },
+  });
+  expect(work.flows.get(1).steps[1]).toMatchObject({
+    kind: "condition",
+    prompt: "truthy",
+    agentId: "mira",
+    project: address.project,
   });
   expect(work.flows.get(1).next).toBeTypeOf("number");
 });

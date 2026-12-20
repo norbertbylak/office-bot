@@ -66,6 +66,23 @@ it("isolates two ticket edits, keeps the owner's checkout dirty and reuses the f
   expect(directories.slice(1, 3)).toEqual([directories[0], directories[0]]);
   expect(directories[3]).not.toBe(directories[0]);
   expect(contents).toEqual(["initial", "edit 1", "edit 2", "initial"]);
+  work.change({
+    type: "deleteTicket",
+    current: first,
+    position: first.activity!.length,
+  });
+  chat.sendMessage({
+    ...first.chat!,
+    id: "after-delete",
+    text: "One more edit",
+  });
+  await idle();
+  expect(directories[4]).toBe(directories[0]);
+  expect(contents[4]).toBe("edit 3");
+  git("worktree", "remove", "--force", directories[0]!);
+  chat.sendMessage({ ...first.chat!, id: "missing-tree", text: "Retry" });
+  await idle();
+  expect(provider).toHaveBeenCalledTimes(5);
   expect(git("branch", "--show-current")).toBe("main");
   expect(readFileSync(file(project), "utf8")).toBe("local draft");
 });

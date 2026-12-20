@@ -76,7 +76,7 @@ export const workflowDraft = z.object({
     .array(
       z.object({
         kind: z.enum(stepKinds).optional(),
-        agentId,
+        agentId: agentId.or(z.literal("")),
         project: z.string().optional(),
         prompt: requiredText(workflowLimits.prompt),
         approval: z.boolean(),
@@ -86,6 +86,7 @@ export const workflowDraft = z.object({
     .max(workflowLimits.steps)
     .refine((steps) =>
       steps.every((step, index) => {
+        if (step.kind !== "condition" && !step.agentId) return false;
         if (!step.kind || step.kind === "agent") return true;
         if (step.approval) return false;
         return (

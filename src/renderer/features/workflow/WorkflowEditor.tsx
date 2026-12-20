@@ -391,7 +391,11 @@ export function WorkflowEditor({
             disabled={
               pending ||
               !name.trim() ||
-              steps.some((step) => !step.agentId || !step.prompt.trim())
+              steps.some(
+                (step) =>
+                  (step.kind !== "condition" && !step.agentId) ||
+                  !step.prompt.trim(),
+              )
             }
           >
             {t(scripts ? "jobs.allowScripts" : "jobs.save")}

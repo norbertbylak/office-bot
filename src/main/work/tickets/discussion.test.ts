@@ -122,6 +122,46 @@ it("clears a delivered report when the owner asks the creator to finish the tick
   expect([...work.queuedJobs()]).toEqual([]);
 });
 
+it("delivers a pending pre-upgrade assignment once even with a later note", () => {
+  const { work, store, path } = setup();
+  work.change({ type: "ticket", draft: { ...task, status: "done" } });
+  const question = message(work.tickets.get(1));
+  work.change(question);
+  work.change({
+    type: "comment",
+    current: work.tickets.get(1),
+    position: 1,
+    text: "Additional context",
+  });
+  store.db.exec(
+    "UPDATE tickets SET data=json_remove(data,'$.messageAt'); PRAGMA user_version=12",
+  );
+  store.db.close();
+  const reopened = new WorkspaceStore(path);
+  try {
+    const [job] = reopened.work.queuedJobs();
+    const request = jobRequest(job!);
+    expect(request.text).toBe(question.text);
+    reopened.start(request, "codex", job);
+    reopened.finish(
+      request,
+      "complete",
+      { reply: "Answered", outcome: "done" },
+      job,
+    );
+    const current = reopened.work.tickets.get(1);
+    reopened.work.change({
+      type: "ticket",
+      current,
+      draft: { ...current, status: "todo" },
+    });
+    const [next] = reopened.work.queuedJobs();
+    expect(jobRequest(next!).text).toBe("");
+  } finally {
+    reopened.db.close();
+  }
+});
+
 it("delivers an addressed backlog request and drains later messages once in order across a restart", () => {
   const { work, store, path } = setup();
   work.change({

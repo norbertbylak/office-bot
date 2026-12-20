@@ -29,6 +29,32 @@ export interface WorkflowJob extends ChatAddress {
 
 export type Job = TicketJob | WorkflowJob;
 
+function assignmentMessage(ticket: Ticket) {
+  if (ticket.messageAt === null) return;
+  if (ticket.messageAt !== undefined) {
+    return ticket.activity?.find(
+      (entry) =>
+        entry.at === ticket.messageAt &&
+        entry.toId === ticket.agentId &&
+        entry.kind === "assignment",
+    );
+  }
+  // Older tickets tracked pending messages only through the timeline.
+  // An explicit null above means the message has already been consumed.
+  const entry = ticket.activity?.findLast(
+    ({ kind }) => kind !== "comment" && kind !== "pause",
+  );
+  if (
+    entry?.kind === "assignment" &&
+    entry.authorId === null &&
+    entry.toId === ticket.agentId &&
+    entry.text &&
+    entry.at > (ticket.questions?.at(-1)?.at ?? 0)
+  )
+    return entry;
+  return undefined;
+}
+
 export function ticketJob(
   ticket: Ticket,
   access: ProjectAccessService,
@@ -43,15 +69,7 @@ export function ticketJob(
     (!consulting && ticket.status !== "todo")
   )
     throw new Error("Ticket is not queued");
-  const message =
-    consulting || !ticket.messageAt
-      ? undefined
-      : ticket.activity?.find(
-          (entry) =>
-            entry.at === ticket.messageAt &&
-            entry.toId === agentId &&
-            entry.kind === "assignment",
-        );
+  const message = consulting ? undefined : assignmentMessage(ticket);
   // A returning worker may resume in the actual work folder after selection.
   const project =
     consulting && ticket.chat

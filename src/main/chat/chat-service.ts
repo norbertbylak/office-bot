@@ -300,6 +300,8 @@ export class ChatService {
       });
       this.changed("board");
     }
+    if (job?.kind === "ticket")
+      records.bindWorkerThread(request.thread, request.project, ticket.id);
     workspace.directory = tree.directory;
     workspace.worktree = tree.branch;
   }

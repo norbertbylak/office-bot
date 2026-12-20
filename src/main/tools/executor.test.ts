@@ -567,6 +567,26 @@ it("keeps the assigned worker's report after Shared changes, including a repeate
   ).toEqual([{ body: "Original report" }]);
 });
 
+it("rejects an earlier deletion after an agent adds a file to an unlocked ticket", async () => {
+  const { work, path, send, idle, store } = fixture();
+  work.change({ type: "ticket", draft: backlog });
+  const current = work.tickets.get(1);
+  writeFileSync(join(sharedDirectory(dirname(path)), "report.md"), "Report");
+  send({ name: "attach_files", key: "TASK-1", paths: ["report.md"] });
+  await idle();
+  expect(() =>
+    work.change({ type: "deleteTicket", current, position: 0 }),
+  ).toThrow("Stale change");
+  expect(work.tickets.get(1).files).toMatchObject([{ name: "report.md" }]);
+  expect(
+    store.db
+      .prepare(
+        "SELECT CAST(content AS TEXT) AS body FROM ticket_files WHERE ticket=1",
+      )
+      .get(),
+  ).toEqual({ body: "Report" });
+});
+
 it("rejects a batch with a path outside Shared without attaching the first file", async () => {
   const { work, path, send, idle, store } = fixture();
   work.change({ type: "ticket", draft: backlog });

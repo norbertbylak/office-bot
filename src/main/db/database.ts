@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
+import { turnKind } from "./conversation-repository";
 
-const schemaVersion = 12;
+const schemaVersion = 13;
 
 export function openDatabase(path: string) {
   return openVersionedDatabase(path, schemaVersion, initializeWorkspace, true);
@@ -216,6 +217,21 @@ function migrate(db: DatabaseSync, version: number) {
       WHERE json_type(data,'$.activity')='text'
         AND json_valid(data->>'activity')
         AND json_type(data->>'activity')='array';
+    `);
+  }
+  if (version < 13) {
+    // A worker chat can outlive its ticket. Keep the checkout identity until
+    // the thread itself is removed, including for existing worker chats.
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS thread_worktrees(
+        thread TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+        project TEXT NOT NULL, ticket INTEGER NOT NULL, PRIMARY KEY(thread,project)
+      );
+      INSERT OR IGNORE INTO thread_worktrees(thread,project,ticket)
+        SELECT t.thread,c.project,k.id FROM turn_context c
+        JOIN turns t ON t.id=c.turn
+        JOIN tickets k ON k.id=json_extract(c.tickets,'$[0]')
+        WHERE c.automatic=${turnKind.job} AND c.project=json_extract(k.data,'$.worktreeProject');
     `);
   }
   db.exec(

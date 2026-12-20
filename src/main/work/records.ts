@@ -157,20 +157,21 @@ export class TicketRecords extends VersionedRecords<"tickets"> {
     return ticket;
   }
 
+  bindWorkerThread(thread: string, project: string, ticket: number) {
+    this.db
+      .prepare(
+        "INSERT OR IGNORE INTO thread_worktrees(thread,project,ticket) VALUES(?,?,?)",
+      )
+      .run(thread, project, ticket);
+  }
+
   forWorkerThread(thread: string, project: string) {
     const row = this.db
       .prepare(
-        `
-      SELECT k.* FROM turn_context c
-      JOIN turns t ON c.turn=t.id
-      JOIN tickets k ON k.id=json_extract(c.tickets,'$[0]')
-      WHERE t.thread=? AND c.automatic=? AND c.project=?
-        AND json_extract(k.data,'$.worktreeProject')=?
-      ORDER BY t.rowid DESC LIMIT 1
-    `,
+        "SELECT ticket FROM thread_worktrees WHERE thread=? AND project=?",
       )
-      .get(thread, turnKind.job, project, project);
-    return row && this.read(row);
+      .get(thread, project);
+    return row && { id: Number(row.ticket), worktreeProject: project };
   }
 
   workerChat(ticket: Ticket, agentId: string) {

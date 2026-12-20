@@ -60,7 +60,10 @@ export async function attachDeliverables(
       const id = Number(insert.run(current.id, name, content).lastInsertRowid);
       files.push({ id, name });
     }
-    work.tickets.save({ ...current, files });
+    if (files.length === (current.files?.length ?? 0)) return;
+    // The active worker must keep its claimed version until it posts the result.
+    if (own) work.tickets.save({ ...current, files });
+    else work.tickets.update(current, { files });
   });
   changed("board");
 }
