@@ -43,6 +43,7 @@ import {
 } from "./ticket-changes";
 import { planOrder, validateDependencies } from "./dependencies";
 import { recoveryFor } from "./recovery";
+import type { TicketJob } from "../job";
 import { TicketRecords } from "../records";
 import { ticketTitle, validateStatuses, validateTicket } from "../validation";
 
@@ -253,7 +254,7 @@ export class TicketService {
   }
 
   comment(
-    { current, position, text, mentions }: TicketComment,
+    { current, position, text, mentions, recipientId }: TicketComment,
     authorId: string | null,
   ) {
     const ticket = this.tickets.current(current);
@@ -277,6 +278,7 @@ export class TicketService {
       !waitingForInputs(ticket, (id) => this.tickets.get(id))
         ? messageRecipient(entry.text, entry.mentions)
         : undefined;
+    if (target?.agentId !== recipientId) throw new TicketConflict();
     if (target) {
       const agentId = target.agentId;
       if (this.access.agent(agentId).name !== target.name)
@@ -351,12 +353,14 @@ export class TicketService {
   propose(
     request: SendRequest,
     drafts: WorkAnswer["tickets"] = [],
-    parent?: Ticket,
+    job?: TicketJob,
   ) {
     if (!Array.isArray(drafts)) throw new Error("Invalid tickets");
     if (!drafts.length) return;
     const locations = this.access.locations();
-    const readOnly = projectAccess(locations, request) === "read";
+    const parent = job?.ticket;
+    const readOnly =
+      job?.kind === "report" || projectAccess(locations, request) === "read";
     const batch: number[] = [];
     for (const { index, draft, dependencies } of planOrder(
       drafts,

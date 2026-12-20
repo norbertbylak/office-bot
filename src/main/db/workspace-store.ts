@@ -372,7 +372,7 @@ export class WorkspaceStore {
       if (status === "complete" && (changes || answer.tool)) {
         if (
           (job &&
-            (changes?.kind !== "update" ||
+            ((changes?.kind !== "update" && changes?.kind !== "goal") ||
               answer.outcome !== "done" ||
               answer.question ||
               !this.work.canApply(job, request))) ||

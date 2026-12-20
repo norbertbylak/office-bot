@@ -272,6 +272,7 @@ function AddComment({ ticket, dirty }: CommentProps) {
     submit(
       {
         type: "comment",
+        recipientId: recipient?.agentId,
         current: revisionOf(ticket),
         position: ticket.activity?.length ?? 0,
         text,

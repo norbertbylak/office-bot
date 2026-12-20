@@ -30,7 +30,7 @@ export interface WorkflowJob extends ChatAddress {
 export type Job = TicketJob | WorkflowJob;
 
 // A directed owner comment is an assignment with a message. Later notes
-// and pauses do not replace it, but a handoff or a new question does.
+// and pauses keep it pending. A worker reply, handoff or question ends it.
 function assignmentMessage(ticket: Ticket) {
   const entry = ticket.activity?.findLast(
     ({ kind }) => kind !== "comment" && kind !== "pause",

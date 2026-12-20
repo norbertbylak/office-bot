@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { privateSpace } from "#shared/workspace/locations";
 import { jobRequest } from "../work/job";
-import { address, setup, task } from "../work/work-fixture";
+import { address, flow, setup, task } from "../work/work-fixture";
 
 import { answerFormats } from "../providers/answer";
 import type { AgentAnswer } from "../providers/contract";
@@ -436,6 +436,71 @@ it("assigns an existing ticket to the owner during a worker turn without queuein
   });
   expect(work.tickets.get(2).status).toBe("done");
   expect(provider).toHaveBeenCalledTimes(1);
+});
+
+it.each(["ticket", "workflow"] as const)(
+  "creates a standalone goal from a %s without creating another ticket",
+  async (kind) => {
+    const { work, provider, dispatch, idle } = setup();
+    const changes = { goal: "Public beta" };
+    if (kind === "ticket") {
+      provider.mockResolvedValueOnce(finishWithEdits(changes));
+      dispatch.change({ type: "ticket", draft: task });
+    } else {
+      provider.mockResolvedValueOnce(
+        answerFormats.workflow.parse({
+          outcome: "done",
+          reply: "Created the goal",
+          tickets: [],
+          tool: { name: "update_tickets", changes },
+        }),
+      );
+      work.change({
+        type: "workflow",
+        draft: { ...flow, steps: [flow.steps[1]!] },
+        enabled: false,
+      });
+      dispatch.change({ type: "run", current: work.flows.get(1) });
+    }
+    await idle();
+    expect(work.tickets.goals()).toEqual([{ id: 1, name: changes.goal }]);
+    expect(work.tickets.count()).toBe(kind === "ticket" ? 1 : 0);
+    if (kind === "ticket") expect(work.tickets.get(1).status).toBe("done");
+    else expect(work.runs.get(1).status).toBe("complete");
+  },
+);
+
+it("retries an interrupted message but does not replay it when starting from backlog", async () => {
+  const { work, provider, dispatch, idle } = setup();
+  work.change({ type: "ticket", draft: { ...task, agentId: "me" } });
+  const text = "@dev Move this to backlog";
+  provider
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(
+      finishWithEdits([{ ...change, agentId: null, status: "backlog" }]),
+    )
+    .mockResolvedValueOnce({ reply: "Checked", outcome: "done" });
+  dispatch.change({
+    type: "comment",
+    current: work.tickets.get(1),
+    position: 0,
+    text,
+    mentions: [{ agentId: "dev", name: "dev", start: 0 }],
+    recipientId: "dev",
+  });
+  await idle();
+  dispatch.change({ type: "resumeTicket", current: work.tickets.get(1) });
+  await idle();
+  const parked = work.tickets.get(1);
+  expect(parked.status).toBe("backlog");
+  dispatch.change({ type: "queue", tickets: [parked] });
+  await idle();
+  expect(
+    provider.mock.calls.map(([turn]): unknown =>
+      JSON.parse(turn.prompt.split("\n").at(-1)!),
+    ),
+  ).toMatchObject([{ user: text }, { user: text }, { user: "TASK-1" }]);
+  expect(work.tickets.get(1).status).toBe("done");
 });
 
 it("returns the same enriched assignment to backlog without completing it or restarting work", async () => {

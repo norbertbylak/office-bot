@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { expect, it } from "vitest";
-import { ownerReply } from "#shared/work/decision";
+import { canMessageAgent, ownerReply } from "#shared/work/decision";
 import { ticketLimits, type Ticket } from "#shared/work/tickets";
 import { WorkspaceStore } from "../../db/workspace-store";
 import { address, setup, task } from "../work-fixture";
@@ -13,6 +13,7 @@ function message(current: Ticket) {
     type: "comment" as const,
     text: "@dev Where is the change and is it needed?",
     mentions: [recipient],
+    recipientId: canMessageAgent(current) ? recipient.agentId : undefined,
     current,
     position: current.activity?.length ?? 0,
   };
@@ -81,12 +82,15 @@ it("cannot wake a backlog, impersonate the owner or start work from a mention al
     work.change({ type: "ticket", draft: { ...task, status } });
   work.change(message(work.tickets.get(1)));
   expect(work.tickets.get(1).status).toBe("backlog");
-  const current = () => message(work.tickets.get(2));
-  work.change(current(), Date.now(), "lead");
-  work.change({ ...current(), mentions: [] });
-  work.change({ ...current(), text: "@dev " });
+  const note = () => ({
+    ...message(work.tickets.get(2)),
+    recipientId: undefined,
+  });
+  work.change(note(), Date.now(), "lead");
+  work.change({ ...note(), mentions: [] });
+  work.change({ ...note(), text: "@dev " });
   const inline = {
-    ...current(),
+    ...note(),
     text: "See @dev",
     mentions: [{ ...recipient, start: 4 }],
   };
@@ -112,12 +116,15 @@ it("keeps a note passive while the owner’s ticket is waiting for a dependency"
   const waiting = work.board().tickets.find(({ id }) => id === 2)!;
   expect(waiting.status).toBe("waiting");
   work.change(message(waiting));
+  const delayed = message(work.board().tickets.find(({ id }) => id === 2)!);
   const first = work.tickets.get(1);
   work.change({
     type: "ticket",
     current: first,
     draft: { ...task, status: "done" },
   });
+  expect(() => work.change(delayed)).toThrow();
+  expect(work.tickets.get(2).activity).toHaveLength(1);
   expect(work.tickets.get(2).agentId).toBe("me");
   expect([...work.queuedJobs()]).toEqual([]);
 });

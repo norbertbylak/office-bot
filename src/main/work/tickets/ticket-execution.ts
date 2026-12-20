@@ -131,7 +131,7 @@ export class TicketExecution {
       )
         return;
       if (answer && !ticket.followUpOf)
-        this.service.propose(request, answer.tickets, ticket);
+        this.service.propose(request, answer.tickets, job);
       this.tickets.save({
         ...ticket,
         report: answer
@@ -162,7 +162,7 @@ export class TicketExecution {
       completion,
     );
     if (result.status === "done")
-      this.service.propose(request, answer.tickets, ticket);
+      this.service.propose(request, answer.tickets, job);
     this.tickets.update(ticket, result);
   }
 
@@ -215,7 +215,7 @@ export class TicketExecution {
     const result = ticketResult(ticket, answer, reply, completion);
     if (answer.question) return result;
     result.activity = appendActivity(ticket, {
-      kind: result.status === "done" ? "result" : "comment",
+      kind: result.status === "done" ? "result" : "reply",
       authorId: request.agentId,
       text: reply,
     });

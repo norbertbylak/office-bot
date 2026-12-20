@@ -24,6 +24,7 @@ export interface WorkBoard {
 
 export interface TicketComment extends WithMentions {
   type: "comment";
+  recipientId?: string | undefined;
   current: Revision;
   position: number;
   text: string;
