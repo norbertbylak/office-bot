@@ -289,6 +289,7 @@ export class TicketService {
         status: "todo",
         agentId,
         project,
+        report: null,
         chat: ticket.chat?.agentId === agentId ? ticket.chat : null,
         activity: appendActivity(ticket, {
           ...entry,

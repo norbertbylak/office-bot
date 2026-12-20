@@ -42,6 +42,7 @@ export async function discussion(office: EvalOffice) {
       position: ticket().activity!.length,
       text: "@Juan " + text,
       mentions: [{ start: 0, agentId: "dev", name: "Juan" }],
+      recipientId: "dev",
     });
   }
   message(

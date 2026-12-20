@@ -76,6 +76,51 @@ it("returns the full reply to the owner without rerunning the completed assignme
   }
 });
 
+it("clears a delivered report when the owner asks the creator to finish the ticket again", async () => {
+  const { store, work, dispatch, provider, idle } = setup();
+  const origin = {
+    ...address,
+    id: "delegate",
+    thread: store.newChat(address),
+    text: "Delegate the build check",
+  };
+  store.start(origin, "codex");
+  store.finish(origin, "complete", { tickets: [{ ...task, backlog: false }] });
+  provider
+    .mockResolvedValueOnce({ outcome: "done", reply: "Checked build 1" })
+    .mockResolvedValueOnce({ reply: "Build 1 passed" })
+    .mockResolvedValueOnce({ outcome: "done", reply: "Checked build 2" });
+  dispatch.tick();
+  await idle();
+  dispatch.tick();
+  await idle();
+  const current = work.tickets.get(1);
+  expect(current.report).toEqual({ state: "sent", text: "Build 1 passed" });
+  work.change({
+    type: "comment",
+    current,
+    position: current.activity!.length,
+    text: "@lead Check build 2",
+    mentions: [{ start: 0, agentId: "lead", name: "lead" }],
+    recipientId: "lead",
+  });
+  expect(work.tickets.get(1).report).toBeNull();
+  dispatch.tick();
+  await idle();
+  const completed = work.tickets.get(1);
+  expect(completed).toMatchObject({
+    status: "done",
+    agentId: "lead",
+    report: null,
+  });
+  expect(completed.activity).toMatchObject([
+    { kind: "result", text: "Checked build 1" },
+    { kind: "assignment", toId: "lead" },
+    { kind: "result", text: "Checked build 2" },
+  ]);
+  expect([...work.queuedJobs()]).toEqual([]);
+});
+
 it("cannot wake a backlog, impersonate the owner or start work from a mention alone", () => {
   const { work } = setup();
   for (const status of ["backlog", "done"])
