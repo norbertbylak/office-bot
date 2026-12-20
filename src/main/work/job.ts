@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { SendRequest } from "#shared/chat/conversation";
 import type {
   Ticket,
+  TicketEntry,
   TicketQuestion,
   TicketRecovery,
 } from "#shared/work/tickets";
@@ -13,6 +14,7 @@ import { projectForPeer, type ChatAddress } from "#shared/workspace/locations";
 export interface TicketJob extends ChatAddress {
   kind: "ticket" | "revision" | "consultation" | "report";
   workerThread?: string;
+  message?: TicketEntry;
   inputs?: Ticket[];
   recovery?: TicketRecovery;
   ticket: Ticket;
@@ -26,6 +28,23 @@ export interface WorkflowJob extends ChatAddress {
 }
 
 export type Job = TicketJob | WorkflowJob;
+
+// A directed owner comment is an assignment with a message. Later notes
+// and pauses keep it pending. A worker reply, handoff or question ends it.
+function assignmentMessage(ticket: Ticket) {
+  const entry = ticket.activity?.findLast(
+    ({ kind }) => kind !== "comment" && kind !== "pause",
+  );
+  if (
+    entry?.kind === "assignment" &&
+    entry.authorId === null &&
+    entry.toId === ticket.agentId &&
+    entry.text &&
+    entry.at > (ticket.questions?.at(-1)?.at ?? 0)
+  )
+    return entry;
+  return undefined;
+}
 
 export function ticketJob(
   ticket: Ticket,
@@ -41,11 +60,12 @@ export function ticketJob(
     (!consulting && ticket.status !== "todo")
   )
     throw new Error("Ticket is not queued");
+  const message = consulting ? undefined : assignmentMessage(ticket);
   // A returning worker may resume in the actual work folder after selection.
   const project =
     consulting && ticket.chat
       ? projectForPeer(ticket.chat, agentId)
-      : ticket.approval
+      : ticket.approval || message
         ? ticket.project
         : access.current(agentId);
   if (!project) throw new Error("Missing ticket folder");
@@ -54,6 +74,7 @@ export function ticketJob(
     agentId,
     project,
     ticket,
+    ...(message && { message }),
   };
 }
 
@@ -134,6 +155,7 @@ export function jobRequest(job: Job): SendRequest {
     };
   }
   const { ticket } = job;
+  const message = !job.recovery && job.message;
   const last = ticket.questions?.at(-1);
   const question = last?.agentId === agentId ? last : undefined;
   const answered =
@@ -147,6 +169,10 @@ export function jobRequest(job: Job): SendRequest {
     ...address,
     thread: job.workerThread ?? (answered ? ticket.chat!.thread : randomUUID()),
     ticketIds: [ticket.id],
-    ...(answered ? answerMessage(question) : { text: "" }),
+    ...(message
+      ? { text: message.text, mentions: message.mentions }
+      : answered
+        ? answerMessage(question)
+        : { text: "" }),
   };
 }

@@ -2,7 +2,7 @@ import { PendingApprovals } from "../cli/pending-approvals";
 import { answerApproval } from "./approvals";
 import { replyStream } from "../reply-stream";
 import {
-  MissingSession,
+  SessionUnavailable,
   ProviderFailure,
   type ProviderTurn,
 } from "../contract";
@@ -128,7 +128,7 @@ export async function readClaudeResult(
       !attached &&
       /no conversation found with session id/i.test(message)
     )
-      throw new MissingSession();
+      throw new SessionUnavailable();
     if (
       /invalid (?:x-)?api[ _-]?key|authentication_error|invalid bearer token/i.test(
         message,

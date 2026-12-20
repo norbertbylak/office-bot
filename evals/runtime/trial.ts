@@ -7,6 +7,7 @@ import type { ChatProvider } from "../../src/main/providers/contract";
 import { EvalOffice, ExecutionError } from "./office";
 import { triage } from "../scenarios/triage";
 import { delegation } from "../scenarios/delegation";
+import { discussion } from "../scenarios/discussion";
 import { collaboration, humanInTheLoop } from "../scenarios/consultation";
 import { memory } from "../scenarios/memory";
 import { access } from "../scenarios/access";
@@ -19,6 +20,7 @@ import { plan, handoff } from "../scenarios/plan";
 import { workflow, automation } from "../scenarios/workflow";
 
 export const scenarios = {
+  discussion,
   continuity,
   recurring,
   plan,

@@ -286,6 +286,55 @@ it("removes obsolete test metadata without changing the order, authors or links 
   }
 });
 
+it.each([10, 11])(
+  "opens a version %i board with a double-encoded handoff history and accepts the next comment",
+  (version) => {
+    const { store, work, path } = setup();
+    work.change({ type: "ticket", draft: task });
+    for (const answer of [
+      handoff,
+      { reply: "Reviewed.", outcome: "done" },
+    ] as const) {
+      const [job] = work.queuedJobs();
+      const request = jobRequest(job!);
+      store.start(request, "codex", job);
+      store.finish(request, "complete", answer, job);
+    }
+    work.change({ type: "ticket", draft: { ...task, status: "backlog" } });
+    const before = work.board().tickets;
+    const done = work.tickets.get(1);
+    expect(done.activity?.map((entry) => entry.kind)).toEqual([
+      "handoff",
+      "result",
+    ]);
+    store.db
+      .prepare(
+        "UPDATE tickets SET data=json_set(data,'$.activity',?) WHERE id=1",
+      )
+      .run(JSON.stringify(done.activity));
+    store.db.exec(`PRAGMA user_version=${version}`);
+    store.db.close();
+
+    const reopened = new WorkspaceStore(path);
+    try {
+      expect(reopened.work.board().tickets).toEqual(before);
+      reopened.work.change({
+        type: "comment",
+        current: done,
+        position: 2,
+        text: "Thanks!",
+      });
+      expect(reopened.work.tickets.get(1).activity).toEqual([
+        ...done.activity!,
+        expect.objectContaining({ kind: "comment", text: "Thanks!" }),
+      ]);
+      expect([...reopened.work.queuedJobs()]).toHaveLength(0);
+    } finally {
+      reopened.db.close();
+    }
+  },
+);
+
 it.each([
   { scope: "project", revoke: false },
   { scope: "private", revoke: false },

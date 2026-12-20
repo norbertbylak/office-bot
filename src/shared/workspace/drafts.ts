@@ -20,6 +20,7 @@ export interface Drafts {
   [key: `ticket:${string}`]: TicketDraft & {
     uploads?: TicketFile[];
     removedFiles?: number[];
+    newGoal?: string | undefined;
   };
   [key: `comment:${number}`]: { text: string } & WithMentions;
   [key: `answer:${string}`]: Omit<TicketReply, "files"> & {

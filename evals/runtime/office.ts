@@ -128,10 +128,14 @@ export class EvalOffice {
     );
   }
 
-  async sharedDocument(path: string) {
+  async sharedPaths() {
     const { files } = await listSharedFiles(this.root);
+    return files.map((file) => file.path);
+  }
+
+  async sharedDocument(path: string) {
     assert(
-      files.some((file) => file.path === path),
+      (await this.sharedPaths()).includes(path),
       "Missing in Files: " + path,
     );
     const preview = await previewSharedFile(this.root, path);

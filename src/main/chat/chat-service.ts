@@ -424,7 +424,7 @@ export class ChatService {
       () => this.store.conversations.session(request.thread, provider),
       (after) =>
         context.prompt(
-          workspace.sharedDirectory,
+          workspace,
           after,
           executor.results.length ? executor.results : undefined,
           turn.retry,

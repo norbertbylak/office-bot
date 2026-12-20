@@ -40,15 +40,20 @@ const recurring = "Create a paused backlog review every hour.";
 const adjust = "Change the interval to 15 minutes.";
 const removeFlow = "Delete the backlog review workflow.";
 const changeLanguage = "Switch to Polish.";
-const triage = "Improve the backlog title and description and assign it to QA.";
+const triage =
+  "Improve the backlog title and description, assign it to QA and create a Chat quality goal for it.";
 const remove = "Delete TASK-7.";
 const proposal = "Suggest a team.";
 const hire = "Great, add those two new agents.";
 const question = "Ask Mira for a status update.";
 const statusReply = "Mira confirmed that the QA report is ready.";
 const discuss =
-  "Discuss the title and description with Ada and create a ticket for my review before assignment.";
+  "Discuss the title and description with Ada and create a ticket under Chat quality for my review before assignment.";
 const criterion = "Tab moves from the title to the description.";
+const followUp =
+  "@Mira Which channels did you check? Should we change anything?";
+const explanation =
+  "Stable and Preview both passed. I recommend keeping the current settings.";
 const table = [
   "| Name | Job title | Instructions to paste |",
   "| --- | --- | --- |",
@@ -168,6 +173,7 @@ function installCLI() {
                 description:
                   "Reopen the chat and check that the reply appears once.",
                 agentId: "Ada",
+                goal: "Chat quality",
                 status: null,
               },
             ],
@@ -202,6 +208,14 @@ function installCLI() {
       [streamPrompt]: {
         fragments,
         answer: { ...chat, workflow: null, reply: fragments.join("") },
+      },
+      [followUp]: {
+        answer: {
+          ...completed,
+          reply: explanation,
+          outcome: "handoff",
+          handoffTo: "me",
+        },
       },
       "TASK-8": { reportFolder: true, answer: completed },
       "TASK-9": { reportFolder: true, answer: completed },
@@ -253,6 +267,7 @@ function installCLI() {
               title: "Audit the main chat flows",
               description: "Send the report to Mira.",
               agentId: "Ada",
+              goal: null,
               backlog: false,
               after: [],
             },
@@ -260,6 +275,7 @@ function installCLI() {
               title: "Stream chat replies",
               description: "Show partial text.",
               agentId: "Theo",
+              goal: null,
               backlog: false,
               after: [],
             },
@@ -267,6 +283,7 @@ function installCLI() {
               title: "Verify streaming",
               description: "Test cancellation and reopening a conversation.",
               agentId: "Ada",
+              goal: null,
               backlog: false,
               after: ["step-2"],
             },
@@ -382,6 +399,7 @@ function installCLI() {
               title: "Simplify the ticket title and description",
               description: "Highlight the fields on hover. " + criterion,
               agentId: null,
+              goal: "Chat quality",
               backlog: true,
               after: [],
             },
@@ -1106,24 +1124,40 @@ async function verify(page) {
   await page.keyboard.press("Escape");
   await page.getByText("3 / 3", { exact: true }).waitFor();
   await button("Tickets").click();
-  await choice("Goal").click();
-  await page
-    .getByRole("option", { name: /Plan and start the release tasks/ })
-    .press("Enter");
-  await button("Plan conversation").waitFor();
-  await page
-    .locator("summary")
-    .filter({ hasText: "Your clarifications" })
-    .press("Enter");
+  // A plan alone should never create a goal. Commit the new name only with the ticket.
+  assert.equal(await choice("Goal").count(), 0);
+  await page.getByRole("button", { name: /^Done \d/ }).click();
+  const resultRow = page
+    .locator("details")
+    .getByRole("button", { name: /TASK-4.*Verify streaming/ });
+  await resultRow.click();
+  const goalDialog = page.getByRole("dialog");
+  const editorGoal = goalDialog.getByRole("combobox", {
+    name: "Goal",
+    exact: true,
+  });
+  const goalInput = field("Goal name");
+  await editorGoal.click();
+  await page.getByRole("option", { name: "New goal" }).press("Enter");
+  await goalInput.waitFor();
+  assert(await goalInput.evaluate((input) => input === document.activeElement));
+  await goalInput.fill("   ");
+  assert(await button("Save").isDisabled());
+  await goalInput.press("Escape");
+  await editorGoal.getByText("No goal").waitFor();
+  await editorGoal.click();
+  await page.getByRole("option", { name: "New goal" }).click();
+  await goalInput.fill("Public beta");
+  assert.match(await goalDialog.ariaSnapshot(), /textbox "Goal name"/);
+  await waitForDialogAnimation(goalDialog);
+  await capture("goal-create");
+  await button("Save").click();
+  await button("Filter by goal · Public beta").click();
+  await choice("Goal").getByText("Public beta").waitFor();
   await capture("goal");
-  await page
-    .getByRole("button", { name: /TASK-4.*Use keyboard navigation/ })
-    .press("Enter");
-  await page
-    .getByRole("dialog")
-    .getByText(clarificationText, { exact: true })
-    .waitFor();
-  await page.keyboard.press("Escape");
+  await resultRow.click();
+  await goalDialog.getByText(clarificationText, { exact: true }).waitFor();
+  await editorGoal.getByText("Public beta").waitFor();
   await button("Plan conversation").press("Enter");
   await page.getByRole("log").getByText("3 / 3", { exact: true }).waitFor();
   await page.getByRole("tab", { name: "Team" }).click();
@@ -1136,6 +1170,8 @@ async function verify(page) {
   await button("Tickets").click();
   await button("New ticket").click();
   await field("Title").fill("Publish release notes");
+  await editorGoal.click();
+  await page.getByRole("option", { name: "Public beta" }).click();
   await choice("Assignee").click();
   await page.getByRole("option", { name: /Theo/ }).click();
   const description = field("Description");
@@ -1173,6 +1209,9 @@ async function verify(page) {
   await page.keyboard.press("Escape");
   await button("Create ticket").click();
   await choice("Goal").getByText("All goals").waitFor();
+  assert((await ticket(4)).goalId);
+  assert.equal((await ticket(5)).goalId, (await ticket(4)).goalId);
+  await capture("goal-reused");
   await page
     .getByRole("button", { name: /TASK-5.*Publish release notes/ })
     .click();
@@ -1207,6 +1246,11 @@ async function verify(page) {
     .getByText("Include the shortcuts, @Theo", { exact: true })
     .waitFor();
   await button("Usuń TASK-4").waitFor();
+  await goalDialog
+    .getByRole("combobox", { name: "Cel", exact: true })
+    .getByText("Public beta")
+    .waitFor();
+  assert.match(await goalDialog.ariaSnapshot(), /combobox "Cel"/);
   await capture("29-comment");
   await choice("Status").click();
   await page.getByRole("option", { name: "Do zrobienia", exact: true }).click();
@@ -1349,6 +1393,9 @@ async function verify(page) {
     "Reopen the chat and check that the reply appears once.",
   );
   await choice("Assignee").getByText("Ada").waitFor();
+  await editorGoal.getByText("Chat quality").waitFor();
+  const chatGoalId = (await ticket(7)).goalId;
+  assert(chatGoalId);
   await capture("33-edited");
   await page.keyboard.press("Escape");
   await send(remove);
@@ -1496,6 +1543,8 @@ async function verify(page) {
   await prepared.click();
   await choice("Status").getByText("Backlog", { exact: true }).waitFor();
   const draft = await ticket(11);
+  await editorGoal.getByText("Chat quality").waitFor();
+  assert.equal(draft.goalId, chatGoalId);
   assert.equal(draft.agentId, null);
   assert.equal(draft.chat, null);
   assert(draft.description.includes(criterion));
@@ -1537,6 +1586,25 @@ async function verify(page) {
   await button("Apply").press("Enter");
   await page.getByText("Gotowe", { exact: true }).first().waitFor();
   await capture("39-language");
+  await button("Zadania").click();
+  await page.getByRole("button", { name: /^Gotowe \d/ }).click();
+  await page
+    .locator("details")
+    .getByRole("button", { name: /TASK-10.*Verify release/ })
+    .click();
+  const plDialog = page.getByRole("dialog");
+  const comment = plDialog.getByRole("textbox", { name: "Dodaj komentarz" });
+  await comment.fill("@Mir");
+  await page.getByRole("option", { name: /Mira/ }).click();
+  await comment.pressSequentially("Które kanały sprawdziłaś?");
+  await plDialog.getByText("@Mira przejmie to zadanie.").waitFor();
+  await button("Dodaj komentarz").waitFor();
+  assert.match(await plDialog.ariaSnapshot(), /textbox "Dodaj komentarz"/);
+  await waitForDialogAnimation(plDialog);
+  await capture("61-message-pl");
+  await comment.clear();
+  await page.keyboard.press("Escape");
+  assert.equal((await ticket(10)).status, "done");
   assert.deepEqual(errors, []);
   console.log("PASS", { narrow, wide, output });
 }
@@ -1558,7 +1626,9 @@ async function verifyTicketHistory(page, capture, ticket) {
   await button("Add attachment").click();
   await button("Remove icon.png").waitFor();
   await button("Create ticket").click();
-  const card = page.getByRole("button", { name: /TASK-10.*Verify release/ });
+  const card = page
+    .locator("details")
+    .getByRole("button", { name: /TASK-10.*Verify release/ });
   await card.waitFor();
   assert.equal(await button("Start TASK-10").count(), 0);
   const stage = (label) =>
@@ -1791,6 +1861,37 @@ async function verifyTicketHistory(page, capture, ticket) {
   await capture("50-returned");
   await draft.clear();
   await page.keyboard.press("Escape");
+
+  // Asking on a completed ticket used to leave a passive note. Manually
+  // requeuing it ran the original assignment again and hid the answer in Done.
+  await card.click();
+  await draft.fill("@Mir");
+  await page.getByRole("option", { name: /Mira/, selected: true }).waitFor();
+  await draft.press("Tab");
+  await draft.pressSequentially(followUp.slice("@Mira ".length));
+  await dialog.getByText("@Mira will pick up this ticket.").waitFor();
+  assert.match(await dialog.ariaSnapshot(), /textbox "Add comment"/);
+  assert.match(await dialog.ariaSnapshot(), /button "Add comment"/);
+  await waitForDialogAnimation(dialog);
+  await capture("58-message");
+  await draft.press("Meta+Enter");
+  await dialog.locator("li").getByText(explanation, { exact: true }).waitFor();
+  await button("Mark as done").waitFor();
+  const answered = await ticket(10);
+  assert.equal(answered.chat.thread, interrupted.chat.thread);
+  assert.equal(answered.status, "todo");
+  assert.equal(answered.agentId, "me");
+  assert.equal(answered.activity.at(-2).text, followUp);
+  assert.equal(answered.activity.at(-1).text, explanation);
+  await capture("59-reply");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Open \d/ }).click();
+  await card.getByText("Reply from Mira").waitFor();
+  await capture("60-returned-ticket");
+  await card.click();
+  await button("Mark as done").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal((await ticket(10)).status, "done");
 }
 
 let app;

@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { privateSpace } from "#shared/workspace/locations";
 import { setup, address } from "../work/work-fixture";
-import { MissingSession, ProviderFailure } from "../providers/contract";
+import { SessionUnavailable, ProviderFailure } from "../providers/contract";
 import { answerFormats } from "../providers/answer";
 import { officeActivity } from "../db/office-activity";
 
@@ -362,7 +362,9 @@ it.each([true, false])(
       })
       .mockResolvedValueOnce({ reply: "", tool: { name: "list_shared" } })
       .mockRejectedValueOnce(
-        missing ? new MissingSession() : new ProviderFailure("connectionLost"),
+        missing
+          ? new SessionUnavailable()
+          : new ProviderFailure("connectionLost"),
       )
       .mockImplementationOnce(({ bind }) => {
         bind("new");

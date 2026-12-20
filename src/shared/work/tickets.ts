@@ -7,6 +7,7 @@ import type { Revision } from "./revision";
 
 export const ticketLimits = {
   title: 160,
+  goalName: 60,
   description: 8_000,
   proposals: 20,
   handoffs: 8,
@@ -54,6 +55,7 @@ export interface TicketFile {
 export interface TicketDraft extends WithMentions {
   project?: string | null;
   dependsOn?: number[];
+  goalId?: number | null | undefined;
   title: string;
   description: string;
   agentId: string | null;
@@ -98,7 +100,14 @@ export interface TicketRecovery {
 }
 
 export interface TicketEntry extends WithMentions {
-  kind: "comment" | "handoff" | "result" | "pause" | "assignment" | "denied";
+  kind:
+    | "comment"
+    | "reply"
+    | "handoff"
+    | "result"
+    | "pause"
+    | "assignment"
+    | "denied";
   at: number;
   authorId: string | null;
   text: string;

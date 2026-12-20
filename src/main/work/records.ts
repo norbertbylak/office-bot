@@ -1,9 +1,10 @@
 import type { Goal } from "#shared/work/board";
 import type { Provider } from "#shared/chat/providers";
 import type { DatabaseSync } from "node:sqlite";
-import { turnKind } from "../db/conversation-repository";
+import { completedTicketReply, turnKind } from "../db/conversation-repository";
+import { goalName } from "./validation";
 import type { Revision } from "#shared/work/revision";
-import type { Ticket } from "#shared/work/tickets";
+import { ticketLimits, type Ticket } from "#shared/work/tickets";
 import type { Workflow, Run } from "#shared/work/workflows";
 
 type Tables = { tickets: Ticket; workflows: Workflow; workflow_runs: Run };
@@ -133,6 +134,20 @@ export class TicketRecords extends VersionedRecords<"tickets"> {
     super(db, "tickets");
   }
 
+  // The worker turn is authoritative if the last result was saved as a
+  // comment-sized excerpt. Never replace a different or edited comment.
+  protected override read(row: Record<string, unknown>) {
+    const ticket = super.read(row);
+    if (!ticket.resultTurn || !ticket.chat) return ticket;
+    const result = ticket.activity?.findLast(
+      (entry) => entry.kind === "result",
+    );
+    if (result?.text.length !== ticketLimits.comment) return ticket;
+    const reply = completedTicketReply(this.db, ticket);
+    if (reply?.startsWith(result.text)) result.text = reply;
+    return ticket;
+  }
+
   workerChat(ticket: Ticket, agentId: string) {
     if (ticket.chat?.agentId === agentId) return ticket.chat;
     // A handoff proves this agent worked in the current ticket scope, even
@@ -172,30 +187,36 @@ export class TicketRecords extends VersionedRecords<"tickets"> {
     );
   }
 
-  // The initiating turn is the durable goal ID, even across follow-ups.
-  goals(): Goal[] {
-    return this.db
-      .prepare(
-        `
-      SELECT t.id AS source, substr(t.text,1,160) AS title, h.id AS thread,
-             h.project, h.agent AS agentId
-      FROM tickets k JOIN turns t ON t.id=json_extract(k.data,'$.source')
-      JOIN threads h ON h.id=t.thread JOIN turn_context c ON c.turn=t.id
-      WHERE c.automatic=? AND json_extract(k.data,'$.approval') IS NULL
-      GROUP BY t.id HAVING count(*) > 1 ORDER BY t.rowid DESC
-    `,
-      )
-      .all(turnKind.manual)
-      .map((row) => ({
-        source: String(row.source),
-        title: String(row.title).replace(/\s+/gu, " ").trim(),
-        thread: String(row.thread),
-        project: String(row.project),
-        agentId: String(row.agentId),
-      }));
+  goalName(id: number) {
+    const row = this.db
+      .prepare("SELECT name FROM ticket_goals WHERE id=?")
+      .get(id);
+    return row && String(row.name);
   }
 
-  forGoal(source: string) {
+  goals(): Goal[] {
+    return this.db
+      .prepare("SELECT id, name FROM ticket_goals ORDER BY name COLLATE NOCASE")
+      .all()
+      .map((row) => ({ id: Number(row.id), name: String(row.name) }));
+  }
+
+  // Creation and assignment share the ticket transaction. Reuse an existing
+  // name even if another editor saved it while this draft was open.
+  findOrCreateGoal(input: string) {
+    const name = goalName.parse(input);
+    const key = name.toLowerCase();
+    const existing = this.goals().find(
+      (goal) => goal.name.toLowerCase() === key,
+    );
+    if (existing) return existing.id;
+    return Number(
+      this.db.prepare("INSERT INTO ticket_goals(name) VALUES(?)").run(name)
+        .lastInsertRowid,
+    );
+  }
+
+  forPlan(source: string) {
     return this.db
       .prepare(
         "SELECT * FROM tickets WHERE json_extract(data,'$.source')=? ORDER BY id",

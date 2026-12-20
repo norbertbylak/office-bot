@@ -1,5 +1,5 @@
 import {
-  MissingSession,
+  SessionUnavailable,
   type ChatProvider,
   type ProviderTurn,
 } from "../providers/contract";
@@ -45,7 +45,11 @@ export function createExchange(
       return await send(session);
     } catch (error) {
       // Only a rejected attachment is unambiguous. Never retry a started turn.
-      if (!(error instanceof MissingSession) || !session || turn.signal.aborted)
+      if (
+        !(error instanceof SessionUnavailable) ||
+        !session ||
+        turn.signal.aborted
+      )
         throw error;
       turn.activity({ kind: "recover", detail: "" });
       return send();

@@ -130,13 +130,7 @@ export class WorkService {
           break;
         }
         case "comment":
-          this.ticketService.comment(
-            command.current,
-            command.position,
-            command.text,
-            authorId,
-            command.mentions,
-          );
+          this.ticketService.comment(command, authorId);
           break;
         case "deleteTicket":
           this.ticketService.remove([command]);

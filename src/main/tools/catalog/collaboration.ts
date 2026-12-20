@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { id, optionalText, page, text, tool } from "./definition";
 
+const ticketEdit = z.strictObject({
+  key: text,
+  title: optionalText,
+  description: optionalText,
+  agentId: optionalText,
+  status: optionalText,
+  goal: optionalText,
+});
+
 export const useProject = tool(
   "use_project",
   "First action only. Switch this assignment to an exact work.projects name without changing the default.",
@@ -19,7 +28,7 @@ export const collaboration = [
   ),
   tool(
     "search_tickets",
-    "Search all visible tickets beyond the recent index by key, title, description or status.",
+    "Search all visible tickets beyond the recent index by key, title, description, goal or status.",
     page,
   ),
   tool(
@@ -39,17 +48,9 @@ export const collaboration = [
   ),
   tool(
     "update_tickets",
-    "Final action. Edit existing tickets atomically. Use null to preserve a field, me for the human, unassigned to clear the owner.",
+    'Final action. Send an array of ticket edits. Null preserves a field. Use me for the human, unassigned to clear the owner. A goal name creates or reuses it, "" detaches it. To create a goal alone use changes={goal: name}.',
     {
-      changes: z.array(
-        z.strictObject({
-          key: text,
-          title: optionalText,
-          description: optionalText,
-          agentId: optionalText,
-          status: optionalText,
-        }),
-      ),
+      changes: z.union([z.array(ticketEdit), z.strictObject({ goal: text })]),
     },
   ),
   tool(

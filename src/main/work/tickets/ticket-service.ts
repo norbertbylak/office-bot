@@ -3,10 +3,12 @@ import { trimWithMentions } from "../../mentions";
 import type { ProjectAccessService } from "../../workspace/project-access";
 import type { DatabaseSync } from "node:sqlite";
 import { chatLimits, type SendRequest } from "#shared/chat/conversation";
-import type { WorkAnswer } from "#shared/work/board";
+import type { TicketComment, WorkAnswer } from "#shared/work/board";
 import {
   appendActivity,
+  canMessageAgent,
   outputQuestion,
+  messageRecipient,
   resolveConsultation,
 } from "#shared/work/decision";
 import type { Revision } from "#shared/work/revision";
@@ -19,11 +21,15 @@ import {
   defaultStages,
   stages,
   type Ticket,
-  type TicketDraft,
   type TicketStatus,
 } from "#shared/work/tickets";
-import { projectForPeer, projectAccess } from "#shared/workspace/locations";
 import {
+  privateSpace,
+  projectForPeer,
+  projectAccess,
+} from "#shared/workspace/locations";
+import {
+  waitingForInputs,
   referencingTicket,
   sameProject,
   retainedProject,
@@ -33,9 +39,11 @@ import {
   TicketConflict,
   type CompletionEdit,
   type TicketChanges,
+  type TicketSave,
 } from "./ticket-changes";
 import { planOrder, validateDependencies } from "./dependencies";
 import { recoveryFor } from "./recovery";
+import type { TicketJob } from "../job";
 import { TicketRecords } from "../records";
 import { ticketTitle, validateStatuses, validateTicket } from "../validation";
 
@@ -81,17 +89,29 @@ export class TicketService {
       .run(JSON.stringify(rows));
   }
 
+  private validateDraft({ draft, newGoal }: TicketSave) {
+    const validated = validateTicket(draft, this.statuses());
+    if (newGoal !== undefined) {
+      validated.goalId = this.tickets.findOrCreateGoal(newGoal);
+    } else if (
+      validated.goalId != null &&
+      !this.tickets.goalName(validated.goalId)
+    ) {
+      throw new TicketConflict();
+    }
+    return validated;
+  }
+
   save(
-    {
-      draft: input,
-      current: expected,
-    }: { draft: TicketDraft; current?: Revision },
+    input: TicketSave,
     origin?: { source: string; creatorId: string; followUpOf?: number },
     authorId: string | null = null,
   ) {
-    const validated = validateTicket(input, this.statuses());
+    const item = input.current
+      ? this.tickets.current(input.current)
+      : undefined;
+    const validated = this.validateDraft(input);
     const { agentId } = validated;
-    const item = expected ? this.tickets.current(expected) : undefined;
     let project = validated.project ?? retainedProject(item, agentId);
     if (agentId && agentId !== officeOwnerId) {
       project ??= this.access.current(agentId);
@@ -167,9 +187,14 @@ export class TicketService {
     // The selection came from the prompt. Recheck access and revisions inside
     // the turn transaction, including time spent waiting for confirmation.
     if (this.access.require(request) !== "write") throw new TicketConflict();
+    if (changes.kind === "goal") {
+      this.tickets.findOrCreateGoal(changes.name);
+      return { ids: [], completion: undefined };
+    }
     if (changes.kind === "update") {
       let completion: CompletionEdit | undefined;
-      const ids = changes.items.map(({ current, draft }) => {
+      const ids = changes.items.map((edit) => {
+        const { current, draft } = edit;
         if (current.id === assignedId) {
           // The worker result owns this revision. Saving it here would invalidate
           // the running job before its reply and activity can be recorded.
@@ -186,15 +211,13 @@ export class TicketService {
               }) !== "write")
           )
             throw new TicketConflict();
-          const { title, description, status, mentions } = validateTicket(
-            draft,
-            this.statuses(),
-          );
-          completion = { title, description, status, mentions };
+          const { title, description, status, mentions, goalId } =
+            this.validateDraft(edit);
+          completion = { title, description, status, mentions, goalId };
           return ticket.id;
         }
         this.editable(current, request.project);
-        return this.save({ current, draft }, undefined, request.agentId);
+        return this.save(edit, undefined, request.agentId);
       });
       return { ids, completion };
     }
@@ -231,13 +254,10 @@ export class TicketService {
   }
 
   comment(
-    expected: Revision,
-    position: number,
-    text: string,
-    authorId: string | null = null,
-    mentions?: Ticket["mentions"],
+    { current, position, text, mentions, recipientId }: TicketComment,
+    authorId: string | null,
   ) {
-    const ticket = this.tickets.current(expected);
+    const ticket = this.tickets.current(current);
     const history = ticket.activity ?? [];
     if (
       ticket.approval ||
@@ -247,15 +267,42 @@ export class TicketService {
       text.length > ticketLimits.comment
     )
       throw new Error("Invalid comment");
+    const entry = {
+      authorId,
+      text: text.trim(),
+      ...trimWithMentions(text, mentions),
+    };
+    const target =
+      authorId === null &&
+      canMessageAgent(ticket) &&
+      !waitingForInputs(ticket, (id) => this.tickets.get(id))
+        ? messageRecipient(entry.text, entry.mentions)
+        : undefined;
+    if (target?.agentId !== recipientId) throw new TicketConflict();
+    if (target) {
+      const agentId = target.agentId;
+      if (this.access.agent(agentId).name !== target.name)
+        throw new TicketConflict();
+      const project = retainedProject(ticket, agentId) ?? privateSpace(agentId);
+      this.access.require({ agentId, project });
+      this.tickets.update(ticket, {
+        status: "todo",
+        agentId,
+        project,
+        report: null,
+        chat: ticket.chat?.agentId === agentId ? ticket.chat : null,
+        activity: appendActivity(ticket, {
+          ...entry,
+          kind: "assignment",
+          toId: agentId,
+        }),
+      });
+      return;
+    }
     // Appending a note must not invalidate an in-flight job's revision.
     this.tickets.save({
       ...ticket,
-      activity: appendActivity(ticket, {
-        kind: "comment",
-        authorId,
-        text: text.trim(),
-        ...trimWithMentions(text, mentions),
-      }),
+      activity: appendActivity(ticket, { ...entry, kind: "comment" }),
     });
   }
 
@@ -307,20 +354,24 @@ export class TicketService {
   propose(
     request: SendRequest,
     drafts: WorkAnswer["tickets"] = [],
-    parent?: Ticket,
+    job?: TicketJob,
   ) {
     if (!Array.isArray(drafts)) throw new Error("Invalid tickets");
     if (!drafts.length) return;
     const locations = this.access.locations();
-    const readOnly = projectAccess(locations, request) === "read";
+    const parent = job?.ticket;
+    const readOnly =
+      job?.kind === "report" || projectAccess(locations, request) === "read";
     const batch: number[] = [];
     for (const { index, draft, dependencies } of planOrder(
       drafts,
       this.tickets,
       request.project,
     )) {
+      if (readOnly && draft.goal != null) throw new TicketConflict();
       const id = this.save(
         {
+          ...(draft.goal != null && { newGoal: draft.goal }),
           draft: {
             ...draft,
             dependsOn: dependencies(batch),

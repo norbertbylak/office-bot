@@ -1,7 +1,7 @@
 import { answerFormats } from "../answer";
 import { expect, it, vi } from "vitest";
 import {
-  MissingSession,
+  SessionUnavailable,
   ProviderFailure,
   type ProviderTurn,
 } from "../contract";
@@ -27,7 +27,7 @@ it("allows a missing-session retry only before Claude has attached", async () =>
     .mockResolvedValue(error);
 
   await expect(readClaudeResult(next, "existing", turn)).rejects.toBeInstanceOf(
-    MissingSession,
+    SessionUnavailable,
   );
   await expect(
     readClaudeResult(next, "existing", turn, true),

@@ -17,6 +17,7 @@ const stageOrder = [
 
 interface Filter {
   done: boolean;
+  goalId?: number | null;
   agentId: string;
   search: string;
 }
@@ -29,12 +30,17 @@ function latestCompletedFirst(a: Ticket, b: Ticket) {
   return (b.completedAt ?? -1) - (a.completedAt ?? -1);
 }
 
-export function ticketGroups(board: WorkBoard, filter: Filter) {
+export function ticketGroups(
+  board: Pick<WorkBoard, "tickets" | "statuses">,
+  filter: Filter,
+) {
   const matches = ticketSearch(filter.search);
-  const completed = board.tickets.filter(
-    (ticket) => ticket.status === "done",
-  ).length;
-  const visible = board.tickets.filter((ticket) => {
+  const tickets =
+    filter.goalId == null
+      ? board.tickets
+      : board.tickets.filter((ticket) => ticket.goalId === filter.goalId);
+  const completed = tickets.filter((ticket) => ticket.status === "done").length;
+  const visible = tickets.filter((ticket) => {
     if (filter.done !== (ticket.status === "done")) return false;
     const owner = assignedToMe(ticket)
       ? officeOwnerId
@@ -52,10 +58,10 @@ export function ticketGroups(board: WorkBoard, filter: Filter) {
       ? [{ id, label: labels.get(id) ?? id, items: items.sort(compare) }]
       : [];
   });
-  const open = board.tickets.length - completed;
+  const open = tickets.length - completed;
   const result =
     !filter.done && !filter.agentId && !filter.search.trim() && !open
-      ? board.tickets
+      ? tickets
           .filter((ticket) => !ticket.approval?.cancelled)
           .toSorted(latestCompletedFirst)[0]
       : undefined;

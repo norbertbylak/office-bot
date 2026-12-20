@@ -2,16 +2,18 @@
 
 ## Finding your work
 
-| Goal                    | Start here                                                        | What happens                                                                                                                                  |
-| ----------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Save an idea            | Tickets → Backlog                                                 | You can assign an agent without starting work.                                                                                                |
-| Start work              | **Start** on a card or move it to **To do**                       | The assigned agent picks up the ticket when free and dependencies are satisfied. Unassigned cards wait.                                       |
-| See who did what        | Ticket details → Comments                                         | Newest entries come first, including handoffs, answers and decisions.                                                                         |
-| Revisit an agent’s work | Conversation shortcuts on the ticket or a full ticket key in Team | Each participant has one shortcut. Team has the full history.                                                                                 |
-| Unblock work            | Question under the ticket title                                   | Submit a choice, a comment or both in the answer form. Ordinary comments leave the queue unchanged.                                           |
-| Request revisions       | Decision on a document version                                    | Choose **Request changes** and add a comment. Approval applies to the displayed version.                                                      |
-| Repeat a process        | Workflow                                                          | Define a schedule and steps. For a one-time handoff, describe it in a ticket.                                                                 |
-| Switch languages        | Settings → Language                                               | New profiles use English. Choose Polski for Polish. The app remembers your choice after restart and preserves custom labels and message text. |
+| Goal                    | Start here                                                                                    | What happens                                                                                                                                          |
+| ----------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Save an idea            | Tickets → Backlog                                                                             | You can assign an agent without starting work.                                                                                                        |
+| Start work              | **Start** on a card or move it to **To do**                                                   | The assigned agent picks up the ticket when free and dependencies are satisfied. Unassigned cards wait.                                               |
+| See who did what        | Ticket details → Comments                                                                     | Newest entries come first, including handoffs, answers and decisions.                                                                                 |
+| Revisit an agent’s work | Conversation shortcuts on the ticket or a full ticket key in Team                             | Each participant has one shortcut. Team has the full history.                                                                                         |
+| Group related tickets   | Ask any agent in chat or select **Goal** on the ticket                                        | Name a new or existing goal to group tickets. Click the goal on a card to filter the board. Choose **No goal** to remove the link.                    |
+| Continue a discussion   | Start a comment with a selected **@agent** on a finished ticket or one in your **To do** list | The agent picks up your message in the ticket. Advice comes back to you. An explicit request can lead to changes using the agent’s usual permissions. |
+| Unblock work            | Question under the ticket title                                                               | Submit a choice, a comment or both in the answer form. Ordinary comments leave the queue unchanged.                                                   |
+| Request revisions       | Decision on a document version                                                                | Choose **Request changes** and add a comment. Approval applies to the displayed version.                                                              |
+| Repeat a process        | Workflow                                                                                      | Define a schedule and steps. For a one-time handoff, describe it in a ticket.                                                                         |
+| Switch languages        | Settings → Language                                                                           | New profiles use English. Choose Polski for Polish. The app remembers your choice after restart and preserves custom labels and message text.         |
 
 ## Recovery
 

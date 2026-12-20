@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { privateSpace } from "#shared/workspace/locations";
 import { jobRequest } from "../work/job";
-import { address, setup, task } from "../work/work-fixture";
+import { address, flow, setup, task } from "../work/work-fixture";
 
 import { answerFormats } from "../providers/answer";
 import type { AgentAnswer } from "../providers/contract";
@@ -14,6 +14,7 @@ const change = {
   description: null,
   agentId: "dev",
   status: null,
+  goal: null,
 };
 const remove = { name: "delete_tickets" as const, keys: ["TASK-1"] };
 const draft = { ...task, agentId: null, status: "backlog" };
@@ -106,6 +107,137 @@ it.each(["lead", "dev"])(
   },
 );
 
+it.each(["lead", "dev"])(
+  "lets %s create, reuse, replace and detach a goal without moving the backlog",
+  async (agentId) => {
+    const { chat, work, idle, request, provider, last } = fixture(agentId);
+    async function respond(text: string, fields: object) {
+      provider.mockImplementationOnce(({ response }) =>
+        Promise.resolve(
+          response.parse({
+            reply: "Saved",
+            tickets: [],
+            memories: [],
+            workflow: null,
+            approvalTitle: null,
+            tool: null,
+            ...fields,
+          }),
+        ),
+      );
+      chat.sendMessage({
+        ...request,
+        text,
+        id: "turn-" + provider.mock.calls.length,
+      });
+      await idle();
+      expect(last().status).toBe("complete");
+    }
+
+    await respond("Create a goal called Public beta.", {
+      tool: { name: "update_tickets", changes: { goal: "Public beta" } },
+    });
+    expect(work.tickets.count()).toBe(1);
+    const beta = work.tickets.goals()[0]!;
+    expect(beta.name).toBe("Public beta");
+    await respond("Create a beta test ticket for the same goal.", {
+      tickets: [
+        {
+          title: "Test",
+          description: "",
+          agentId: null,
+          backlog: true,
+          after: [],
+          goal: " PUBLIC  beta ",
+        },
+      ],
+    });
+    expect(work.tickets.get(2).goalId).toBe(beta.id);
+
+    const edit = { ...change, title: null, agentId: null };
+    await respond("Put TASK-1 and TASK-2 under Launch.", {
+      tool: {
+        name: "update_tickets",
+        changes: [
+          { ...edit, goal: "Launch" },
+          { ...edit, key: "TASK-2", goal: "launch" },
+        ],
+      },
+    });
+    const launch = work.tickets.get(1).goalId;
+    expect(work.tickets.goalName(launch!)).toBe("Launch");
+    expect(work.tickets.get(2).goalId).toBe(launch);
+    await respond("Rename TASK-1 and detach TASK-2 from its goal.", {
+      tool: {
+        name: "update_tickets",
+        changes: [
+          { ...edit, title: "Release notes" },
+          { ...edit, key: "TASK-2", goal: "" },
+        ],
+      },
+    });
+    expect(work.tickets.get(1)).toMatchObject({
+      title: "Release notes",
+      goalId: launch,
+    });
+    expect(work.tickets.get(2).goalId).toBeNull();
+    expect(work.tickets.goals()).toHaveLength(2);
+    expect(work.tickets.list().every((t) => t.status === "backlog")).toBe(true);
+    expect([...work.queuedJobs()]).toEqual([]);
+    expect(provider).toHaveBeenCalledTimes(4);
+  },
+);
+
+it("rolls back both ticket edits and goal creation when the last goal is invalid", async () => {
+  const { work, send, idle, last } = fixture("dev");
+  work.change({ type: "ticket", draft });
+  const before = work.tickets.list();
+  send({
+    name: "update_tickets",
+    changes: [
+      { ...change, goal: "Release" },
+      { ...change, key: "TASK-2", goal: "   " },
+    ],
+  });
+  await idle();
+  expect(last()).toMatchObject({ status: "ticketConflict", reply: "" });
+  expect(work.tickets.list()).toEqual(before);
+  expect(work.tickets.goals()).toEqual([]);
+});
+
+it("finds tickets by goal without revealing another project's matches", async () => {
+  const { work, provider, request, chat, idle, store } = fixture();
+  store.addProject(address, "/hidden", "write", false);
+  work.change({ type: "ticket", draft, newGoal: "Public beta" });
+  work.change({
+    type: "ticket",
+    draft: {
+      ...draft,
+      project: "/hidden",
+      title: "Private issue",
+      goalId: work.tickets.get(2).goalId,
+    },
+  });
+  provider
+    .mockResolvedValueOnce({
+      reply: "Searching",
+      tool: { name: "search_tickets", query: "BETA", offset: 0 },
+    })
+    .mockResolvedValueOnce({
+      reply: "Reading",
+      tool: { name: "read_tickets", keys: ["TASK-2"] },
+    })
+    .mockResolvedValueOnce({ reply: "Found one ticket." });
+  chat.sendMessage(request);
+  await idle();
+  expect(provider).toHaveBeenCalledTimes(3);
+  for (const [turn] of provider.mock.calls.slice(1)) {
+    expect(turn.prompt).toContain("Public beta");
+    expect(turn.prompt).toContain("TASK-2");
+    expect(turn.prompt).not.toContain("Private issue");
+  }
+});
+
 it("loads omitted descriptions once and keeps the original revision across the extra call", async () => {
   const { work, provider, request, chat, idle, last } = fixture();
   for (let i = 0; i < 3; i++)
@@ -163,12 +295,20 @@ it.each([
   expect(work.tickets.list()).toEqual(before);
 });
 
-it("does not allow read-only chats to dispatch or remove tasks", async () => {
+it("does not allow read-only chats to create goals, dispatch or remove tasks", async () => {
   const { store, provider, work, chat, idle, folder } = fixture();
   store.addProject(address, folder, "read");
   const owner = { ...address, project: folder };
   const thread = store.newChat(owner);
   provider
+    .mockResolvedValueOnce({
+      reply: "Created",
+      tool: { name: "update_tickets", changes: { goal: "Release" } },
+    })
+    .mockResolvedValueOnce({
+      reply: "Created a ticket",
+      tickets: [{ ...draft, goal: "Release" }],
+    })
     .mockResolvedValueOnce({
       reply: "Started",
       tool: {
@@ -180,14 +320,18 @@ it("does not allow read-only chats to dispatch or remove tasks", async () => {
       reply: "Deleted",
       tool: { name: "delete_tickets", keys: ["TASK-1"] },
     });
-  for (const id of ["start", "delete"]) {
+  for (const id of ["goal", "proposal", "start", "delete"]) {
     chat.sendMessage({ ...owner, thread, id, text: id });
     await idle();
   }
   expect(store.chat(owner, thread).turns.map((t) => t.status)).toEqual([
     "ticketConflict",
     "ticketConflict",
+    "ticketConflict",
+    "ticketConflict",
   ]);
+  expect(work.tickets.goals()).toEqual([]);
+  expect(work.tickets.count()).toBe(1);
   expect(work.tickets.get(1)).toMatchObject(draft);
 });
 
@@ -294,12 +438,78 @@ it("assigns an existing ticket to the owner during a worker turn without queuein
   expect(provider).toHaveBeenCalledTimes(1);
 });
 
+it.each(["ticket", "workflow"] as const)(
+  "creates a standalone goal from a %s without creating another ticket",
+  async (kind) => {
+    const { work, provider, dispatch, idle } = setup();
+    const changes = { goal: "Public beta" };
+    if (kind === "ticket") {
+      provider.mockResolvedValueOnce(finishWithEdits(changes));
+      dispatch.change({ type: "ticket", draft: task });
+    } else {
+      provider.mockResolvedValueOnce(
+        answerFormats.workflow.parse({
+          outcome: "done",
+          reply: "Created the goal",
+          tickets: [],
+          tool: { name: "update_tickets", changes },
+        }),
+      );
+      work.change({
+        type: "workflow",
+        draft: { ...flow, steps: [flow.steps[1]!] },
+        enabled: false,
+      });
+      dispatch.change({ type: "run", current: work.flows.get(1) });
+    }
+    await idle();
+    expect(work.tickets.goals()).toEqual([{ id: 1, name: changes.goal }]);
+    expect(work.tickets.count()).toBe(kind === "ticket" ? 1 : 0);
+    if (kind === "ticket") expect(work.tickets.get(1).status).toBe("done");
+    else expect(work.runs.get(1).status).toBe("complete");
+  },
+);
+
+it("retries an interrupted message but does not replay it when starting from backlog", async () => {
+  const { work, provider, dispatch, idle } = setup();
+  work.change({ type: "ticket", draft: { ...task, agentId: "me" } });
+  const text = "@dev Move this to backlog";
+  provider
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(
+      finishWithEdits([{ ...change, agentId: null, status: "backlog" }]),
+    )
+    .mockResolvedValueOnce({ reply: "Checked", outcome: "done" });
+  dispatch.change({
+    type: "comment",
+    current: work.tickets.get(1),
+    position: 0,
+    text,
+    mentions: [{ agentId: "dev", name: "dev", start: 0 }],
+    recipientId: "dev",
+  });
+  await idle();
+  dispatch.change({ type: "resumeTicket", current: work.tickets.get(1) });
+  await idle();
+  const parked = work.tickets.get(1);
+  expect(parked.status).toBe("backlog");
+  dispatch.change({ type: "queue", tickets: [parked] });
+  await idle();
+  expect(
+    provider.mock.calls.map(([turn]): unknown =>
+      JSON.parse(turn.prompt.split("\n").at(-1)!),
+    ),
+  ).toMatchObject([{ user: text }, { user: text }, { user: "TASK-1" }]);
+  expect(work.tickets.get(1).status).toBe("done");
+});
+
 it("returns the same enriched assignment to backlog without completing it or restarting work", async () => {
   const { work, provider, dispatch, idle, store } = setup();
   work.change({ type: "ticket", draft: task });
   work.change({ type: "ticket", draft: { ...task, dependsOn: [1] } });
   const edit = {
     ...change,
+    goal: "Release",
     description: "Check both channels",
     status: "backlog",
     agentId: null,
@@ -329,6 +539,7 @@ it("returns the same enriched assignment to backlog without completing it or res
     ],
   });
   expect(saved.completedAt).toBeUndefined();
+  expect(work.tickets.goals()).toEqual([{ id: saved.goalId, name: "Release" }]);
   expect(work.tickets.count()).toBe(2);
   expect([...work.queuedJobs()]).toEqual([]);
   expect(provider).toHaveBeenCalledTimes(1);

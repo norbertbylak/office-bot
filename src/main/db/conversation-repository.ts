@@ -20,6 +20,16 @@ import type { ChatAddress, ThreadAddress } from "#shared/workspace/locations";
 // turn_context.automatic also distinguishes internal questions from visible jobs.
 export const turnKind = { manual: 0, job: 1, consultation: 2 } as const;
 
+export function completedTicketReply(db: DatabaseSync, ticket: Ticket) {
+  if (!ticket.chat || !ticket.resultTurn) return;
+  const turn = db
+    .prepare(
+      "SELECT reply FROM turns WHERE id=? AND thread=? AND status='complete'",
+    )
+    .get(ticket.resultTurn, ticket.chat.thread);
+  return typeof turn?.reply === "string" ? turn.reply : undefined;
+}
+
 export class ConversationRepository {
   constructor(private readonly db: DatabaseSync) {}
 
@@ -50,6 +60,10 @@ export class ConversationRepository {
       .prepare(
         `
         SELECT h.id AS thread, h.project, h.agent AS agentId, h.title,
+          h.id=(SELECT origin.thread FROM tickets k
+            JOIN turns origin ON origin.id=json_extract(k.data,'$.source')
+            JOIN turn_context c ON c.turn=origin.id
+            WHERE k.id=$ticket AND c.automatic=${turnKind.manual}) AS isPlan,
           (SELECT origin.thread FROM turns first
             JOIN turn_context c ON c.turn=first.id
             JOIN tickets k ON k.id=json_extract(c.tickets,'$[0]')
@@ -83,6 +97,7 @@ export class ConversationRepository {
       .all({ ticket: ticket ?? null })
       .map((row) => ({
         thread: String(row.thread),
+        ...(row.isPlan && { isPlan: true }),
         ...(row.planThread && row.planThread !== row.thread
           ? { planThread: String(row.planThread) }
           : {}),
@@ -326,13 +341,10 @@ export class ConversationRepository {
   }
 
   ticketOutput(ticket: Ticket) {
-    if (!ticket.chat || !ticket.resultTurn) return ticket.note;
-    const turn = this.db
-      .prepare(
-        "SELECT reply FROM turns WHERE id=? AND thread=? AND status='complete'",
-      )
-      .get(ticket.resultTurn, ticket.chat.thread);
-    return String(turn?.reply ?? ticket.note).slice(0, 8000);
+    return (completedTicketReply(this.db, ticket) ?? ticket.note).slice(
+      0,
+      8000,
+    );
   }
 
   planningContext(source: string | null, advisor: ChatAddress) {

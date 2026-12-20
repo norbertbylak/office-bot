@@ -117,8 +117,21 @@ it("delivers a persisted report once, routes follow-ups to the original plan and
     expect([...reopened.work.queuedJobs()]).toHaveLength(0);
     const result = {
       reply: "Found one issue",
-      tickets: [{ ...task, title: "Fix", backlog: true }],
+      tickets: [{ ...task, title: "Fix", backlog: false }],
     };
+    expect(() =>
+      reopened.finish(
+        notice,
+        "complete",
+        {
+          ...result,
+          tickets: [{ ...task, goal: "Forbidden", backlog: false }],
+        },
+        report,
+      ),
+    ).toThrow();
+    expect(reopened.work.tickets.goals()).toEqual([]);
+    expect(reopened.work.tickets.count()).toBe(1);
     reopened.finish(notice, "complete", result, report);
     reopened.finish(notice, "complete", result, report);
     expect(reopened.work.tickets.count()).toBe(2);
@@ -343,7 +356,10 @@ it("orders forward references and keeps independent work available", async () =>
   await idle();
   const { tickets, goals } = work.board();
   const prepare = tickets.find((t) => t.title === "Prepare")!;
-  expect(goals).toMatchObject([{ source: "origin", thread }]);
+  expect(goals).toEqual([]);
+  expect(store.conversations.history(prepare.id)).toMatchObject([
+    { thread, isPlan: true },
+  ]);
   expect(tickets.find((t) => t.title === "Review")).toMatchObject({
     dependsOn: [prepare.id],
     status: "waiting",

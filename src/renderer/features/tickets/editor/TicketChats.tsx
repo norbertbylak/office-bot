@@ -8,13 +8,11 @@ import { ConversationStamp } from "../../../shared/work/ConversationStamp";
 
 interface ChatProps extends Pick<WorkProps, "assignments" | "onChat"> {
   ticket: Ticket;
-  goalThread?: string | undefined;
   onClose: () => void;
 }
 
 export function TicketChats({
   ticket,
-  goalThread,
   assignments,
   onChat,
   onClose,
@@ -32,13 +30,14 @@ export function TicketChats({
       </p>
     );
   }
+  const plan = data?.find((conversation) => conversation.isPlan);
   // History puts the worker thread before chats that only reference the ticket.
   const remaining = new Map(
     assignments.map((member) => [member.agent.id, member]),
   );
   const choices = (data ?? []).flatMap((conversation) => {
     const member = remaining.get(conversation.agentId);
-    if (!member || conversation.thread === goalThread) {
+    if (!member || conversation.isPlan) {
       return [];
     }
     remaining.delete(conversation.agentId);
@@ -46,7 +45,7 @@ export function TicketChats({
     return [{ conversation, member }];
   });
 
-  if (!choices.length) {
+  if (!choices.length && !plan) {
     return null;
   }
 
@@ -57,9 +56,21 @@ export function TicketChats({
       className="min-w-0 space-y-1.5"
     >
       <h3 className="text-xs font-medium text-muted">
-        {t("jobs.openChat")} · {choices.length}
+        {t("jobs.openChat")} · {choices.length + Number(!!plan)}
       </h3>
       <div className="grid gap-2">
+        {plan && (
+          <button
+            type="button"
+            className="w-fit text-xs text-accent hover:underline"
+            onClick={() => {
+              onChat(plan);
+              onClose();
+            }}
+          >
+            {t("jobs.planChat")} <span aria-hidden>↗</span>
+          </button>
+        )}
         {choices.map(({ conversation, member }) => {
           const { last, title, thread } = conversation;
           const name = member.agent.name;

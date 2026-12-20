@@ -370,7 +370,6 @@ function WorkspaceView({
       team={
         section === "team" && (
           <TeamPanel
-            goals={board.data?.goals}
             filter={teamFilter}
             onFilterAgent={setTeamFilter}
             onRemove={removeAgent}

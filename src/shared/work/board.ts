@@ -10,36 +10,37 @@ import type {
 import type { FlowDraft, Workflow, Run } from "./workflows";
 
 export interface Goal {
-  source: string;
-  title: string;
-  thread: string;
-  project: string;
-  agentId: string;
+  id: number;
+  name: string;
 }
 
 export interface WorkBoard {
-  goals?: Goal[];
+  goals: Goal[];
   statuses: TicketStatus[];
   tickets: Ticket[];
   workflows: Workflow[];
   runs: Run[];
 }
 
+export interface TicketComment extends WithMentions {
+  type: "comment";
+  recipientId?: string | undefined;
+  current: Revision;
+  position: number;
+  text: string;
+}
+
 export type WorkCommand =
   | {
       type: "ticket";
       draft: TicketDraft;
+      newGoal?: string;
       current?: Revision;
       removedFiles?: number[];
       uploads?: { key: string; ids: number[] };
     }
   | { type: "takeQuestion"; current: Revision }
-  | ({
-      type: "comment";
-      current: Revision;
-      position: number;
-      text: string;
-    } & WithMentions)
+  | TicketComment
   | { type: "deleteTicket"; current: Revision; position: number }
   | { type: "resumeTicket"; current: Revision }
   | { type: "pauseTicket"; current: Revision }
@@ -61,6 +62,7 @@ export interface WorkAnswer {
   consultation?: "answer" | "escalate" | null;
   approvalTitle?: string | null;
   tickets?: (Pick<TicketDraft, "title" | "description" | "agentId"> & {
+    goal?: string | null;
     backlog?: boolean;
     after?: string[];
   })[];

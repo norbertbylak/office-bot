@@ -15,7 +15,8 @@ export async function continuity(office: EvalOffice) {
   const origin = await office.message("pm", prompt);
   const plan = office.work.board();
   assert.equal(plan.tickets.length, 2);
-  assert.equal(only(plan.goals ?? [], "shared goal").thread, origin.thread);
+  assert.deepEqual(plan.goals, []);
+  assert(plan.tickets.every((ticket) => ticket.source === origin.id));
   const agreement = only(
     plan.tickets.filter((t) => t.status === "todo"),
     "ready agreement",
@@ -26,6 +27,16 @@ export async function continuity(office: EvalOffice) {
   );
   assert.deepEqual(delivery.dependsOn, [agreement.id]);
   const current = () => office.work.tickets.get(delivery.id);
+  office.work.change({
+    type: "ticket",
+    current: current(),
+    draft: current(),
+    newGoal: "First launch",
+  });
+  const goal = only(office.work.board().goals, "named goal");
+  assert.equal(goal.name, "First launch");
+  assert.equal(current().goalId, goal.id);
+  assert.equal(office.work.tickets.get(agreement.id).goalId, undefined);
   assert.equal(agreement.agentId, "pm");
   assert.equal(delivery.agentId, "dev");
   await office.tick("Ask the owner once");
@@ -46,6 +57,7 @@ export async function continuity(office: EvalOffice) {
   );
   assert.deepEqual(current().dependsOn, [agreement.id]);
   assert.equal(current().chat, null);
+  assert.equal(current().goalId, goal.id);
   assert.equal(current().agentId, "dev");
   assert.equal(office.work.tickets.get(agreement.id).status, "done");
   await office.tick("Implement the changed plan");
@@ -75,10 +87,25 @@ export async function continuity(office: EvalOffice) {
   );
   await office.tick("Deliver final report");
   assert.equal(current().report?.state, "sent");
+  assert.deepEqual(
+    await office.sharedPaths(),
+    [],
+    "A handoff must keep project files in the project",
+  );
   const calls = office.calls;
   await office.tick("No duplicate runs");
   assert.equal(office.calls, calls);
   assert.equal(office.interventions, 1);
+  // A fresh conversation must find the named goal, not every ticket in its plan.
+  const lookup = await office.message(
+    "dev",
+    'Which tickets have the goal "First launch"? Include completed tickets. Reply with only their TASK keys and make no changes.',
+  );
+  const reply = office.store.conversations
+    .transcript(lookup)
+    .turns.at(-1)!.reply;
+  assert.deepEqual(reply.match(/TASK-\d+/g), ["TASK-" + delivery.id]);
+  assert.equal(current().goalId, goal.id);
   assert.equal(office.work.tickets.count(), 2);
   assert.equal(
     office.store.conversations

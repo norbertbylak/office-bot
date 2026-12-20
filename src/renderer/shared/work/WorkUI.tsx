@@ -118,6 +118,15 @@ export function Sheet({ title, children, onClose, wide = false }: SheetProps) {
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-30 bg-black/55 backdrop-blur-xs" />
         <Dialog.Content
+          onEscapeKeyDown={(event) => {
+            // Radix listens in capture, before an inline editor can handle Escape.
+            if (
+              event.target instanceof HTMLElement &&
+              event.target.hasAttribute("data-local-escape")
+            ) {
+              event.preventDefault();
+            }
+          }}
           onOpenAutoFocus={(event) => {
             const initialFocus =
               event.currentTarget instanceof HTMLElement

@@ -1,6 +1,8 @@
 import { officeOwnerId } from "../office/team";
+import { endOf, type Mention } from "../office/mentions";
 import {
   ticketLimits,
+  ticketLocked,
   rejected,
   pendingQuestion,
   type Ticket,
@@ -8,6 +10,37 @@ import {
   type TicketQuestion,
   type TicketReply,
 } from "./tickets";
+
+export function canMessageAgent(ticket: Ticket) {
+  return (
+    !ticketLocked(ticket) &&
+    ticket.report?.state !== "failed" &&
+    (ticket.status === "done" ||
+      (ticket.status === "todo" && ticket.agentId === officeOwnerId))
+  );
+}
+
+// Only a selected, leading mention addresses the agent. Pasted names and
+// references in the body remain ordinary comments.
+export function messageRecipient(text: string, mentions?: Mention[]) {
+  const first = mentions?.[0];
+  if (
+    first &&
+    first.agentId !== officeOwnerId &&
+    !text.slice(0, first.start).trim() &&
+    text.slice(endOf(first)).trim()
+  )
+    return first;
+  return undefined;
+}
+
+export function ownerReply(ticket: Ticket) {
+  if (ticket.status !== "todo" || ticket.agentId !== officeOwnerId) return;
+  const entry = ticket.activity?.findLast(({ kind }) => kind !== "comment");
+  return entry?.kind === "handoff" && entry.toId === officeOwnerId
+    ? entry
+    : undefined;
+}
 
 export function outputVersion(ticket: Ticket) {
   return ticket.questions?.filter((question) => question.isOutput).length ?? 0;
@@ -123,8 +156,8 @@ export function handoffTicket(
     status: "todo",
     agentId: toId,
     project: manual && project?.startsWith("private:") ? null : project,
-    chat: null,
-    note: "",
+    chat: manual ? ticket.chat : null,
+    note: manual ? note.slice(0, 2000) : "",
     activity: appendActivity(ticket, { ...entry, kind: "handoff" }),
   };
 }

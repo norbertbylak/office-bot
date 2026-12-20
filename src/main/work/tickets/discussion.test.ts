@@ -1,0 +1,225 @@
+import { realpathSync } from "node:fs";
+import { dirname } from "node:path";
+import { expect, it } from "vitest";
+import { canMessageAgent, ownerReply } from "#shared/work/decision";
+import { ticketLimits, type Ticket } from "#shared/work/tickets";
+import { WorkspaceStore } from "../../db/workspace-store";
+import { address, setup, task } from "../work-fixture";
+
+const recipient = { agentId: "dev", name: "dev", start: 0 };
+
+function message(current: Ticket) {
+  return {
+    type: "comment" as const,
+    text: "@dev Where is the change and is it needed?",
+    mentions: [recipient],
+    recipientId: canMessageAgent(current) ? recipient.agentId : undefined,
+    current,
+    position: current.activity?.length ?? 0,
+  };
+}
+
+it("returns the full reply to the owner without rerunning the completed assignment", async () => {
+  const { work, store, dispatch, provider, idle, path } = setup();
+  const reply = "Details. ".repeat(550) + "No change needed.";
+  provider
+    .mockResolvedValueOnce({ reply: "Original result", outcome: "done" })
+    .mockResolvedValueOnce({ reply, outcome: "handoff", handoffTo: "me" });
+  dispatch.change({ type: "ticket", draft: task });
+  await idle();
+  const done = work.tickets.get(1);
+  const question = message(done);
+  dispatch.change(question);
+  expect(() => dispatch.change(question)).toThrow();
+  await idle();
+  dispatch.tick();
+  expect(provider).toHaveBeenCalledTimes(2);
+  const turn = provider.mock.calls[1]![0];
+  const first = provider.mock.calls[0]![0];
+  expect(turn.workspace).toEqual(first.workspace);
+  expect(turn.response.schema).toEqual(first.response.schema);
+  expect(JSON.parse(turn.prompt.split("\n").at(-1)!)).toMatchObject({
+    user: question.text,
+    work: { details: [{ activity: done.activity }] },
+  });
+  store.db.close();
+  const reopened = new WorkspaceStore(path);
+  try {
+    const ticket = reopened.work.tickets.get(1);
+    expect(ticket).toMatchObject({
+      status: "todo",
+      agentId: "me",
+      chat: done.chat,
+    });
+    expect(ownerReply(ticket)?.text).toBe(reply);
+    expect(ticket.completedAt).toBeUndefined();
+    expect(ticket.activity?.map((entry) => entry.kind)).toEqual([
+      "result",
+      "assignment",
+      "handoff",
+    ]);
+    expect(
+      reopened.conversations.transcript(done.chat!).turns.at(-1),
+    ).toMatchObject({
+      text: question.text,
+      reply,
+    });
+    expect([...reopened.work.queuedJobs()]).toEqual([]);
+    reopened.work.change({
+      type: "ticket",
+      current: ticket,
+      draft: { ...ticket, status: "done" },
+    });
+    expect(reopened.work.tickets.get(1).status).toBe("done");
+  } finally {
+    reopened.db.close();
+  }
+});
+
+it("clears a delivered report when the owner asks the creator to finish the ticket again", async () => {
+  const { store, work, dispatch, provider, idle } = setup();
+  const origin = {
+    ...address,
+    id: "delegate",
+    thread: store.newChat(address),
+    text: "Delegate the build check",
+  };
+  store.start(origin, "codex");
+  store.finish(origin, "complete", { tickets: [{ ...task, backlog: false }] });
+  provider
+    .mockResolvedValueOnce({ outcome: "done", reply: "Checked build 1" })
+    .mockResolvedValueOnce({ reply: "Build 1 passed" })
+    .mockResolvedValueOnce({ outcome: "done", reply: "Checked build 2" });
+  dispatch.tick();
+  await idle();
+  dispatch.tick();
+  await idle();
+  const current = work.tickets.get(1);
+  expect(current.report).toEqual({ state: "sent", text: "Build 1 passed" });
+  work.change({
+    type: "comment",
+    current,
+    position: current.activity!.length,
+    text: "@lead Check build 2",
+    mentions: [{ start: 0, agentId: "lead", name: "lead" }],
+    recipientId: "lead",
+  });
+  expect(work.tickets.get(1).report).toBeNull();
+  dispatch.tick();
+  await idle();
+  const completed = work.tickets.get(1);
+  expect(completed).toMatchObject({
+    status: "done",
+    agentId: "lead",
+    report: null,
+  });
+  expect(completed.activity).toMatchObject([
+    { kind: "result", text: "Checked build 1" },
+    { kind: "assignment", toId: "lead" },
+    { kind: "result", text: "Checked build 2" },
+  ]);
+  expect([...work.queuedJobs()]).toEqual([]);
+});
+
+it("cannot wake a backlog, impersonate the owner or start work from a mention alone", () => {
+  const { work } = setup();
+  for (const status of ["backlog", "done"])
+    work.change({ type: "ticket", draft: { ...task, status } });
+  work.change(message(work.tickets.get(1)));
+  expect(work.tickets.get(1).status).toBe("backlog");
+  const note = () => ({
+    ...message(work.tickets.get(2)),
+    recipientId: undefined,
+  });
+  work.change(note(), Date.now(), "lead");
+  work.change({ ...note(), mentions: [] });
+  work.change({ ...note(), text: "@dev " });
+  const inline = {
+    ...note(),
+    text: "See @dev",
+    mentions: [{ ...recipient, start: 4 }],
+  };
+  work.change(inline);
+  expect(() => work.change(inline)).toThrow();
+  expect(work.tickets.get(2).activity?.map((entry) => entry.kind)).toEqual([
+    "comment",
+    "comment",
+    "comment",
+    "comment",
+  ]);
+  expect(work.tickets.get(2).status).toBe("done");
+  expect([...work.queuedJobs()]).toEqual([]);
+});
+
+it("keeps a note passive while the owner’s ticket is waiting for a dependency", () => {
+  const { work } = setup();
+  work.change({ type: "ticket", draft: { ...task, status: "backlog" } });
+  work.change({
+    type: "ticket",
+    draft: { ...task, agentId: "me", dependsOn: [1] },
+  });
+  const waiting = work.board().tickets.find(({ id }) => id === 2)!;
+  expect(waiting.status).toBe("waiting");
+  work.change(message(waiting));
+  const delayed = message(work.board().tickets.find(({ id }) => id === 2)!);
+  const first = work.tickets.get(1);
+  work.change({
+    type: "ticket",
+    current: first,
+    draft: { ...task, status: "done" },
+  });
+  expect(() => work.change(delayed)).toThrow();
+  expect(work.tickets.get(2).activity).toHaveLength(1);
+  expect(work.tickets.get(2).agentId).toBe("me");
+  expect([...work.queuedJobs()]).toEqual([]);
+});
+
+it("respects existing project restrictions when retrying a failed comment", async () => {
+  const { store, path, work, dispatch, provider, idle } = setup();
+  const project = realpathSync(dirname(path));
+  store.addProject(address, project, "read", false);
+  work.change({ type: "ticket", draft: { ...task, project, agentId: "me" } });
+  provider.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({
+    reply: "No changes.",
+    outcome: "handoff",
+    handoffTo: "me",
+  });
+  const question = message(work.tickets.get(1));
+  dispatch.change(question);
+  await idle();
+  const current = work.tickets.get(1);
+  expect(current.status).toBe("blocked");
+  work.change({ type: "comment", current, position: 1, text: "For reference" });
+  dispatch.change({ type: "resumeTicket", current });
+  await idle();
+  expect(provider).toHaveBeenCalledTimes(2);
+  for (const [turn] of provider.mock.calls) {
+    expect(JSON.parse(turn.prompt.split("\n").at(-1)!)).toMatchObject({
+      user: question.text,
+    });
+    expect(turn.workspace).toMatchObject({
+      readOnly: true,
+      directory: project,
+    });
+  }
+  const history = store.conversations.transcript(current.chat!);
+  expect(history.turns.map((turn) => turn.text)).toEqual([question.text, ""]);
+  expect(ownerReply(work.tickets.get(1))?.text).toBe("No changes.");
+});
+
+it("shows the complete recommendation in discussion even when an existing result is a clipped prefix", async () => {
+  const { provider, dispatch, idle, work } = setup();
+  const reply = "X".repeat(ticketLimits.comment) + "Final recommendation";
+  provider.mockResolvedValueOnce({ outcome: "done", reply });
+  dispatch.change({ type: "ticket", draft: task });
+  await idle();
+  const ticket = work.tickets.get(1);
+  const entry = ticket.activity![0]!;
+  expect(entry.text).toBe(reply);
+  entry.text = entry.text.slice(0, ticketLimits.comment);
+  work.tickets.save({ ...ticket, status: "backlog" });
+  expect(work.board().tickets[0]?.activity?.[0]?.text).toBe(reply);
+  entry.text = "Z".repeat(ticketLimits.comment);
+  work.tickets.save(ticket);
+  expect(work.board().tickets[0]?.activity?.[0]?.text).toBe(entry.text);
+});

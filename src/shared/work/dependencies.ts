@@ -34,6 +34,16 @@ export function remainingDependencies(
   return ids.filter((id) => lookup(id)?.status !== "done");
 }
 
+export function waitingForInputs(
+  ticket: Ticket,
+  lookup: (id: number) => Ticket | undefined,
+) {
+  return (
+    ticket.status === "todo" &&
+    remainingDependencies(ticket.dependsOn, lookup).length > 0
+  );
+}
+
 // Only To do participates in automatic scheduling. Waiting is a projection,
 // so releasing a blocker never revives a deliberately parked backlog item.
 export function displayTickets(
@@ -42,11 +52,7 @@ export function displayTickets(
 ) {
   const byId = new Map(tickets.map((ticket) => [ticket.id, ticket]));
   return tickets.map((ticket) =>
-    ticket.status === "todo" &&
-    remainingDependencies(
-      ticket.dependsOn,
-      (id) => byId.get(id) ?? missing?.(id),
-    ).length
+    waitingForInputs(ticket, (id) => byId.get(id) ?? missing?.(id))
       ? { ...ticket, status: "waiting" }
       : ticket,
   );

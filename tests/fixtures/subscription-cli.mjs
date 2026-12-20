@@ -88,6 +88,17 @@ if (args.includes("status")) {
         appendFileSync("interrupts.jsonl", JSON.stringify(params) + "\n");
       send({ id, result: {} });
     } else if (method === "thread/start" || method === "thread/resume") {
+      if (method === "thread/resume" && existsSync("busy-" + params.threadId)) {
+        send({
+          id,
+          error: {
+            code: -32600,
+            message:
+              "thread " + params.threadId + " already has an active writer",
+          },
+        });
+        continue;
+      }
       if (
         method === "thread/resume" &&
         existsSync("missing-" + params.threadId)
@@ -268,14 +279,16 @@ if (args.includes("status")) {
         );
         if (recipient) tool.agentId = recipient.id;
       }
-      if (scripted?.answer?.handoffTo) {
+      if (scripted?.answer?.handoffTo && scripted.answer.handoffTo !== "me") {
         scripted.answer.handoffTo = context.work.roster.find(
           (agent) => agent.name === scripted.answer.handoffTo,
         ).id;
       }
-      for (const ticket of scripted?.answer?.tool?.changes ??
-        scripted?.answer?.tickets ??
-        []) {
+      const changes = scripted?.answer?.tool?.changes;
+      const tickets = Array.isArray(changes)
+        ? changes
+        : scripted?.answer?.tickets;
+      for (const ticket of tickets ?? []) {
         const owner = context.work.roster.find(
           (agent) => agent.name === ticket.agentId,
         );

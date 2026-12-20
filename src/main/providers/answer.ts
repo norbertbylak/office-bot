@@ -10,6 +10,7 @@ const ticket = z.strictObject({
   title: z.string(),
   description: z.string(),
   agentId: z.string().nullable(),
+  goal: z.string().nullable(),
   backlog: z.boolean(),
   after: z.array(z.string()),
 });

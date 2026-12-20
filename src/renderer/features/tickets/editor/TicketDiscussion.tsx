@@ -1,4 +1,5 @@
 import { officeOwnerId } from "#shared/office/team";
+import { canMessageAgent, messageRecipient } from "#shared/work/decision";
 import {
   MentionText,
   useMentionText,
@@ -123,7 +124,7 @@ function Entry({
             ? author.agent.name
             : t(authorId ? "removal.deletedAgent" : "jobs.me")}
           {(activity?.kind === "handoff" ||
-            activity?.kind === "assignment") && (
+            (activity?.kind === "assignment" && !activity.text)) && (
             <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-accent">
               <ArrowRight size={12} />
               {activity.toId === officeOwnerId ? t("jobs.me") : targetLabel}
@@ -228,7 +229,7 @@ export function TicketDiscussion({
       <h3 className="text-xs font-medium text-muted">
         {t(ticket.approval ? "jobs.feedbackHistory" : "jobs.comments")}
       </h3>
-      {allowComments && <AddComment ticket={ticket} />}
+      {allowComments && <AddComment ticket={ticket} dirty={dirty} />}
       {!result && receipt}
       <ol className="space-y-4">
         {entries.map((entry) => (
@@ -246,7 +247,12 @@ export function TicketDiscussion({
   );
 }
 
-function AddComment({ ticket }: Pick<ActivityProps, "ticket">) {
+interface CommentProps {
+  ticket: Ticket;
+  dirty: boolean;
+}
+
+function AddComment({ ticket, dirty }: CommentProps) {
   const { t } = useTranslation();
   const {
     value: draft,
@@ -255,13 +261,18 @@ function AddComment({ ticket }: Pick<ActivityProps, "ticket">) {
   } = useDraft(`comment:${ticket.id}`, () => ({ text: "" }));
   const { text, mentions } = useMentionText(draft.text, draft.mentions);
   const { submit, error, pending } = useWorkAction();
+  const available = canMessageAgent(ticket);
+  const recipient = available ? messageRecipient(text, mentions) : undefined;
+  const canSend = !pending && !!text.trim() && !(recipient && dirty);
+
   function send() {
-    if (!text.trim() || pending) {
+    if (!canSend) {
       return;
     }
     submit(
       {
         type: "comment",
+        recipientId: recipient?.agentId,
         current: revisionOf(ticket),
         position: ticket.activity?.length ?? 0,
         text,
@@ -276,12 +287,19 @@ function AddComment({ ticket }: Pick<ActivityProps, "ticket">) {
       <TicketComposer
         mentions={mentions}
         value={text}
-        placeholder={t("jobs.noteHint")}
+        placeholder={t(available ? "jobs.messageHint" : "jobs.noteHint")}
         pending={pending}
-        canSend={!pending && Boolean(text.trim())}
+        canSend={canSend}
         onChange={(value, ranges) => change({ text: value, mentions: ranges })}
         onSend={send}
       />
+      {recipient && (
+        <p className="text-xs text-muted">
+          {dirty
+            ? t("jobs.saveToSend")
+            : t("jobs.sendTo", { name: recipient.name })}
+        </p>
+      )}
       {ticket.status === "running" && (
         <p className="text-xs text-muted">{t("jobs.nextTurn")}</p>
       )}

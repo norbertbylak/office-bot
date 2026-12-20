@@ -25,7 +25,7 @@ const run: OfficeTool = {
   action: "run",
   runId: null,
 };
-const update: OfficeTool = {
+const update = {
   name: "update_tickets",
   changes: [
     {
@@ -34,9 +34,10 @@ const update: OfficeTool = {
       title: null,
       description: null,
       status: null,
+      goal: null,
     },
   ],
-};
+} satisfies OfficeTool;
 const backlog = { ...task, agentId: null, status: "backlog" };
 const search: OfficeTool = { name: "search_memory", query: "", offset: 0 };
 const comment: OfficeTool = {
