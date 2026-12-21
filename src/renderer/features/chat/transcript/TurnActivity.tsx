@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Turn } from "#shared/chat/conversation";
+import { ActivityLog } from "./ActivityLog";
 import { PetPortrait } from "../../../shared/avatars/PetPortrait";
 
 function RunningTime({ since }: { since: number }) {
@@ -66,12 +67,20 @@ export function TurnActivity({
     </>
   );
   const style = "flex w-fit items-center gap-1.5 text-xs text-muted";
-  if (!turn.steps.length) {
+  if (
+    !turn.steps.some(
+      (step) => step.kind !== "session" && step.kind !== "resume",
+    )
+  ) {
     return <div className={style}>{heading}</div>;
   }
 
   return (
-    <details className="group">
+    <details
+      className="group"
+      key={running ? "live" : "history"}
+      open={running}
+    >
       <summary
         className={
           style +
@@ -84,17 +93,7 @@ export function TurnActivity({
           className="size-3.5 transition-transform group-open:rotate-90 motion-reduce:transition-none"
         />
       </summary>
-      <ol className="my-1.5 ml-1.5 space-y-1.5 border-l border-line pl-3 text-xs leading-relaxed text-muted">
-        {turn.steps.map((step) => (
-          <li key={step.id} className="whitespace-pre-wrap wrap-anywhere">
-            {step.kind === "comment" || step.kind === "summary"
-              ? step.detail
-              : [t(`work.${step.kind}`), step.detail]
-                  .filter(Boolean)
-                  .join(" · ")}
-          </li>
-        ))}
-      </ol>
+      <ActivityLog steps={turn.steps} />
     </details>
   );
 }

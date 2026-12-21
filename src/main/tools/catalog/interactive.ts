@@ -1,4 +1,5 @@
-import { schedules, stepKinds } from "#shared/work/workflows";
+import { profileLimits } from "#shared/office/team";
+import { schedules, stepKinds, workflowLimits } from "#shared/work/workflows";
 import { providerIds } from "#shared/chat/providers";
 import { avatarModels } from "#shared/office/avatars";
 import { catalog } from "#shared/office/progress";
@@ -36,9 +37,11 @@ export const requestAccess = tool(
     reason: text,
   },
 );
+const profileHint = `Allow up to ${profileLimits.agentName} characters per name, ${profileLimits.jobTitle} per job title and ${profileLimits.instructions} per instruction.`;
+
 export const createAgents = tool(
   "create_agents",
-  "Add the requested profiles in one operation.",
+  `Add the requested profiles in one operation. ${profileHint}`,
   {
     agents: z.array(
       z.strictObject({ name: text, jobTitle: text, instructions: text }),
@@ -76,7 +79,7 @@ export const interactive = [
   }),
   tool(
     "edit_workflow",
-    "Edit a workflow in place. Null keeps the field. Supply all steps when replacing them.",
+    `Edit a workflow in place. Null keeps the field. Supply all steps when replacing them. Up to ${workflowLimits.prompt} characters per step.`,
     {
       id,
       title: optionalText,
@@ -95,7 +98,7 @@ export const interactive = [
       runId: id.nullable(),
     },
   ),
-  tool("edit_agent", "Edit a profile. Null keeps the field.", {
+  tool("edit_agent", `Edit a profile. Null keeps the field. ${profileHint}`, {
     agentId: text,
     displayName: optionalText,
     jobTitle: optionalText,

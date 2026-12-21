@@ -28,6 +28,14 @@ export class ReplyPreview {
     this.timer = setTimeout(this.flush, 80);
   };
 
+  // Move a provisional answer into the activity log without waiting for the
+  // next throttle tick. The renderer must never see it in both places.
+  clear() {
+    clearTimeout(this.timer);
+    this.latest = "";
+    this.flush();
+  }
+
   get text() {
     return this.latest;
   }

@@ -581,6 +581,8 @@ it.each([
   { status: "waiting" },
   { status: "unknown" },
   { agentId: "lead" },
+  { agentId: "me", status: "todo" },
+  { agentId: "lead", status: "review" },
 ])(
   "rejects the whole batch for a forbidden completion edit %o",
   async (patch) => {
@@ -654,4 +656,21 @@ it("rolls back a worker edit when the underlying input changes during the turn",
   await idle();
   expect(work.tickets.get(2)).toMatchObject({ ...task, status: "blocked" });
   expect(work.tickets.get(1).title).toBe("Revised");
+});
+
+it("returns the running assignment to the owner in review without losing the worker chat or starting another job", async () => {
+  const { work, provider, dispatch, idle } = setup();
+  provider.mockResolvedValueOnce(
+    finishWithEdits([{ ...change, agentId: "me", status: "review" }]),
+  );
+  dispatch.change({ type: "ticket", draft: task });
+  await idle();
+  dispatch.tick();
+  expect(work.tickets.get(1)).toMatchObject({
+    agentId: "me",
+    status: "review",
+    chat: { agentId: "dev" },
+    activity: [{ authorId: "dev", text: "Updated the brief" }],
+  });
+  expect(provider).toHaveBeenCalledTimes(1);
 });

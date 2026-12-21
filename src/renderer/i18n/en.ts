@@ -505,10 +505,15 @@ export const en = {
     retryResumed: "Codex resumed work",
     recover: "Restored context from chat history",
     read: "Read a file",
+    reads: "Read files",
+    commands: "Ran commands",
+    tools: "Used tools",
     search: "Searched",
     command: "Ran a command",
     edit: "Edited files",
     tool: "Used a tool",
+    toolError: "Couldn’t complete",
+    saved: "Saved",
   },
   execution: {
     team: "Workspace defaults",
@@ -602,14 +607,14 @@ export const en = {
   live: {
     operationCancelled: "This action was cancelled.",
     operationFailed:
-      "Could not finish the operation. Check the current state and project access.",
+      "Couldn’t finish this step. Earlier changes may already be saved. Check the activity before retrying.",
     ticketConflict:
       "No changes saved. Check ticket status, assignees and project access, then try again.",
     ticketLinked: "Nothing deleted. Other tickets still reference this work.",
     deleteCancelled: "Cancelled. No tickets were deleted.",
     denied: "Access denied. No files were shared.",
     workingFolder: "Working folder",
-    folderHint: "For chat and tickets",
+    folderHint: "Default for new chats and tickets",
     searchProjects: "Search projects",
     noProjects: "No matching projects",
     addProject: "Add project folder…",

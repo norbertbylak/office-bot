@@ -12,7 +12,7 @@ const ticketEdit = z.strictObject({
 
 export const useProject = tool(
   "use_project",
-  "First action only. Switch this assignment to an exact work.projects name without changing the default.",
+  "Switch once before writing, using an exact work.projects name. The chat keeps this folder without changing the agent default.",
   { project: text },
 );
 

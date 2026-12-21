@@ -11,7 +11,13 @@ import type { Revision } from "#shared/work/revision";
 export type TicketSelection = ReadonlyMap<string, Ticket>;
 export type CompletionEdit = Pick<
   TicketDraft,
-  "title" | "description" | "status" | "mentions" | "goalId"
+  | "title"
+  | "description"
+  | "status"
+  | "mentions"
+  | "goalId"
+  | "agentId"
+  | "project"
 >;
 export interface TicketSave {
   draft: TicketDraft;

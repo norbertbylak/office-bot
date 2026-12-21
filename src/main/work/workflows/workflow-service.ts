@@ -19,6 +19,23 @@ import type { WorkflowJob } from "../job";
 import { WorkflowRecords, RunRecords } from "../records";
 import { workflowDraft } from "../validation";
 
+// Text after the last local check cannot change its inputs. Keep all other
+// fields in the comparison, including the agent, project and approval policy.
+function samePipeline(previous: Workflow["steps"], next: Workflow["steps"]) {
+  const lastLocal = previous.findLastIndex(isLocalStep);
+  if (lastLocal < 0) return isDeepStrictEqual(previous, next);
+  return (
+    previous.length === next.length &&
+    previous.every((step, index) => {
+      const candidate = next[index]!;
+      return isDeepStrictEqual(
+        step,
+        index <= lastLocal ? candidate : { ...candidate, prompt: step.prompt },
+      );
+    })
+  );
+}
+
 export class WorkflowService {
   private readonly controllers = new Map<number, AbortController>();
   readonly flows;
@@ -75,17 +92,23 @@ export class WorkflowService {
     }
     const flow = expected && this.flows.current(expected);
     if (flow && this.runs.busy(flow.id)) throw new Error("Workflow active");
-    const unchanged = flow && isDeepStrictEqual(flow.steps, steps);
-    // A rename or cadence change can reuse a previously reviewed pipeline.
+    const unchanged = flow && samePipeline(flow.steps, steps);
     const needsReview =
       fromAgent &&
       steps.some((step) => step.kind === "script") &&
       (!unchanged || Boolean(flow?.needsReview));
+    const sameSchedule =
+      flow &&
+      flow.schedule === draft.schedule &&
+      flow.minutes === draft.minutes &&
+      flow.time === draft.time;
     const next =
-      enabled && !needsReview ? nextDue({ ...draft, steps }, now) : null;
+      !enabled || needsReview
+        ? null
+        : unchanged && sameSchedule && flow.next !== null
+          ? flow.next
+          : nextDue({ ...draft, steps }, now);
     if (flow) {
-      // Only scheduling edits retain state. A new pipeline must not inherit
-      // data or change detection from another project.
       const { state, checkpoints, ...config } = flow;
       this.flows.save({
         ...config,

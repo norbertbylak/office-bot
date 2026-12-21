@@ -52,6 +52,8 @@ export type WorkKind =
   | "ticketsDeleted"
   | "teamAdded"
   | "tool"
+  | "toolError"
+  | "saved"
   | "summary"
   | "comment";
 
@@ -97,6 +99,8 @@ export interface Conversation extends ThreadAddress {
 }
 
 export interface ChatView {
+  project: string;
+  projectUnavailable?: boolean;
   draftFiles: ChatFile[];
   thread: string;
   turns: Turn[];
@@ -139,6 +143,7 @@ export function retryMode(turn: Turn) {
         [
           "command",
           "edit",
+          "saved",
           "contact",
           "tool",
           "accessGranted",

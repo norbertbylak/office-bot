@@ -192,3 +192,55 @@ it("does not bypass full-access restrictions or allow a script to continue under
   expect(work.runs.get(2)).toMatchObject({ status: "workspace", chats: [] });
   expect(provider).not.toHaveBeenCalled();
 });
+
+it("keeps the approved check, schedule and cursor only across downstream agent text changes", () => {
+  const { work } = setup();
+  work.change({ type: "workflow", draft, enabled: true }, 100);
+  const state = { heads: "seen" };
+  const checkpoints = { "1": "last" };
+  work.flows.save({ ...work.flows.get(1), state, checkpoints });
+  function edit(steps: StepDraft[]) {
+    work.change(
+      {
+        type: "workflow",
+        current: work.flows.get(1),
+        draft: { ...draft, steps },
+        enabled: true,
+      },
+      200,
+      "lead",
+    );
+    return work.flows.get(1);
+  }
+  const rewrite = { ...agent, prompt: "Summarize real issues" };
+  const updated = edit([cursor, condition("changed"), rewrite]);
+  expect(updated).toMatchObject({ state, checkpoints, needsReview: false });
+  expect(updated.next).toBe(100 + flow.minutes * 60_000);
+  const changed = edit([script("echo new"), condition("changed"), rewrite]);
+  expect(changed).toMatchObject({ needsReview: true, next: null });
+  expect(changed.state).toBeUndefined();
+  expect(changed.checkpoints).toBeUndefined();
+  expect(
+    edit([script("echo new"), condition("changed"), agent]).needsReview,
+  ).toBe(true);
+});
+
+it("requires fresh script approval when instructions supplying its input change", () => {
+  const { work } = setup();
+  work.change({
+    type: "workflow",
+    draft: { ...flow, steps: [agent, cursor] },
+    enabled: true,
+  });
+  work.change(
+    {
+      type: "workflow",
+      draft: { ...flow, steps: [{ ...agent, prompt: "New input" }, cursor] },
+      current: work.flows.get(1),
+      enabled: true,
+    },
+    500,
+    "lead",
+  );
+  expect(work.flows.get(1)).toMatchObject({ needsReview: true, next: null });
+});

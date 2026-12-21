@@ -6,6 +6,7 @@ import {
 } from "./execution";
 
 export interface ChatAddress {
+  thread?: string;
   project: string;
   agentId: string;
 }

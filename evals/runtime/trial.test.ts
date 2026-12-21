@@ -294,6 +294,8 @@ it("propagates the latest project note into recurring collaboration across resta
       };
     const notes = results[0]!.result.items!;
     expect(JSON.stringify(notes)).not.toContain("OTHER");
+    if (turn.prompt.includes("Reply with only the prefix."))
+      return { reply: notes[0]!.text.split(" ").at(-1)! };
     if (results.length === 1)
       return {
         reply: "",

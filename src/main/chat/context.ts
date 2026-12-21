@@ -400,6 +400,9 @@ export function prepareTurn(
         projectFiles: locations.projects.includes(request.project),
         worktree: workspace.worktree?.branch,
         readOnly: Boolean(workspace.readOnly),
+        previousActions: !job
+          ? store.conversations.interruptedActions(request)
+          : undefined,
         previousOfficeResult: after
           ? store.conversations.officeResult(request.thread, after)
           : undefined,

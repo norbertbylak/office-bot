@@ -77,6 +77,8 @@ export class KnowledgeTools {
       throw new Error("Unavailable history");
     if (tool.name === "read_review") {
       const review = conversations.review(address, tool.turnId);
+      if (!review.files.length && !review.partial)
+        return { available: false, files: [], next: null };
       const data = JSON.stringify(review.files);
       if (tool.offset < 0) throw new Error("Invalid offset");
       return {

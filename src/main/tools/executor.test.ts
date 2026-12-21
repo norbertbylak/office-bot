@@ -1,9 +1,12 @@
 import { writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
+import { expect, it, vi } from "vitest";
+import { retryMode } from "#shared/chat/conversation";
+import { profileLimits } from "#shared/office/team";
+import { workflowLimits } from "#shared/work/workflows";
+import { privateSpace } from "#shared/workspace/locations";
 import { sharedDirectory } from "../workspace/shared-files";
 import { providerFor } from "../providers";
-import { expect, it, vi } from "vitest";
-import { privateSpace } from "#shared/workspace/locations";
 import { answerFormats } from "../providers/answer";
 import { setup, task, flow, address } from "../work/work-fixture";
 import { jobRequest } from "../work/job";
@@ -101,6 +104,7 @@ it("stops a repeated tool call without inserting another comment", async () => {
   send(comment, comment);
   await idle();
   expect(last().status).toBe("operationFailed");
+  expect(retryMode(last())).toBe("confirm");
   expect(work.tickets.get(1).activity).toMatchObject([
     { kind: "comment", authorId: "dev", text: comment.text },
   ]);
@@ -113,6 +117,7 @@ it("limits read loops even if the CLI never returns a final answer", async () =>
   await idle();
   expect(provider).toHaveBeenCalledTimes(9);
   expect(last().status).toBe("operationFailed");
+  expect(retryMode(last())).toBe("direct");
 });
 
 it("never deletes a workflow modified while the user was reviewing the request", async () => {
@@ -599,4 +604,140 @@ it("rejects a batch with a path outside Shared without attaching the first file"
   await idle();
   expect(work.tickets.get(1).files).toBeUndefined();
   expect(store.db.prepare("SELECT id FROM ticket_files").all()).toEqual([]);
+});
+
+const updateProfile = (length: number) =>
+  ({
+    name: "edit_agent",
+    agentId: "dev",
+    displayName: null,
+    instructions: "a".repeat(length),
+    jobTitle: null,
+    avatar: null,
+  }) satisfies OfficeTool;
+
+it("repairs overlong instructions in the same turn without repeating an earlier write or asking about rejected text", async () => {
+  const { work, store, send, pending, chat, provider, idle, last } = fixture();
+  work.change({ type: "workflow", draft: flow, enabled: false });
+  const limit = profileLimits.instructions;
+  send(edit, updateProfile(limit + 1), updateProfile(limit));
+  const confirmation = await pending();
+  expect(provider).toHaveBeenCalledTimes(3);
+  const correction = JSON.parse(
+    provider.mock.calls[2]![0].prompt.split("\n").at(-1)!,
+  ) as { toolResults: { result: unknown }[] };
+  expect(correction.toolResults.at(-1)?.result).toEqual({
+    error: {
+      code: "too_long",
+      field: "instructions",
+      limit,
+      actual: limit + 1,
+    },
+  });
+  expect(confirmation.confirmation).toBe("editInstructions");
+  chat.requests.decide(confirmation.id, "once");
+  await idle();
+  expect(last().status).toBe("complete");
+  expect(work.flows.get(1)).toMatchObject({ minutes: 15, version: 2 });
+  expect(store.access.agent("dev").instructions).toHaveLength(limit);
+});
+
+it("resolves an absent diff in this thread without ending the conversation", async () => {
+  const { store, send, provider, request, idle, last } = fixture();
+  const original = { ...request, id: "no-changes" };
+  store.start(original, "codex");
+  store.finish(original, "complete", { reply: "Just advice" });
+  send({
+    name: "read_review",
+    thread: request.thread,
+    turnId: original.id,
+    offset: 0,
+  });
+  await idle();
+  expect(last().status).toBe("complete");
+  expect(provider.mock.calls[1]![0].prompt).toContain('"available":false');
+});
+
+it("leaves safe receipts for a follow-up when an invalid operation interrupted a successful workflow edit", async () => {
+  const { work, send, chat, request, provider, idle, last } = fixture();
+  work.change({ type: "workflow", draft: flow, enabled: false });
+  send(edit, {
+    name: "edit_memory",
+    id: 202,
+    text: "Unconfirmed private note",
+  });
+  await idle();
+  expect(last().status).toBe("operationFailed");
+  chat.sendMessage({ ...request, id: "resume", text: "Continue" });
+  await idle();
+  const prompt = provider.mock.calls.at(-1)![0].prompt;
+  expect(prompt).not.toContain("Unconfirmed private note");
+  const context = JSON.parse(prompt.split("\n").at(-1)!) as {
+    previousActions: unknown;
+  };
+  expect(context.previousActions).toEqual([
+    { kind: "saved", detail: "Daily · edit workflow" },
+    { kind: "toolError", detail: "edit memory" },
+  ]);
+  expect(work.flows.get(1).version).toBe(2);
+});
+
+it("keeps a streamed tool preface as activity until the final response replaces the preview", async () => {
+  const { provider, send, idle, last } = fixture();
+  provider
+    .mockImplementationOnce(({ onReply }) => {
+      onReply?.("Checking the team");
+      expect(last().reply).toBe("Checking the team");
+      return Promise.resolve({ reply: "Checking the team", tool: search });
+    })
+    .mockImplementationOnce(() => {
+      expect(last().reply).toBe("");
+      expect(last().steps[0]).toMatchObject({
+        kind: "comment",
+        detail: "Checking the team",
+      });
+      return Promise.resolve({ reply: "Found the answer" });
+    });
+  send();
+  await idle();
+  expect(last()).toMatchObject({
+    status: "complete",
+    reply: "Found the answer",
+  });
+  expect(last().steps.filter((s) => s.kind === "comment")).toHaveLength(1);
+});
+
+it("lets an agent shorten a rejected workflow prompt before saving the edit once", async () => {
+  const { work, send, provider, idle, last } = fixture();
+  work.change({ type: "workflow", draft: flow, enabled: false });
+  const updateStep = (prompt: string) => ({
+    ...edit,
+    steps: [{ ...flow.steps[0]!, project: "@private", prompt }],
+  });
+  send(
+    updateStep("x".repeat(workflowLimits.prompt + 1)),
+    updateStep("Review the weekly changes"),
+  );
+  await idle();
+  expect(provider.mock.calls[1]![0].prompt).toContain(
+    '"field":"steps[0].prompt"',
+  );
+  expect(last().status).toBe("complete");
+  expect(work.flows.get(1)).toMatchObject({
+    version: 2,
+    steps: [{ prompt: "Review the weekly changes" }],
+  });
+});
+
+it("limits repeated invalid profile attempts without opening a confirmation", async () => {
+  const { send, provider, chat, idle, last } = fixture();
+  provider.mockResolvedValue({
+    reply: "",
+    tool: updateProfile(profileLimits.instructions + 1),
+  });
+  send();
+  await idle();
+  expect(provider).toHaveBeenCalledTimes(9);
+  expect(last().status).toBe("operationFailed");
+  expect(chat.requests.list()).toEqual([]);
 });

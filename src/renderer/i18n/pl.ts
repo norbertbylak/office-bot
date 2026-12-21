@@ -521,10 +521,15 @@ export const pl = {
     retryResumed: "Codex wznowił pracę",
     recover: "Odtworzono kontekst z historii czatu",
     read: "Odczyt pliku",
+    reads: "Odczyt plików",
+    commands: "Wykonane polecenia",
+    tools: "Użyte narzędzia",
     search: "Wyszukiwanie",
     command: "Wykonanie polecenia",
     edit: "Edycja plików",
     tool: "Użycie narzędzia",
+    toolError: "Nie udało się wykonać",
+    saved: "Zapisano",
   },
   execution: {
     team: "Domyślne ustawienia biura",
@@ -619,7 +624,7 @@ export const pl = {
   live: {
     operationCancelled: "Anulowano tę operację.",
     operationFailed:
-      "Nie udało się dokończyć operacji. Sprawdź bieżący stan i dostęp do projektu.",
+      "Nie udało się dokończyć tego kroku. Wcześniejsze zmiany mogły się zapisać. Przed ponowieniem sprawdź aktywność.",
     ticketConflict:
       "Nie zapisano zmian. Sprawdź aktualny stan zadań, wykonawców i dostęp do projektu, a potem spróbuj ponownie.",
     ticketLinked:
@@ -627,7 +632,7 @@ export const pl = {
     deleteCancelled: "Anulowano. Nie usunięto żadnego zadania.",
     denied: "Odmowa dostępu. Nie udostępniono plików.",
     workingFolder: "Folder roboczy",
-    folderHint: "Do rozmów i zadań",
+    folderHint: "Domyślny dla nowych rozmów i zadań",
     searchProjects: "Szukaj projektu",
     noProjects: "Brak pasujących projektów",
     addProject: "Dodaj folder projektu…",

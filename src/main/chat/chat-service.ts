@@ -44,6 +44,7 @@ interface ActiveTurn {
   agent: Agent;
   workspace: RunWorkspace;
   selectedProject?: string;
+  previousCalls?: number;
   retry?: Pick<Turn, "status" | "review"> | undefined;
   controller: AbortController;
   job: Job | undefined;
@@ -167,7 +168,6 @@ export class ChatService {
     request.project = project;
     turn.workspace = workspace;
     turn.selectedProject = name;
-    turn.preview.update("");
     this.recordActivity(request, { kind: "read", detail: name });
     this.changed("board", "history");
   }
@@ -419,6 +419,7 @@ export class ChatService {
         },
       },
       this.directory,
+      turn.previousCalls,
     );
     if (selectedProject)
       executor.results.push({
@@ -494,13 +495,23 @@ export class ChatService {
       )
         throw new ProviderFailure("operationFailed");
       const tool = officeTools[mode].parse(result.tool)!;
+      const correction = executor.reportInputError(tool);
+      if (correction || (!terminal(tool) && tool.name !== "desktop")) {
+        const progressText = result.reply.trim();
+        if (progressText) activity({ kind: "comment", detail: progressText });
+        preview.clear();
+      }
       if (tool.name === "use_project") {
-        if (executor.results.length || result.question || result.handoffTo)
+        if (!executor.canSwitchProject || result.question || result.handoffTo)
           throw new ProviderFailure("operationFailed");
+        turn.previousCalls = executor.results.length;
         break;
       }
+      if (correction) {
+        result = await send(executor.results.at(-1), executor.remaining);
+        continue;
+      }
       if (terminal(tool)) break;
-      preview.update("");
       try {
         await executor.execute(tool);
       } catch (error) {
@@ -510,6 +521,7 @@ export class ChatService {
           error instanceof DuplicateAgentName
         )
           throw error;
+        activity({ kind: "toolError", detail: tool.name.replaceAll("_", " ") });
         throw new ProviderFailure("operationFailed");
       }
       signal.throwIfAborted();
