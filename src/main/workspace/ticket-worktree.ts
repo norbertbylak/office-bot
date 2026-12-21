@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { promisify } from "node:util";
 
 const execute = promisify(execFile);
@@ -32,6 +32,12 @@ async function exists(path: string) {
   }
 }
 
+export interface TicketCheckout {
+  directory: string;
+  branch: string;
+  gitDirectory?: string;
+}
+
 // Only an explicitly connected repository root may produce a checkout.
 // Walking up from a selected subdirectory would widen the project grant.
 export async function ticketCheckout(
@@ -40,7 +46,7 @@ export async function ticketCheckout(
   id: number,
   create: boolean,
   signal?: AbortSignal,
-) {
+): Promise<TicketCheckout | undefined> {
   const root = join(await realpath(dataDir), "Worktrees");
   const key = createHash("sha256")
     .update(root)
@@ -82,7 +88,17 @@ export async function ticketCheckout(
         signal,
       ),
     );
-  if ((await common(project)) !== (await common(target)))
+  const gitDirectory = await common(project);
+  if (gitDirectory !== (await common(target)))
     throw new Error("Worktree repository changed");
-  return { directory: target, branch };
+
+  // A .git file can point anywhere. For a linked source, require the
+  // common repository to list the connected folder as a worktree too.
+  const registered =
+    gitDirectory === join(project, ".git") ||
+    (basename(gitDirectory) === ".git" &&
+      (await git(project, ["worktree", "list", "--porcelain", "-z"], signal))
+        .split("\0")
+        .includes("worktree " + project));
+  return { directory: target, branch, ...(registered && { gitDirectory }) };
 }

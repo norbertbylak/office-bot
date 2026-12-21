@@ -318,3 +318,52 @@ it("shows the complete recommendation in discussion even when an existing result
   work.tickets.save(ticket);
   expect(work.board().tickets[0]?.activity?.[0]?.text).toBe(entry.text);
 });
+
+it("runs a handoff once before delivering a queued owner message across restart", () => {
+  const { work, store, path } = setup();
+  work.change({ type: "ticket", draft: task });
+  const [first] = work.queuedJobs();
+  const request = jobRequest(first!);
+  store.start(request, "codex", first);
+  const question = message(work.tickets.get(1));
+  work.change(question);
+  store.finish(
+    request,
+    "complete",
+    { outcome: "handoff", handoffTo: "lead", reply: "Test the build" },
+    first,
+  );
+  store.db.close();
+
+  const reopened = new WorkspaceStore(path);
+  try {
+    const [test] = reopened.work.queuedJobs();
+    const verification = jobRequest(test!);
+    expect(verification).toMatchObject({ agentId: "lead", text: "" });
+    reopened.start(verification, "codex", test);
+    reopened.finish(
+      verification,
+      "complete",
+      { outcome: "done", reply: "Build passed" },
+      test,
+    );
+    const [next] = reopened.work.queuedJobs();
+    const followUp = jobRequest(next!);
+    expect(followUp).toMatchObject({
+      agentId: "dev",
+      text: question.text,
+      thread: request.thread,
+    });
+    reopened.start(followUp, "codex", next);
+    reopened.finish(
+      followUp,
+      "complete",
+      { outcome: "handoff", handoffTo: "me", reply: "Answered" },
+      next,
+    );
+    expect(ownerReply(reopened.work.tickets.get(1))?.text).toBe("Answered");
+    expect([...reopened.work.queuedJobs()]).toEqual([]);
+  } finally {
+    reopened.db.close();
+  }
+});

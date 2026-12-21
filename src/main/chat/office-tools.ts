@@ -30,7 +30,7 @@ import { roster } from "./context";
 import type { AccessRequests } from "./access-requests";
 
 interface ContactContext {
-  checkout?: string | undefined;
+  checkout?: RunWorkspace["worktree"];
   requests: AccessRequests;
   request: SendRequest;
   store: WorkspaceStore;
@@ -193,7 +193,11 @@ async function contact(
         peer.project === request.project &&
         !delegated &&
         tool.scope === "project"
-          ? { ...workspace, directory: tools.checkout }
+          ? {
+              ...workspace,
+              directory: tools.checkout.directory,
+              worktree: tools.checkout,
+            }
           : workspace,
       model: target.model,
       response: answerFormats[mode],

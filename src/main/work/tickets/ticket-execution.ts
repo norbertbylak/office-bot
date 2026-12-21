@@ -175,8 +175,11 @@ export class TicketExecution {
       this.service.propose(request, answer.tickets, job);
     if (!result.blockReason) result.messageAt = null;
     const queued = result.activity?.find((entry) => entry.kind === "queued");
-    // A pending question or a failed attempt must be resolved first.
-    if (queued?.toId && result.status !== "blocked") {
+    // A worker handoff already owns the next turn. Keep the message queued
+    // until the receiving worker finishes.
+    const workerHandoff =
+      answer.handoffTo && answer.handoffTo !== officeOwnerId;
+    if (queued?.toId && result.status !== "blocked" && !workerHandoff) {
       const project = projectForPeer(
         {
           agentId: request.agentId,

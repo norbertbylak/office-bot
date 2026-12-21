@@ -4,6 +4,7 @@ import { readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RuntimePool } from "../cli/runtime-pool";
+import { cliEnvironment } from "../cli/local-cli";
 import { openStream } from "../cli/provider-process";
 import type { ProviderTurn } from "../contract";
 import { claudePermissions } from "./permissions";
@@ -57,7 +58,7 @@ function launch(
         sessionId,
         ...(model && model.id !== "default" ? ["--model", model.id] : []),
         ...(model?.effort ? ["--effort", model.effort] : []),
-        ...claudePermissions(workspace, directory),
+        ...claudePermissions(workspace, directory, cliEnvironment(file).PATH),
         "--json-schema",
         JSON.stringify(turn.response.schema),
       ],

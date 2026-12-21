@@ -340,6 +340,7 @@ export class WorkspaceStore {
         const ticket = this.work.tickets.get(job.ticket.id);
         this.work.tickets.save({
           ...ticket,
+          worktreeProject: null,
           chat: {
             agentId: request.agentId,
             thread: request.thread,

@@ -398,7 +398,7 @@ export function prepareTurn(
         retry,
         sharedDirectory: workspace.sharedDirectory,
         projectFiles: locations.projects.includes(request.project),
-        worktree: workspace.worktree,
+        worktree: workspace.worktree?.branch,
         readOnly: Boolean(workspace.readOnly),
         previousOfficeResult: after
           ? store.conversations.officeResult(request.thread, after)

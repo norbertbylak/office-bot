@@ -303,7 +303,7 @@ export class ChatService {
     if (job?.kind === "ticket")
       records.bindWorkerThread(request.thread, request.project, ticket.id);
     workspace.directory = tree.directory;
-    workspace.worktree = tree.branch;
+    workspace.worktree = tree;
   }
 
   private async runWithReview(turn: ActiveTurn, clock: TurnClock) {
@@ -351,7 +351,7 @@ export class ChatService {
     return {
       store: this.store,
       requests: this.requests,
-      checkout: workspace.worktree ? workspace.directory : undefined,
+      checkout: workspace.worktree,
       dataDir: this.dataDir,
       request,
       clock,

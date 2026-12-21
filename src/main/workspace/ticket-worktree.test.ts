@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { it, expect } from "vitest";
+import { claudePermissions } from "../providers/claude/permissions";
+import { codexPermissions } from "../providers/codex/permissions";
 import { address, setup, task } from "../work/work-fixture";
 import { ticketCheckout } from "./ticket-worktree";
 
@@ -94,4 +96,107 @@ it("does not expand a subfolder grant or create a branch for an empty repository
   const folder = join(project, "src");
   mkdirSync(folder);
   expect(await ticketCheckout(root, folder, 1, true)).toBeUndefined();
+});
+
+it("grants both restricted CLIs read-only Git metadata without exposing the owner checkout", async () => {
+  const { path, store, dispatch, idle, provider } = setup();
+  const { project, git } = repository(path);
+  git("commit", "--allow-empty", "-qm", "initial");
+  store.addProject(
+    { agentId: "dev", project: store.access.current("dev") },
+    project,
+  );
+  store.access.change({
+    kind: "execution",
+    capability: "fullAccess",
+    enabled: false,
+  });
+  provider.mockResolvedValueOnce({ outcome: "done", reply: "Ready" });
+  dispatch.change({ type: "ticket", draft: { ...task, project } });
+  await idle();
+
+  const { workspace } = provider.mock.calls[0]![0];
+  const metadata = join(project, ".git");
+  const codex = codexPermissions(workspace).join(" ");
+  expect(codex).toContain(JSON.stringify(metadata) + '="read"');
+  expect(codex).not.toContain(JSON.stringify(project));
+  expect(codex).toContain('GIT_CONFIG_GLOBAL="/dev/null"');
+  const settings = claudePermissions(workspace, "/scratch", "/usr/bin")[1]!;
+  const includesMetadata: unknown = expect.arrayContaining([metadata]);
+  expect(settings).not.toContain(JSON.stringify(project));
+  expect(JSON.parse(settings)).toMatchObject({
+    sandbox: {
+      filesystem: {
+        allowRead: includesMetadata,
+        denyWrite: includesMetadata,
+      },
+    },
+    permissions: { additionalDirectories: [] },
+    env: { GIT_CONFIG_GLOBAL: "/dev/null" },
+  });
+});
+
+it("keeps a follow-up in the non-Git project selected by use_project", async () => {
+  const { path, store, work, dispatch, idle, provider } = setup();
+  const { root, project, git } = repository(path);
+  git("commit", "--allow-empty", "-qm", "initial");
+  const other = join(root, "docs");
+  mkdirSync(other);
+  const dev = { agentId: "dev", project };
+  store.addProject({ ...dev, project: store.access.current("dev") }, project);
+  store.addProject(dev, other, "write", false);
+  provider
+    .mockResolvedValueOnce({
+      reply: "",
+      tool: { name: "use_project", project: "docs" },
+    })
+    .mockResolvedValueOnce({ outcome: "done", reply: "Opened docs" })
+    .mockImplementationOnce(({ workspace }) => {
+      writeFileSync(join(workspace.directory, "note.txt"), "Updated");
+      return Promise.resolve({ outcome: "done", reply: "Saved" });
+    });
+  dispatch.change({ type: "ticket", draft: { ...task, project } });
+  await idle();
+  const current = work.tickets.get(1);
+  expect(current.chat?.project).toBe(other);
+  dispatch.change({
+    type: "comment",
+    current,
+    position: current.activity!.length,
+    text: "@dev Save the note",
+    mentions: [{ agentId: "dev", name: "dev", start: 0 }],
+    recipientId: "dev",
+  });
+  await idle();
+  const checkout = provider.mock.calls[0]![0].workspace.directory;
+  expect(provider.mock.calls[2]![0].workspace.directory).toBe(other);
+  expect(readFileSync(join(other, "note.txt"), "utf8")).toBe("Updated");
+  expect(git("-C", checkout, "status", "--porcelain")).toBe("");
+  expect(git("status", "--porcelain")).toBe("");
+  expect(work.tickets.get(1)).toMatchObject({
+    worktreeProject: null,
+    chat: current.chat,
+  });
+  expect(work.tickets.forWorkerThread(current.chat!.thread, project)?.id).toBe(
+    1,
+  );
+});
+
+it("only grants external Git metadata to a registered linked source", async () => {
+  const { path } = setup();
+  const { root, project, git } = repository(path);
+  git("commit", "--allow-empty", "-qm", "initial");
+  const linked = join(root, "linked");
+  git("worktree", "add", "-q", "-b", "linked", linked);
+  const metadata = join(project, ".git");
+  expect((await ticketCheckout(root, linked, 1, true))?.gitDirectory).toBe(
+    metadata,
+  );
+
+  const unrelated = join(root, "unrelated");
+  mkdirSync(unrelated);
+  writeFileSync(join(unrelated, ".git"), "gitdir: " + metadata + "\n");
+  const tree = await ticketCheckout(root, unrelated, 2, true);
+  expect(tree).toBeDefined();
+  expect(tree?.gitDirectory).toBeUndefined();
 });
