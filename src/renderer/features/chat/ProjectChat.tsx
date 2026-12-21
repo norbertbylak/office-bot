@@ -2,6 +2,7 @@ import type { Mention } from "#shared/office/mentions";
 import { MentionText } from "../../shared/mentions/MentionText";
 import {
   useCallback,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -9,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import type { DesktopAction } from "#shared/chat/desktop";
-import { ShieldCheck } from "lucide-react";
+import { LoaderCircle, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { visibleInProject } from "#shared/work/tickets";
 import { retryMode, type ChatView, type Turn } from "#shared/chat/conversation";
@@ -74,6 +75,7 @@ function Exchange({
   agentName,
 }: ExchangeProps) {
   const { t } = useTranslation();
+  const preview = turn.status === "running";
   const removed = turn.steps.find((step) => step.kind === "ticketsDeleted");
   const permission = turn.steps.find((step) => step.kind === "accessGranted");
   const { cli: provider, login } = providerDetails[turn.provider];
@@ -115,7 +117,27 @@ function Exchange({
       ) : (
         !removed &&
         !access &&
-        turn.reply && <MarkdownReply text={turn.reply} linkOfficeReferences />
+        turn.reply && (
+          <div
+            className={
+              preview ? "space-y-2 border-l-2 border-accent/50 pl-3" : undefined
+            }
+          >
+            <MarkdownReply text={turn.reply} />
+            {preview && (
+              <div
+                role="status"
+                className="flex items-center gap-1.5 text-xs font-medium text-accent"
+              >
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="size-3.5 motion-safe:animate-spin"
+                />
+                {t("work.replyPreview")}
+              </div>
+            )}
+          </div>
+        )
       )}
       {turn.status === "complete" && (
         <ChatResults
@@ -188,6 +210,15 @@ export function ProjectChat({
   };
   const provider = agent.provider ?? defaultProvider;
   const last = view?.turns.at(-1);
+  const log = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // The reversed log ends at zero. Follow a new send only once, so reading
+    // older messages remains possible while the same reply is streaming.
+    if (last?.manual && log.current) {
+      log.current.scrollTop = 0;
+    }
+  }, [last?.id, last?.manual]);
+
   const desktopAction = last?.steps.find(
     (step) => step.desktopAction,
   )?.desktopAction;
@@ -238,6 +269,7 @@ export function ProjectChat({
       {view?.turns.length ? (
         <div
           key={"log:" + view.thread}
+          ref={log}
           role="log"
           className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto"
         >

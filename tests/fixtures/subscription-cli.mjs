@@ -173,9 +173,11 @@ if (args.includes("status")) {
       const emitItem = (item) =>
         send({ method: "item/completed", params: { threadId, turnId, item } });
       emitItem(readItem);
+      const input = replies && JSON.parse(prompt.split("\n").at(-1));
+      const summary = replies?.[input?.user]?.summary;
       emitItem({
         type: "reasoning",
-        summary: ["Checked the project instructions."],
+        summary: [summary ?? "Checked the project instructions."],
         content: ["private fixture data"],
       });
       if (prompt === "hold" || prompt === "delayed ack") continue;
@@ -194,7 +196,6 @@ if (args.includes("status")) {
           rateLimits: { primary: { usedPercent, windowDurationMins: 10080 } },
         },
       });
-      const input = replies && JSON.parse(prompt.split("\n").at(-1));
       if (input?.user !== undefined) requests.set(threadId, input);
       const context = input?.toolResults
         ? { ...requests.get(threadId), ...input }

@@ -512,6 +512,7 @@ export const pl = {
     accessGranted: "Przyznano dostęp",
     teamAdded: "Dodano do zespołu",
     working: "{{name}} pracuje",
+    replyPreview: "Podgląd odpowiedzi · Praca w toku",
     worked: "Czas pracy: {{seconds}} s",
     activity: "Aktywność",
     session: "Rozpoczęto sesję",

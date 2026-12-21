@@ -42,6 +42,7 @@ const removeFlow = "Delete the backlog review workflow.";
 const changeLanguage = "Switch to Polish.";
 const triage =
   "Improve the backlog title and description, assign it to QA and create a Chat quality goal for it.";
+const triageReply = "I assigned the test to Ada. It stays in the backlog.";
 const remove = "Delete TASK-7.";
 const proposal = "Suggest a team.";
 const hire = "Great, add those two new agents.";
@@ -160,10 +161,11 @@ function installCLI() {
         },
       },
       [triage]: {
+        fragments: [triageReply, ""],
         answer: {
           ...chat,
           workflow: null,
-          reply: "I assigned the test to Ada. It stays in the backlog.",
+          reply: triageReply,
           tool: {
             name: "update_tickets",
             changes: [
@@ -206,6 +208,7 @@ function installCLI() {
         },
       },
       [streamPrompt]: {
+        summary: "Checked the **project instructions**.",
         reads: ["Agenda.md", "Notes.md"],
         fragments,
         answer: { ...chat, workflow: null, reply: fragments.join("") },
@@ -237,7 +240,7 @@ function installCLI() {
           askAgentId: null,
           outcome: "blocked",
           question: {
-            text: "Which currency?",
+            text: "**Which currency?**",
             suggestions: ["PLN", "EUR"],
             requestType: "question",
             humanOnly: true,
@@ -529,16 +532,21 @@ async function verify(page) {
   await page.mouse.move(400, 200);
   await page.keyboard.press("Escape");
   const stop = button("Stop");
-  const replies = page.getByRole("log").locator(".chat-markdown");
+  const log = page.getByRole("log");
+  const replies = log.locator(".chat-markdown:not(details *)");
+  const replyPreview = log
+    .getByRole("status")
+    .filter({ hasText: "Reply preview" });
   const first = fragments[0];
   const full = fragments.join("");
   await send(streamPrompt);
   await page.getByText(first, { exact: true }).waitFor();
   assert(await stop.isVisible());
   const activity = page.getByRole("log").locator("article").first();
-  const progress = activity.getByText("Checked the project instructions.", {
-    exact: true,
-  });
+  const progress = activity
+    .locator("strong")
+    .filter({ hasText: "project instructions" });
+  await replyPreview.waitFor();
   await progress.waitFor();
   assert.equal(await activity.getByText("private fixture data").count(), 0);
   await activity.screenshot({ path: join(output, "live.png") });
@@ -551,6 +559,7 @@ async function verify(page) {
   writeFileSync(join(root, "next-fragment"), "");
   await stop.waitFor({ state: "hidden" });
   await page.getByText(full, { exact: true }).waitFor();
+  assert.equal(await replyPreview.count(), 0);
   assert.equal(await progress.isVisible(), false);
   await activity.screenshot({ path: join(output, "complete.png") });
   await page.reload();
@@ -577,6 +586,7 @@ async function verify(page) {
   await page.getByText(first, { exact: true }).waitFor();
   await stop.press("Enter");
   await page.getByText("Stopped.", { exact: true }).waitFor();
+  assert.equal(await replyPreview.count(), 0);
   await page.reload();
   await page.getByText("Stopped.", { exact: true }).waitFor();
   assert.deepEqual(await replies.allTextContents(), [full, first]);
@@ -599,6 +609,31 @@ async function verify(page) {
   } finally {
     db.close();
   }
+  // Sending from history must reveal the new turn. Later deltas must leave
+  // the user free to read older messages.
+  await send(
+    Array.from({ length: 60 }, (_, i) => "Agenda item " + (i + 1)).join("\n"),
+  );
+  await log.getByText("Session reply", { exact: true }).waitFor();
+  const scrollUp = async () => {
+    await log.hover();
+    await page.mouse.wheel(0, -900);
+    await page.waitForFunction(
+      () => document.querySelector('[role="log"]').scrollTop < -300,
+    );
+  };
+  await scrollUp();
+  await composer.fill(streamPrompt);
+  await button("Send message").click();
+  await replyPreview.waitFor();
+  assert.equal(await log.evaluate((element) => element.scrollTop), 0);
+  await capture("chat-sent");
+  await scrollUp();
+  writeFileSync(join(root, "next-fragment"), "");
+  await log.getByText(first + fragments[1], { exact: true }).waitFor();
+  assert(await log.evaluate((element) => element.scrollTop < -300));
+  await stop.click();
+  await stop.waitFor({ state: "hidden" });
   await button("New conversation").click();
   await replies.first().waitFor({ state: "detached" });
   await send(proposal);
@@ -1017,7 +1052,16 @@ async function verify(page) {
   const questionRow = page.getByRole("button", {
     name: /TASK-1.*Which currency/,
   });
+  await questionRow
+    .locator("strong")
+    .filter({ hasText: "Which currency?" })
+    .waitFor();
   await questionRow.click();
+  await page
+    .getByRole("dialog")
+    .locator("strong")
+    .filter({ hasText: "Which currency?" })
+    .waitFor();
   assert(await button("Send answer").isDisabled());
   await field("Your answer").fill("@Mir");
   await page.getByRole("option", { name: /Mira/ }).waitFor();
@@ -1408,10 +1452,18 @@ async function verify(page) {
   await button("New conversation").click();
   await page.getByText("Chat with Mira", { exact: true }).waitFor();
   await send(triage);
+  await log.getByText(triageReply, { exact: true }).waitFor();
+  assert(await replyPreview.isVisible());
+  assert(await stop.isVisible());
+  assert.equal((await ticket(7)).title, "Test");
+  await capture("32-preview");
+  writeFileSync(join(root, "next-fragment"), "");
   const updated = page.getByRole("button", {
     name: /Test chat recovery.*TASK-7.*Backlog.*Ada/,
   });
   await updated.waitFor();
+  assert.equal(await replyPreview.count(), 0);
+  assert.equal(await stop.count(), 0);
   await capture("32-updated");
   await updated.click();
   assert.equal(

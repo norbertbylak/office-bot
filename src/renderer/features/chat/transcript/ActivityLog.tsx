@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Turn, WorkKind } from "#shared/chat/conversation";
+import { MarkdownReply } from "../../../shared/markdown/MarkdownReply";
 
 type Step = Turn["steps"][number];
 
@@ -80,9 +81,7 @@ export function ActivityLog({ steps }: { steps: Step[] }) {
               className="flex items-start gap-2 text-[13px] text-lilac"
             >
               <Sparkles aria-hidden="true" className="mt-1 size-3.5 shrink-0" />
-              <span className="whitespace-pre-wrap wrap-anywhere">
-                {detail}
-              </span>
+              <MarkdownReply text={detail} />
             </li>
           );
         }

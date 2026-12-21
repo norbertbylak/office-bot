@@ -1,3 +1,4 @@
+import { MarkdownReply } from "../../../shared/markdown/MarkdownReply";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { Ticket } from "#shared/work/tickets";
@@ -101,7 +102,11 @@ export function TicketChats({
                   <ConversationStamp last={last} />
                 </span>
                 <span className="block truncate text-xs text-muted">
-                  {last?.preview || title}
+                  {last?.preview ? (
+                    <MarkdownReply inline text={last.preview} />
+                  ) : (
+                    title
+                  )}
                 </span>
               </span>
             </button>

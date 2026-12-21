@@ -1,3 +1,4 @@
+import { MarkdownReply } from "../../shared/markdown/MarkdownReply";
 import { useTranslation } from "react-i18next";
 import {
   ArrowRight,
@@ -276,7 +277,7 @@ export function WorkflowCard({
               )}
               {run.summary && (
                 <p className="line-clamp-3 leading-relaxed whitespace-pre-wrap wrap-anywhere">
-                  {run.summary}
+                  <MarkdownReply inline text={run.summary} />
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
