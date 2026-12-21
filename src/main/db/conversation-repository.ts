@@ -8,6 +8,7 @@ import type {
   Conversation,
   Turn,
   WorkStep,
+  SendRequest,
 } from "#shared/chat/conversation";
 import type { Provider } from "#shared/chat/providers";
 import {
@@ -190,9 +191,10 @@ export class ConversationRepository {
     this.checkThread(address);
     const row = this.db
       .prepare(
-        "SELECT payload FROM turn_reviews r JOIN turns t ON r.turn=t.id JOIN turn_context c ON c.turn=t.id WHERE t.thread=? AND t.id=? AND c.project=?",
+        "SELECT r.payload FROM turns t JOIN turn_context c ON c.turn=t.id LEFT JOIN turn_reviews r ON r.turn=t.id WHERE t.thread=? AND t.id=? AND c.project=?",
       )
       .get(address.thread, turnId, address.project);
+    if (row?.payload === null) return { files: [], partial: false };
     if (!(row?.payload instanceof Uint8Array))
       throw new Error("Missing review");
     return JSON.parse(
@@ -245,7 +247,12 @@ export class ConversationRepository {
         files: byTurn.get(String(row.id)) ?? [],
         steps: JSON.parse(String(row.steps ?? "[]")) as Turn["steps"],
       }));
-    return { thread, turns, draftFiles: byTurn.get(null) ?? [] };
+    return {
+      project: address.project,
+      thread,
+      turns,
+      draftFiles: byTurn.get(null) ?? [],
+    };
   }
 
   updateReply(turn: string, reply: string) {
@@ -290,6 +297,26 @@ export class ConversationRepository {
     `,
       )
       .get(thread, turn)?.reply;
+  }
+
+  // A failed exchange can still have committed writes. Only forward public
+  // receipts from the preceding turn in this folder, never raw tool inputs.
+  interruptedActions({ thread, project, id }: SendRequest) {
+    const row = this.db
+      .prepare(
+        `
+      SELECT t.status, c.project, w.steps FROM turns t
+      JOIN turn_context c ON c.turn=t.id JOIN turn_work w ON w.turn=t.id
+      WHERE t.thread=? AND t.id<>? ORDER BY t.rowid DESC LIMIT 1
+    `,
+      )
+      .get(thread, id);
+    if (!row || row.status === "complete" || row.project !== project) return;
+    const steps = JSON.parse(String(row.steps)) as WorkStep[];
+    const actions = steps
+      .filter((s) => s.kind === "saved" || s.kind === "toolError")
+      .map(({ kind, detail }) => ({ kind, detail }));
+    return actions.length ? actions : undefined;
   }
 
   recentWork({ agentId, project }: ChatAddress) {
@@ -390,6 +417,8 @@ export class ConversationRepository {
           id,
           Number(
             Boolean(
+              step.kind === "saved" ||
+              step.kind === "toolError" ||
               step.desktopAction ||
               step.flowId ||
               step.kind === "ticketsUpdated" ||

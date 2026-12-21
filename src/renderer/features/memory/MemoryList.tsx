@@ -103,10 +103,15 @@ function MemoryRow({ memory, onSave }: MemoryRowProps) {
 
 export function MemoryList({ address }: { address: ChatAddress }) {
   const { t } = useTranslation();
-  const { project, agentId } = address;
+  const { project, agentId, thread } = address;
   const read = useCallback(
-    () => window.officeBot.memories({ project, agentId }),
-    [project, agentId],
+    () =>
+      window.officeBot.memories({
+        project,
+        agentId,
+        ...(thread && { thread }),
+      }),
+    [project, agentId, thread],
   );
   const { data: memories, failed } = useWorkspaceQuery("memory", read);
   if (failed) {

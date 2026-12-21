@@ -182,6 +182,9 @@ export class EvalOffice {
     const address = this.address(agent);
     return {
       ...address,
+      project: thread
+        ? this.store.chat(address, thread).project
+        : address.project,
       text,
       id: randomUUID(),
       thread: thread ?? this.store.newChat(address),

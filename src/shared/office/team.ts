@@ -100,8 +100,14 @@ export type OfficeCommand =
 export const profileLimits = {
   agentName: 60,
   jobTitle: 80,
-  instructions: 2000,
+  instructions: 8_000,
 } as const;
+
+function validateInstructions(value: string) {
+  if (value.length > profileLimits.instructions)
+    throw new Error("Instructions too long");
+  return value.trim();
+}
 
 function setJobTitle(agent: Agent, title: string) {
   if (
@@ -208,7 +214,7 @@ export function changeOffice(office: Office, command: OfficeCommand): Office {
     if (command.profile.jobTitle !== undefined)
       setJobTitle(agent, command.profile.jobTitle);
     if (command.profile.instructions !== undefined) {
-      agent.instructions = command.profile.instructions.trim();
+      agent.instructions = validateInstructions(command.profile.instructions);
     }
     if (
       current.avatarIndex === avatarIndex &&
@@ -250,6 +256,8 @@ export function changeOffice(office: Office, command: OfficeCommand): Office {
     avatarIndex: command.avatarIndex ?? assignments.length,
     ...seatFor(assignments, teamId),
   };
+  if (agent.instructions !== undefined)
+    assignment.agent.instructions = validateInstructions(agent.instructions);
   if (agent.jobTitle !== undefined)
     setJobTitle(assignment.agent, agent.jobTitle);
   return { ...office, assignments: [...assignments, assignment] };

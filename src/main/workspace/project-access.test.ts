@@ -129,7 +129,7 @@ it("omits inaccessible projects in private chats", async () => {
 });
 
 it.each(["dev", "lead"])(
-  "lets %s use a named read-only project for one turn without changing the default or reusing the CLI session",
+  "keeps %s in the threadâ€™s read-only project until access is revoked without changing the default",
   async (agentId) => {
     const { chat, store, project, provider, lead, idle } = office();
     store.selectLocation(lead, address.project);
@@ -157,11 +157,28 @@ it.each(["dev", "lead"])(
       thread,
       turns: [{ id: "lookup", project, status: "complete" }],
     });
-    chat.sendMessage({ ...home, thread, id: "next", text: "Hi" });
+    const next = { ...home, thread, id: "next", text: "Continue" };
+    expect(() => chat.sendMessage(next)).toThrow("Stale workspace");
+    chat.sendMessage({ ...next, project: store.chat(home, thread).project });
     await idle();
-    expect(provider.mock.calls[2]![0].workspace.directory).toBe(
+    expect(provider.mock.calls[2]![0].workspace).toMatchObject({
+      directory: project,
+      readOnly: true,
+    });
+    const another = store.newChat(home);
+    expect(store.chat(home, another).project).toBe(home.project);
+    store.access.change({ kind: "agent", agentId, project, level: "none" });
+    expect(store.chat(home, thread)).toMatchObject({
+      project: home.project,
+      projectUnavailable: true,
+    });
+    expect(() => chat.sendMessage({ ...next, project, id: "stale" })).toThrow();
+    chat.sendMessage({ ...next, id: "private" });
+    await idle();
+    expect(provider.mock.calls[3]![0].workspace.directory).toBe(
       provider.mock.calls[0]![0].workspace.directory,
     );
+    expect(provider.mock.calls[3]![0].prompt).not.toContain('"demo"');
   },
 );
 
@@ -381,7 +398,7 @@ it("keeps a chat on folder changes, resets CLI sessions and omits other foldersâ
   store.conversations.bindSession(request.thread, "codex", "first");
   store.finish(request, "complete", { reply: "Project-specific finding" });
   store.addDraftFiles(request, [{ id: "draft", name: "Notes.txt" }]);
-  store.selectLocation(lead, address.project);
+  store.selectLocation(request, address.project);
   expect(store.chat(address)).toMatchObject({
     thread: request.thread,
     draftFiles: [{ id: "draft" }],
@@ -740,4 +757,46 @@ it("keeps explicit settings equal to the old defaults when migrating agents with
   } finally {
     migrated.db.close();
   }
+});
+
+it("lets a project lookup follow a search without forwarding the private search results", async () => {
+  const { store, project, lead, chat, provider, work, idle } = office();
+  store.selectLocation(lead, address.project);
+  work.change({
+    type: "ticket",
+    draft: { ...task, title: "Release notes", status: "backlog", project },
+  });
+  provider
+    .mockResolvedValueOnce({
+      reply: "Checking",
+      tool: { name: "search_tickets", query: "", offset: 0 },
+    })
+    .mockResolvedValueOnce({
+      reply: "Opening the folder",
+      tool: { name: "use_project", project: "demo" },
+    });
+  const thread = store.newChat(address);
+  chat.sendMessage({
+    ...address,
+    thread,
+    id: "find",
+    text: "Look for the release notes",
+  });
+  await idle();
+  const turn = store.chat(address, thread);
+  expect(turn.project).toBe(project);
+  expect(turn.turns[0]?.status).toBe("complete");
+  expect(provider.mock.calls[2]![0].prompt).toContain("Release notes");
+  expect(provider.mock.calls[2]![0].prompt).not.toContain(
+    '"tool":"search_tickets"',
+  );
+  chat.sendMessage({
+    ...address,
+    thread,
+    project: turn.project,
+    id: "again",
+    text: "Continue",
+  });
+  await idle();
+  expect(provider.mock.calls[3]![0].prompt).toContain("Release notes");
 });

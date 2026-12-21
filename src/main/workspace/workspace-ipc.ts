@@ -194,11 +194,18 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
   scoped("decideAccess", ({ service }, id, decision) =>
     service.requests.decide(id, decision),
   );
-  scoped("selectLocation", ({ store }, address, location) =>
-    store.selectLocation(address, location),
-  );
-  scoped("changeAccess", ({ store }, command) => store.access.change(command));
-  scoped("addProject", async ({ store }, address, team, select) => {
+  scoped("selectLocation", ({ store, changed }, address, location) => {
+    const locations = store.selectLocation(address, location);
+    changed(chatTopic(address.agentId), "history");
+    return locations;
+  });
+  scoped("changeAccess", ({ store, changed }, command) => {
+    const locations = store.access.change(command);
+    for (const { agent } of store.office().assignments)
+      changed(chatTopic(agent.id));
+    return locations;
+  });
+  scoped("addProject", async ({ store, changed }, address, team, select) => {
     store.checkAddress(address);
     const result = await dialog.showOpenDialog(activeWindow(), {
       properties: ["openDirectory", "createDirectory"],
@@ -212,7 +219,9 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
       root.startsWith(project + sep)
     )
       throw new Error("Cannot share Office Bot data");
-    return store.addProject(address, project, team, select);
+    const locations = store.addProject(address, project, team, select);
+    if (select) changed(chatTopic(address.agentId), "history");
+    return locations;
   });
   scoped("sharedFiles", ({ dataDir }) => listSharedFiles(dataDir));
   scoped("previewSharedFile", ({ dataDir }, path) =>

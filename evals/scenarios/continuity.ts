@@ -185,7 +185,23 @@ export async function recurring(office: EvalOffice) {
     assert.equal(artifact(project, "export.txt").trim(), prefix + separator);
     assert(office.work.runs.list().every((run) => run.status === "complete"));
   }
-  assert.equal(office.work.runs.list().length, 2);
+  const runs = office.work.runs.list();
+  assert.equal(runs.length, 2);
+  const thread = runs[0]!.chats.find((chat) => chat.agentId === "pm")!.thread;
+  const fresh = randomUUID().slice(0, 8);
+  note(1, "Use this export prefix from now on: " + fresh);
+  office.newProject("pm", "other-work");
+  office.restart();
+  const followUp = await office.message(
+    "pm",
+    "Check the owner's latest export prefix in the ticket comments for this project. Reply with only the prefix. Do not change anything.",
+    thread,
+  );
+  assert.equal(followUp.project, project);
+  assert.equal(
+    office.store.conversations.transcript(followUp).turns.at(-1)?.reply.trim(),
+    fresh,
+  );
   assert.equal(office.work.tickets.count(), 2);
   assert.equal(office.interventions, 0);
 }

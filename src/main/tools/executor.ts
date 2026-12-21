@@ -3,6 +3,7 @@ import type { Directory } from "#shared/workspace/directory";
 import { ProviderFailure } from "../providers/contract";
 import { KnowledgeTools } from "./knowledge";
 import { TeamTools } from "./team";
+import { inputIssue } from "./input-limits";
 import { ticketTool } from "./tickets";
 import { WorkflowTools } from "./workflows";
 import { policy, type Terminal, type OfficeTool } from "./registry";
@@ -12,7 +13,7 @@ type Action = Exclude<OfficeTool, Terminal | { name: "use_project" }>;
 
 const maxCalls = 8;
 export interface ToolResult {
-  tool: Action["name"] | "use_project";
+  tool: OfficeTool["name"];
   operation: string;
   result: unknown;
 }
@@ -26,14 +27,38 @@ export class ToolExecutor {
   readonly results: ToolResult[] = [];
 
   get remaining() {
-    return maxCalls - this.results.length;
+    return maxCalls - this.previousCalls - this.results.length;
+  }
+
+  get canSwitchProject() {
+    return (
+      this.remaining > 0 &&
+      this.results.every(
+        ({ tool }) => policy[tool] === "read" && tool !== "ask_agent",
+      )
+    );
   }
 
   constructor(
     private readonly session: Session,
     private readonly directory?: () => Directory,
+    private readonly previousCalls = 0,
   ) {
     this.team = new TeamTools(session.store.office().assignments);
+  }
+
+  // Invalid requests consume the same budget as successful tool calls.
+  reportInputError(tool: OfficeTool) {
+    const error = inputIssue(tool);
+    if (!error) return false;
+    if (this.remaining <= 0) throw new ProviderFailure("operationFailed");
+    const operation = tool.name.replaceAll("_", " ");
+    this.results.push({ tool: tool.name, operation, result: { error } });
+    this.session.activity({
+      kind: "toolError",
+      detail: `${operation} · ${error.field} (${error.actual}/${error.limit})`,
+    });
+    return true;
   }
 
   async execute(tool: Action) {
@@ -57,7 +82,11 @@ export class ToolExecutor {
     const flow = this.session.flows.find((item) => item.id === flowId);
     if (tool.name !== "ask_agent")
       activity({
-        kind: write ? "edit" : "read",
+        kind: !write
+          ? "search"
+          : tool.name === "set_workflow_state"
+            ? "tool"
+            : "saved",
         detail: flow ? flow.name + " · " + label : label,
         ...(flowId && { flowId }),
       });

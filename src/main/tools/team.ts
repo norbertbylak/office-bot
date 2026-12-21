@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { avatarModels } from "#shared/office/avatars";
-import { mira, profileLimits, type Assignment } from "#shared/office/team";
+import { mira, type Assignment } from "#shared/office/team";
 import { executionPolicy, projectAccess } from "#shared/workspace/locations";
 import { providerFor } from "../providers";
 import type { Provider, ProviderInfo } from "#shared/chat/providers";
@@ -101,10 +101,8 @@ export class TeamTools {
       const name = tool.displayName?.trim() ?? agent.name;
       if (
         !name ||
-        name.length > profileLimits.agentName ||
         /[\r\n]/.test(name) ||
-        (agentId === mira.id && name !== mira.name) ||
-        (tool.instructions?.length ?? 0) > profileLimits.instructions
+        (agentId === mira.id && name !== mira.name)
       )
         throw new Error("Invalid profile");
       if (tool.instructions !== null)

@@ -134,8 +134,10 @@ function WorkspaceView({
   const recipient = office.assignments.find(
     ({ agent }) => agent.id === recipientId,
   )!;
-  const project = locations.selected[recipientId] ?? privateSpace(recipientId);
-  const chat = useChatSession(project, recipientId);
+  const defaultProject =
+    locations.selected[recipientId] ?? privateSpace(recipientId);
+  const chat = useChatSession(defaultProject, recipientId);
+  const project = chat.view?.project ?? defaultProject;
 
   const { progress, failed: progressError } = useProgress(
     section === "chat" && !chat.failed ? chat.view : undefined,
@@ -302,7 +304,15 @@ function WorkspaceView({
               onChange={setLocations}
             />
           }
-          memory={<MemoryList address={{ project, agentId: recipientId }} />}
+          memory={
+            <MemoryList
+              address={{
+                project,
+                agentId: recipientId,
+                ...(chat.view && { thread: chat.view.thread }),
+              }}
+            />
+          }
           initial={{
             name: recipient.agent.name,
             avatarIndex: recipient.avatarIndex,

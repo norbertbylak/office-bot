@@ -174,6 +174,8 @@ it("keeps an existing thread and its project history when upgrading a workspace 
       thread: request.thread,
       turns: [{ project: own.project, reply: "Please select the repo" }],
     });
+    expect(store.chat(a).project).toBe(own.project);
+    store.selectLocation(request, a.project);
     const next = {
       ...a,
       thread: request.thread,

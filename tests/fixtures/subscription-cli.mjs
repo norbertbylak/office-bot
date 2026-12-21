@@ -209,6 +209,13 @@ if (args.includes("status")) {
       const scripted = globalThis.structuredClone(
         replies?.[handoffs ? "handoff " + handoffs + " " + key : key],
       );
+      for (const name of scripted?.reads ?? []) {
+        emitItem({
+          ...readItem,
+          id: randomUUID(),
+          commandActions: [{ type: "read", name }],
+        });
+      }
       const attempt = (attempts.get(key) ?? 0) + 1;
       attempts.set(key, attempt);
       if (scripted?.networkFailure && !context.retry) {

@@ -207,7 +207,10 @@ export class TicketService {
             ticket.status !== "running" ||
             ticket.approval ||
             ticket.agentId !== request.agentId ||
-            draft.agentId !== ticket.agentId ||
+            (draft.agentId !== ticket.agentId &&
+              !(
+                draft.agentId === officeOwnerId && draft.status === "review"
+              )) ||
             (ticket.project &&
               this.access.require({
                 agentId: request.agentId,
@@ -215,9 +218,24 @@ export class TicketService {
               }) !== "write")
           )
             throw new TicketConflict();
-          const { title, description, status, mentions, goalId } =
-            this.validateDraft(edit);
-          completion = { title, description, status, mentions, goalId };
+          const {
+            title,
+            description,
+            status,
+            mentions,
+            goalId,
+            agentId,
+            project,
+          } = this.validateDraft(edit);
+          completion = {
+            title,
+            description,
+            status,
+            mentions,
+            goalId,
+            agentId,
+            project: project ?? null,
+          };
           return ticket.id;
         }
         this.editable(current, request.project);

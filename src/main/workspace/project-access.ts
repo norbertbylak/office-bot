@@ -9,6 +9,7 @@ import {
   projectAccess,
   type Locations,
   type ChatAddress,
+  type ThreadAddress,
   type AccessChange,
   type AccessLevel,
   type ProjectPolicy,
@@ -104,12 +105,37 @@ export class ProjectAccessService {
     return row ? String(row.location) : privateSpace(agentId);
   }
 
+  threadProject(agentId: string, thread: string, locations = this.locations()) {
+    const row = this.db
+      .prepare("SELECT project FROM threads WHERE id=? AND agent=?")
+      .get(thread, agentId);
+    if (!row) throw new Error("Unknown conversation");
+    const project = String(row.project);
+    if (projectAccess(locations, { agentId, project }) === "none")
+      return { project: privateSpace(agentId), projectUnavailable: true };
+    return { project };
+  }
+
+  // The provider session belongs to both the conversation and its directory.
+  bindFolder({ thread, project }: ThreadAddress) {
+    const moved = this.db
+      .prepare("UPDATE threads SET project=? WHERE id=? AND project<>?")
+      .run(project, thread, project);
+    if (moved.changes)
+      this.db
+        .prepare("DELETE FROM provider_sessions WHERE thread=?")
+        .run(thread);
+  }
+
   checkSelected(address: ChatAddress) {
     const agent = this.agent(address.agentId);
     const locations = this.locations();
+    const selected =
+      address.thread === undefined
+        ? (locations.selected[agent.id] ?? privateSpace(agent.id))
+        : this.threadProject(agent.id, address.thread, locations).project;
     if (
-      address.project !==
-        (locations.selected[agent.id] ?? privateSpace(agent.id)) ||
+      address.project !== selected ||
       projectAccess(locations, address) === "none"
     )
       throw new Error("Stale workspace");
@@ -153,14 +179,26 @@ export class ProjectAccessService {
         this.override(path, address.agentId, "write");
       // Reopening an existing folder never silently replaces its policy.
       if (added.changes) this.reconcile(before, this.locations());
-      return select ? this.select(address, path) : this.locations();
+      return select ? this.saveSelection(address, path) : this.locations();
     });
   }
 
   select(address: ChatAddress, project: string) {
     this.checkSelected(address);
-    const { agentId } = address;
+    return transaction(this.db, () => this.saveSelection(address, project));
+  }
+
+  private saveSelection({ agentId, thread }: ChatAddress, project: string) {
     this.require({ agentId, project });
+    if (thread !== undefined) {
+      if (
+        this.db
+          .prepare("SELECT 1 FROM turns WHERE thread=? AND status='running'")
+          .get(thread)
+      )
+        throw new Error("Conversation in use");
+      this.bindFolder({ thread, agentId, project });
+    }
     this.db
       .prepare(
         "INSERT INTO agent_locations(agent,location) VALUES (?,?) ON CONFLICT(agent) DO UPDATE SET location=excluded.location",

@@ -297,7 +297,11 @@ export class TicketExecution {
       if (fixedProject) {
         if (fixedProject !== chat.project)
           throw new Error("Stale worker folder");
-      } else this.access.checkSelected(chat);
+      } else
+        this.access.checkSelected({
+          agentId: chat.agentId,
+          project: chat.project,
+        });
     }
     const inputs = completedInputs(this.tickets, item);
     if (

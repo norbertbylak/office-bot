@@ -96,13 +96,12 @@ function Exchange({
           <MentionText text={turn.text} mentions={turn.mentions} />
         </p>
       )}
-      {access ?? (
-        <TurnActivity
-          turn={turn}
-          avatarIndex={avatarIndex}
-          agentName={agentName}
-        />
-      )}
+      <TurnActivity
+        turn={turn}
+        avatarIndex={avatarIndex}
+        agentName={agentName}
+      />
+      {access}
       {removed && (
         <p className="rounded-xl bg-raised px-3 py-2 text-[13px]">
           {t("work.ticketsDeleted")} · {removed.detail}
@@ -182,7 +181,11 @@ export function ProjectChat({
     [onOpenFile, index, work.onTicket],
   );
   const [error, setError] = useState(false);
-  const address = { project, agentId: agent.id };
+  const address = {
+    project,
+    agentId: agent.id,
+    ...(view && { thread: view.thread }),
+  };
   const provider = agent.provider ?? defaultProvider;
   const last = view?.turns.at(-1);
   const desktopAction = last?.steps.find(
@@ -309,6 +312,11 @@ export function ProjectChat({
       {(error || failed) && (
         <p role="alert" className="px-4 py-2 text-sm">
           {t("live.storageError")}
+        </p>
+      )}
+      {view?.projectUnavailable && (
+        <p role="status" className="px-4 py-2 text-sm text-muted">
+          {t("access.missing")}
         </p>
       )}
       {view && !last && (

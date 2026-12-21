@@ -206,6 +206,7 @@ function installCLI() {
         },
       },
       [streamPrompt]: {
+        reads: ["Agenda.md", "Notes.md"],
         fragments,
         answer: { ...chat, workflow: null, reply: fragments.join("") },
       },
@@ -534,6 +535,13 @@ async function verify(page) {
   await send(streamPrompt);
   await page.getByText(first, { exact: true }).waitFor();
   assert(await stop.isVisible());
+  const activity = page.getByRole("log").locator("article").first();
+  const progress = activity.getByText("Checked the project instructions.", {
+    exact: true,
+  });
+  await progress.waitFor();
+  assert.equal(await activity.getByText("private fixture data").count(), 0);
+  await activity.screenshot({ path: join(output, "live.png") });
   await capture("chat-first-fragment");
   writeFileSync(join(root, "next-fragment"), "");
   await page.getByText(first + fragments[1], { exact: true }).waitFor();
@@ -542,11 +550,28 @@ async function verify(page) {
   await capture("chat-next-fragment");
   writeFileSync(join(root, "next-fragment"), "");
   await stop.waitFor({ state: "hidden" });
+  await page.getByText(full, { exact: true }).waitFor();
+  assert.equal(await progress.isVisible(), false);
+  await activity.screenshot({ path: join(output, "complete.png") });
   await page.reload();
   await page.getByText(full, { exact: true }).waitFor();
   assert.deepEqual(await replies.allTextContents(), [full]);
   await page.locator(".dawn").waitFor({ state: "hidden" });
+  assert.equal(await progress.isVisible(), false);
   await capture("chat-reopened");
+  const history = activity.locator("summary").filter({ hasText: "Worked for" });
+  await history.press("Enter");
+  await progress.waitFor();
+  const reads = activity.locator("summary").filter({ hasText: "Read files" });
+  await reads.press("Space");
+  await activity.getByText("Notes.md", { exact: true }).waitFor();
+  await activity.screenshot({
+    path: join(output, "expanded.png"),
+    animations: "disabled",
+  });
+  await capture("chat-activity");
+  await history.click();
+  assert.equal(await progress.isVisible(), false);
 
   await send(streamPrompt);
   await page.getByText(first, { exact: true }).waitFor();
@@ -1060,9 +1085,14 @@ async function verify(page) {
   await field("Add comment").waitFor();
   await capture("22-discussion");
   await page.keyboard.press("Escape");
-  await workingFolder("Agent folder").waitFor();
+  await workingFolder("office-bot").waitFor();
+  await button("Agent settings").click();
+  await page.getByRole("tab", { name: "Memory" }).click();
+  await page.getByText(/Tell your agent what to remember/).waitFor();
+  await page.keyboard.press("Escape");
   await button("New conversation").click();
   await page.getByText("Chat with Mira", { exact: true }).waitFor();
+  await button("Agent folder").waitFor();
   await send(hire);
   await button("Chat with Theo").waitFor();
   await send("Plan and start the release tasks");

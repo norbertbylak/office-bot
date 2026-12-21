@@ -197,10 +197,11 @@ export class WorkspaceStore {
           "SELECT id FROM threads WHERE agent=? AND COALESCE((SELECT c.automatic FROM turns t LEFT JOIN turn_context c ON c.turn=t.id WHERE t.thread=threads.id ORDER BY t.rowid LIMIT 1),0)=0 ORDER BY rowid DESC LIMIT 1",
         )
         .get(address.agentId)?.id;
-    return this.conversations.transcript({
-      ...address,
-      thread: typeof latest === "string" ? latest : this.newChat(address),
-    });
+    const id = typeof latest === "string" ? latest : this.newChat(address);
+    return {
+      ...this.conversations.transcript({ ...address, thread: id }),
+      ...this.access.threadProject(address.agentId, id),
+    };
   }
 
   memories(address: ChatAddress) {
@@ -257,7 +258,7 @@ export class WorkspaceStore {
         this.db
           .prepare("INSERT INTO threads(id,project,agent) VALUES (?,?,?)")
           .run(thread, request.project, request.agentId);
-      this.bindFolder(request);
+      this.access.bindFolder(request);
       this.db
         .prepare(
           "INSERT INTO turns(id,thread,text,provider,status) VALUES (?,?,?,?,'running')",
@@ -310,17 +311,6 @@ export class WorkspaceStore {
     return true;
   }
 
-  // Provider sessions are scoped to a directory, the local thread is not.
-  private bindFolder({ thread, project }: ThreadAddress) {
-    const moved = this.db
-      .prepare("UPDATE threads SET project=? WHERE id=? AND project<>?")
-      .run(project, thread, project);
-    if (moved.changes)
-      this.db
-        .prepare("DELETE FROM provider_sessions WHERE thread=?")
-        .run(thread);
-  }
-
   useProject(request: SendRequest, job?: Job) {
     this.access.require(request);
     transaction(this.db, () => {
@@ -348,7 +338,7 @@ export class WorkspaceStore {
           },
         });
       }
-      this.bindFolder(request);
+      this.access.bindFolder(request);
     });
   }
 
