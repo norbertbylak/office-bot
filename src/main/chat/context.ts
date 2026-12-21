@@ -72,6 +72,7 @@ function ticketDetails(ticket: Ticket) {
   return {
     ...ticketUpdates(ticket),
     description: ticket.description,
+    files: ticket.files,
     creatorId: ticket.creatorId ?? null,
     activity: ticket.activity,
     questions: ticket.questions ?? [],
@@ -245,9 +246,9 @@ function assignmentContext(
     const detail = ticketDetails(ticket);
     const message =
       assigned?.ticket.id === ticket.id ? assigned.message : undefined;
-    if (message)
+    if (assigned)
       detail.activity = ticket.activity?.filter(
-        (entry) => entry.at !== message.at,
+        (entry) => entry.kind !== "queued" && entry.at !== message?.at,
       );
     return {
       ...detail,
@@ -303,7 +304,8 @@ function assignmentContext(
             }))
           : undefined,
       workflows: flows.map(
-        ({ id, name, schedule, minutes, time, next, steps }) => ({
+        ({ id, name, schedule, minutes, time, next, steps, needsReview }) => ({
+          needsReview,
           id,
           name,
           schedule,
@@ -313,6 +315,10 @@ function assignmentContext(
           stepCount: steps.length,
         }),
       ),
+      workflowState:
+        job && "run" in job
+          ? (job.run.pendingState ?? job.flow.state)
+          : undefined,
       previousOutput: job && "run" in job ? previousOutput(job) : undefined,
     },
   };
@@ -392,6 +398,7 @@ export function prepareTurn(
         retry,
         sharedDirectory: workspace.sharedDirectory,
         projectFiles: locations.projects.includes(request.project),
+        worktree: workspace.worktree?.branch,
         readOnly: Boolean(workspace.readOnly),
         previousOfficeResult: after
           ? store.conversations.officeResult(request.thread, after)

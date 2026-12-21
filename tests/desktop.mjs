@@ -1598,11 +1598,12 @@ async function verify(page) {
   await page.getByRole("option", { name: /Mira/ }).click();
   await comment.pressSequentially("Które kanały sprawdziłaś?");
   await plDialog.getByText("@Mira przejmie to zadanie.").waitFor();
-  await button("Dodaj komentarz").waitFor();
+  await button("Wyślij do @Mira").waitFor();
   assert.match(await plDialog.ariaSnapshot(), /textbox "Dodaj komentarz"/);
   await waitForDialogAnimation(plDialog);
   await capture("61-message-pl");
   await comment.clear();
+  assert(await button("Dodaj komentarz").isDisabled());
   await page.keyboard.press("Escape");
   assert.equal((await ticket(10)).status, "done");
   assert.deepEqual(errors, []);
@@ -1871,7 +1872,7 @@ async function verifyTicketHistory(page, capture, ticket) {
   await draft.pressSequentially(followUp.slice("@Mira ".length));
   await dialog.getByText("@Mira will pick up this ticket.").waitFor();
   assert.match(await dialog.ariaSnapshot(), /textbox "Add comment"/);
-  assert.match(await dialog.ariaSnapshot(), /button "Add comment"/);
+  assert.match(await dialog.ariaSnapshot(), /button "Send to @Mira"/);
   await waitForDialogAnimation(dialog);
   await capture("58-message");
   await draft.press("Meta+Enter");

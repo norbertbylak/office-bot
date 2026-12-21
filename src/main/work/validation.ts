@@ -8,7 +8,12 @@ import {
   type TicketReply,
   type TicketStatus,
 } from "#shared/work/tickets";
-import { workflowLimits, schedules } from "#shared/work/workflows";
+import {
+  workflowLimits,
+  schedules,
+  stepKinds,
+  conditions,
+} from "#shared/work/workflows";
 
 // Check the raw input budget before trimming. Never persist extra fields from
 // an editor, a ticket proposal or a previous workflow version.
@@ -70,14 +75,26 @@ export const workflowDraft = z.object({
   steps: z
     .array(
       z.object({
-        agentId,
+        kind: z.enum(stepKinds).optional(),
+        agentId: agentId.or(z.literal("")),
         project: z.string().optional(),
         prompt: requiredText(workflowLimits.prompt),
         approval: z.boolean(),
       }),
     )
     .min(1)
-    .max(workflowLimits.steps),
+    .max(workflowLimits.steps)
+    .refine((steps) =>
+      steps.every((step, index) => {
+        if (step.kind !== "condition" && !step.agentId) return false;
+        if (!step.kind || step.kind === "agent") return true;
+        if (step.approval) return false;
+        return (
+          step.kind === "script" ||
+          (index > 0 && conditions.some((value) => value === step.prompt))
+        );
+      }),
+    ),
 });
 
 export const clarification = z.object({

@@ -22,6 +22,7 @@ import { providerFor } from "../providers";
 import { ProviderFailure, type ChatProvider } from "../providers/contract";
 import type { Job } from "../work/job";
 import { snapshot } from "../review/snapshot";
+import { ticketCheckout } from "../workspace/ticket-worktree";
 import { compare } from "../review/compare";
 import { consultAgent, resolveOfficeTool } from "./office-tools";
 import { ReplyPreview } from "./reply-preview";
@@ -76,7 +77,7 @@ export class ChatService {
 
   constructor(
     readonly store: WorkspaceStore,
-    private readonly dataDir: string,
+    readonly dataDir: string,
     private readonly changed: NotifyWorkspace,
     private readonly resolveProvider: (
       provider: Provider,
@@ -88,7 +89,9 @@ export class ChatService {
   }
 
   get hasActiveRuns() {
-    return this.running.size > 0;
+    return (
+      this.running.size > 0 || this.store.work.workflowService.hasActiveSteps
+    );
   }
 
   private workspace(request: SendRequest, job?: Job) {
@@ -263,9 +266,51 @@ export class ChatService {
     }
   }
 
+  private async prepareCheckout(
+    { request, job, workspace }: ActiveTurn,
+    signal: AbortSignal,
+  ) {
+    const records = this.store.work.tickets;
+    const ticket =
+      job && "ticket" in job
+        ? job.ticket
+        : records.forWorkerThread(request.thread, request.project);
+    if (!ticket) return;
+    const existing = ticket.worktreeProject === request.project;
+    const create = job?.kind === "ticket" && !workspace.readOnly && !existing;
+    if (!existing && !create) return;
+    const tree = await ticketCheckout(
+      this.dataDir,
+      request.project,
+      ticket.id,
+      create,
+      signal,
+    );
+    signal.throwIfAborted();
+    if (!tree) {
+      if (existing) throw new Error("Missing ticket worktree");
+      return;
+    }
+    if (!existing) {
+      if (!job || !this.store.work.canApply(job, request))
+        throw new TicketConflict();
+      records.save({
+        ...records.get(ticket.id),
+        worktreeProject: request.project,
+      });
+      this.changed("board");
+    }
+    if (job?.kind === "ticket")
+      records.bindWorkerThread(request.thread, request.project, ticket.id);
+    workspace.directory = tree.directory;
+    workspace.worktree = tree;
+  }
+
   private async runWithReview(turn: ActiveTurn, clock: TurnClock) {
     const { signal } = clock;
     const { workspace, request } = turn;
+    if (this.store.locations().projects.includes(request.project))
+      await this.prepareCheckout(turn, signal);
     if (workspace.consultation || workspace.readOnly)
       return this.ask(turn, clock);
     const before = await snapshot(workspace.directory, { signal }).catch(
@@ -299,10 +344,14 @@ export class ChatService {
     if (recorded) this.changed(chatTopic(request.agentId), "activity");
   }
 
-  private toolContext({ request, preview }: ActiveTurn, clock: TurnClock) {
+  private toolContext(
+    { request, preview, workspace }: ActiveTurn,
+    clock: TurnClock,
+  ) {
     return {
       store: this.store,
       requests: this.requests,
+      checkout: workspace.worktree,
       dataDir: this.dataDir,
       request,
       clock,
@@ -324,6 +373,7 @@ export class ChatService {
       {
         store: this.store,
         request,
+        job,
         dataDir: this.dataDir,
         signal,
         activity,

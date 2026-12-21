@@ -3,6 +3,7 @@ import type { RunStatus, SendRequest } from "#shared/chat/conversation";
 import type { WorkAnswer } from "#shared/work/board";
 import {
   appendActivity,
+  deliverMessage,
   resumeTicket,
   assignConsultation,
   resolveConsultation,
@@ -54,6 +55,18 @@ export class TicketExecution {
     }
   }
 
+  private workerProject(
+    ticket: Ticket,
+    job: TicketJob,
+    previous?: ThreadAddress,
+  ) {
+    if (ticket.worktreeProject) return ticket.worktreeProject;
+    if (job.message) return previous?.project ?? ticket.project;
+    // Until a checkout exists, the worker can change their default folder.
+    if (!ticket.chat || job.recovery) return previous?.project;
+    return undefined;
+  }
+
   *queuedJobs(): Generator<TicketJob> {
     for (const ticket of this.tickets.inStages("consulting")) {
       if (!ticket.questions?.at(-1)?.consultation?.thread)
@@ -65,16 +78,13 @@ export class TicketExecution {
       if (!inputs) continue;
       const job = ticketJob(ticket, this.access);
       const recovery = this.service.recovery(ticket);
+      if (recovery) job.recovery = recovery;
       if (job.kind === "ticket") {
         const previous = this.tickets.workerChat(ticket, job.agentId);
-        if (previous) {
-          job.workerThread = previous.thread;
-          // A person answering a question can deliberately select a new folder.
-          if (job.message || !ticket.chat || recovery)
-            job.project = previous.project;
-        }
+        if (previous) job.workerThread = previous.thread;
+        job.project = this.workerProject(ticket, job, previous) ?? job.project;
       }
-      yield { ...job, inputs, ...(recovery && { recovery }) };
+      yield { ...job, inputs };
     }
     for (const ticket of this.tickets.reports("queued"))
       yield reportJob(ticket);
@@ -163,6 +173,25 @@ export class TicketExecution {
     );
     if (result.status === "done")
       this.service.propose(request, answer.tickets, job);
+    if (!result.blockReason) result.messageAt = null;
+    const queued = result.activity?.find((entry) => entry.kind === "queued");
+    // A worker handoff already owns the next turn. Keep the message queued
+    // until the receiving worker finishes.
+    const workerHandoff =
+      answer.handoffTo && answer.handoffTo !== officeOwnerId;
+    if (queued?.toId && result.status !== "blocked" && !workerHandoff) {
+      const project = projectForPeer(
+        {
+          agentId: request.agentId,
+          project: ticket.project ?? request.project,
+        },
+        queued.toId,
+      );
+      Object.assign(
+        result,
+        deliverMessage({ ...ticket, ...result }, queued, project),
+      );
+    }
     this.tickets.update(ticket, result);
   }
 
@@ -264,11 +293,7 @@ export class TicketExecution {
         (previous && previous.thread !== chat.thread)
       )
         throw new Error("Stale worker conversation");
-      const fixedProject = job.message
-        ? (previous?.project ?? item.project)
-        : !item.chat || job.recovery
-          ? previous?.project
-          : undefined;
+      const fixedProject = this.workerProject(item, job, previous);
       if (fixedProject) {
         if (fixedProject !== chat.project)
           throw new Error("Stale worker folder");

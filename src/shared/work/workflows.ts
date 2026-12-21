@@ -12,11 +12,21 @@ export const schedules = ["manual", "interval", "daily", "weekdays"] as const;
 
 export type Schedule = (typeof schedules)[number];
 
+export const stepKinds = ["agent", "script", "condition"] as const;
+export const conditions = ["truthy", "falsy", "changed"] as const;
+export type StepKind = (typeof stepKinds)[number];
+export type WorkflowState = Record<string, string>;
+
 export interface StepDraft {
+  kind?: StepKind | undefined;
   project?: string;
   agentId: string;
   prompt: string;
   approval: boolean;
+}
+
+export function isLocalStep(step: StepDraft) {
+  return step.kind === "script" || step.kind === "condition";
 }
 
 export interface FlowDraft {
@@ -29,6 +39,9 @@ export interface FlowDraft {
 
 export interface Workflow extends FlowDraft, Revision {
   steps: (StepDraft & { project: string })[];
+  needsReview?: boolean;
+  state?: WorkflowState;
+  checkpoints?: WorkflowState;
   source: string | null;
   next: number | null;
 }
@@ -42,14 +55,20 @@ export interface Run {
     | "queued"
     | "working"
     | "waiting"
+    | "skipped"
     | "complete"
     | "failed"
     | "stopped"
     | "workspace";
   index: number;
-  chats: ThreadAddress[];
+  chats: (ThreadAddress & { stepIndex?: number })[];
+  scriptSources?: { agentId: string; project: string }[];
   summary: string;
   ticketId?: number;
+  pendingState?: WorkflowState;
+  checkpoints?: WorkflowState;
+  scriptError?: "timeout" | "output" | "exit" | "state";
+  exitCode?: number;
 }
 
 export function nextDue(flow: FlowDraft, now: number) {

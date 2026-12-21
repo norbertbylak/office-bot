@@ -8,7 +8,7 @@ import { MarkdownReply } from "../../../shared/markdown/MarkdownReply";
 import { editableFields } from "../editableFields";
 import { useDraft } from "../../../shared/workspace/drafts";
 import { useTranslation } from "react-i18next";
-import { Ticket as TicketIcon, Pause } from "lucide-react";
+import { GitBranch, Ticket as TicketIcon, Pause } from "lucide-react";
 import { revisionOf } from "#shared/work/revision";
 import { ownerReply } from "#shared/work/decision";
 import {
@@ -114,6 +114,7 @@ function EditTicket({
   onChat,
 }: EditorProps) {
   const { t } = useTranslation();
+  const [folderError, setFolderError] = useState(false);
   const saved = initial && "id" in initial ? initial : undefined;
   const createKey = initial ? "ticket:guide" : "ticket:new";
   const key = saved
@@ -392,6 +393,24 @@ function EditTicket({
                 }
                 onCreate={(newGoal) => setDraft({ ...draft, newGoal })}
               />
+              {saved?.worktreeProject && (
+                <div>
+                  <button
+                    type="button"
+                    className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-muted hover:bg-hover hover:text-ink"
+                    onClick={() => {
+                      setFolderError(false);
+                      void window.officeBot
+                        .showTicketFolder(saved.id)
+                        .catch(() => setFolderError(true));
+                    }}
+                  >
+                    <GitBranch size={15} />
+                    {t("jobs.openWorktree")}
+                  </button>
+                  {folderError && <WorkError />}
+                </div>
+              )}
               {saved && (
                 <TicketChats
                   ticket={saved}

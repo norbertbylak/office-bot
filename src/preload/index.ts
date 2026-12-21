@@ -56,6 +56,7 @@ const bridge: WorkspaceBridge = {
   sharedFiles: () => invoke("sharedFiles"),
   previewSharedFile: (path) => invoke("previewSharedFile", path),
   showSharedFolder: (path) => invoke("showSharedFolder", path),
+  showTicketFolder: (id) => invoke("showTicketFolder", id),
   addSharedFiles: () => invoke("addSharedFiles"),
   chooseTicketFiles: (key, draft) => invoke("chooseTicketFiles", key, draft),
   previewTicketFile: (ticket, file, thumbnail) =>

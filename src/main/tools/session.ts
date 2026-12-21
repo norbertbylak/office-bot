@@ -1,3 +1,4 @@
+import type { Job } from "../work/job";
 import type { SendRequest, WorkStep } from "#shared/chat/conversation";
 import type { Ticket, TicketStatus } from "#shared/work/tickets";
 import type { Workflow } from "#shared/work/workflows";
@@ -15,6 +16,7 @@ export type Operation<Name extends OfficeTool["name"]> = Extract<
 export interface Session {
   store: WorkspaceStore;
   request: SendRequest;
+  job?: Job | undefined;
   dataDir: string;
   signal: AbortSignal;
   changed: NotifyWorkspace;

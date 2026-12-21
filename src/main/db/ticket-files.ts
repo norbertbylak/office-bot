@@ -9,7 +9,7 @@ import type { ThreadAddress } from "#shared/workspace/locations";
 import type { Ticket, TicketFile } from "#shared/work/tickets";
 import { transaction } from "./database";
 
-const maxBatchBytes = 32 * 1024 * 1024;
+export const maxBatchBytes = 32 * 1024 * 1024;
 
 export async function stageTicketFiles(
   db: DatabaseSync,

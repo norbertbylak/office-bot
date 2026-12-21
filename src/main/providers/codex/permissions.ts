@@ -22,9 +22,20 @@ export function codexPermissions(workspace: RunWorkspace) {
   if (workspace.sharedDirectory) directories.push(workspace.sharedDirectory);
   const permission =
     workspace.readOnly || workspace.consultation ? '="read"' : '="write"';
+  const metadata = workspace.worktree?.gitDirectory;
+  if (metadata) {
+    // An inaccessible ~/.gitconfig makes even a local diff fail.
+    args.push(
+      "-c",
+      'shell_environment_policy.set.GIT_CONFIG_GLOBAL="/dev/null"',
+      "-c",
+      'shell_environment_policy.set.GIT_CONFIG_NOSYSTEM="1"',
+    );
+  }
   const files = [
     '":minimal"="read"',
     ...directories.map((path) => JSON.stringify(path) + permission),
+    ...(metadata ? [JSON.stringify(metadata) + '="read"'] : []),
     ...(workspace.readableFiles ?? []).map(
       (path) => JSON.stringify(path) + '="read"',
     ),

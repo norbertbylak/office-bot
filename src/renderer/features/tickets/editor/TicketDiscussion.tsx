@@ -4,7 +4,7 @@ import {
   MentionText,
   useMentionText,
 } from "../../../shared/mentions/MentionText";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { TicketReport } from "../../../shared/work/TicketReport";
 import { ArrowRight, CheckCircle2, CirclePause, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -128,6 +128,11 @@ function Entry({
             <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-accent">
               <ArrowRight size={12} />
               {activity.toId === officeOwnerId ? t("jobs.me") : targetLabel}
+            </span>
+          )}
+          {activity?.kind === "queued" && (
+            <span className="text-xs text-accent">
+              {t("jobs.queuedMessage")}
             </span>
           )}
           {activity?.kind === "result" && (
@@ -261,8 +266,28 @@ function AddComment({ ticket, dirty }: CommentProps) {
   } = useDraft(`comment:${ticket.id}`, () => ({ text: "" }));
   const { text, mentions } = useMentionText(draft.text, draft.mentions);
   const { submit, error, pending } = useWorkAction();
+  const hintId = useId();
+  const running = ticket.status === "running";
   const available = canMessageAgent(ticket);
   const recipient = available ? messageRecipient(text, mentions) : undefined;
+  function messageHint() {
+    if (!recipient) {
+      return running ? t("jobs.nextTurn") : undefined;
+    }
+    if (dirty) {
+      return t("jobs.saveToSend");
+    }
+    const name = recipient.name;
+    if (running) {
+      return t("jobs.queueHint", { name });
+    }
+    if (ticket.status === "backlog") {
+      return t("jobs.startHint", { name });
+    }
+
+    return t("jobs.sendTo", { name });
+  }
+  const hint = messageHint();
   const canSend = !pending && !!text.trim() && !(recipient && dirty);
 
   function send() {
@@ -285,6 +310,14 @@ function AddComment({ ticket, dirty }: CommentProps) {
   return (
     <div className="space-y-1.5">
       <TicketComposer
+        describedBy={hint ? hintId : undefined}
+        actionLabel={
+          recipient
+            ? t(running ? "jobs.queueMessage" : "jobs.messageAgent", {
+                name: recipient.name,
+              })
+            : undefined
+        }
         mentions={mentions}
         value={text}
         placeholder={t(available ? "jobs.messageHint" : "jobs.noteHint")}
@@ -293,15 +326,10 @@ function AddComment({ ticket, dirty }: CommentProps) {
         onChange={(value, ranges) => change({ text: value, mentions: ranges })}
         onSend={send}
       />
-      {recipient && (
-        <p className="text-xs text-muted">
-          {dirty
-            ? t("jobs.saveToSend")
-            : t("jobs.sendTo", { name: recipient.name })}
+      {hint && (
+        <p id={hintId} className="text-xs text-muted">
+          {hint}
         </p>
-      )}
-      {ticket.status === "running" && (
-        <p className="text-xs text-muted">{t("jobs.nextTurn")}</p>
       )}
       {error && <WorkError />}
     </div>

@@ -6,6 +6,7 @@ import {
   privateSpace,
   type ChatAddress,
 } from "#shared/workspace/locations";
+import type { TicketCheckout } from "./ticket-worktree";
 import { sharedDirectory } from "./shared-files";
 
 export interface ComputerServer {
@@ -17,6 +18,7 @@ export interface ComputerServer {
 export interface RunWorkspace {
   desktop?: ComputerServer;
   directory: string;
+  worktree?: TicketCheckout;
   fullAccess: boolean;
   automatic?: boolean;
   computerUse?: boolean;

@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { canMessageAgent, ownerReply } from "#shared/work/decision";
 import { ticketLimits, type Ticket } from "#shared/work/tickets";
 import { WorkspaceStore } from "../../db/workspace-store";
+import { jobRequest } from "../job";
 import { address, setup, task } from "../work-fixture";
 
 const recipient = { agentId: "dev", name: "dev", start: 0 };
@@ -121,11 +122,105 @@ it("clears a delivered report when the owner asks the creator to finish the tick
   expect([...work.queuedJobs()]).toEqual([]);
 });
 
-it("cannot wake a backlog, impersonate the owner or start work from a mention alone", () => {
+it("delivers a pending pre-upgrade assignment once even with a later note", () => {
+  const { work, store, path } = setup();
+  work.change({ type: "ticket", draft: { ...task, status: "done" } });
+  const question = message(work.tickets.get(1));
+  work.change(question);
+  work.change({
+    type: "comment",
+    current: work.tickets.get(1),
+    position: 1,
+    text: "Additional context",
+  });
+  store.db.exec(
+    "UPDATE tickets SET data=json_remove(data,'$.messageAt'); PRAGMA user_version=12",
+  );
+  store.db.close();
+  const reopened = new WorkspaceStore(path);
+  try {
+    const [job] = reopened.work.queuedJobs();
+    const request = jobRequest(job!);
+    expect(request.text).toBe(question.text);
+    reopened.start(request, "codex", job);
+    reopened.finish(
+      request,
+      "complete",
+      { reply: "Answered", outcome: "done" },
+      job,
+    );
+    const current = reopened.work.tickets.get(1);
+    reopened.work.change({
+      type: "ticket",
+      current,
+      draft: { ...current, status: "todo" },
+    });
+    const [next] = reopened.work.queuedJobs();
+    expect(jobRequest(next!).text).toBe("");
+  } finally {
+    reopened.db.close();
+  }
+});
+
+it("delivers an addressed backlog request and drains later messages once in order across a restart", () => {
+  const { work, store, path } = setup();
+  work.change({
+    type: "ticket",
+    draft: { ...task, agentId: "me", status: "backlog" },
+  });
+  const send = (text: string) =>
+    work.change({ ...message(work.tickets.get(1)), text });
+  send("@dev Please verify before changing anything");
+  const [first] = work.queuedJobs();
+  const request = jobRequest(first!);
+  expect(request.text).toBe("@dev Please verify before changing anything");
+  store.start(request, "codex", first);
+  send("@dev What was the cause?");
+  send("@dev Is a fix needed?");
+  work.change({
+    type: "comment",
+    current: work.tickets.get(1),
+    position: 3,
+    text: "Private note",
+  });
+  store.finish(
+    request,
+    "complete",
+    { reply: "Verified.", outcome: "review" },
+    first,
+  );
+  store.db.close();
+  const reopened = new WorkspaceStore(path);
+  try {
+    for (const text of ["@dev What was the cause?", "@dev Is a fix needed?"]) {
+      const [job] = reopened.work.queuedJobs();
+      const next = jobRequest(job!);
+      expect(next.text).toBe(text);
+      expect(next.thread).toBe(request.thread);
+      reopened.start(next, "codex", job);
+      reopened.finish(
+        next,
+        "complete",
+        { reply: "Answered.", outcome: "done" },
+        job,
+      );
+    }
+    expect([...reopened.work.queuedJobs()]).toEqual([]);
+    expect(reopened.work.tickets.get(1).activity).toHaveLength(7);
+  } finally {
+    reopened.db.close();
+  }
+});
+
+it("cannot impersonate the owner or start work from a mention alone", () => {
   const { work } = setup();
   for (const status of ["backlog", "done"])
     work.change({ type: "ticket", draft: { ...task, status } });
-  work.change(message(work.tickets.get(1)));
+  work.change({
+    ...message(work.tickets.get(1)),
+    recipientId: undefined,
+    mentions: [],
+  });
   expect(work.tickets.get(1).status).toBe("backlog");
   const note = () => ({
     ...message(work.tickets.get(2)),
@@ -222,4 +317,53 @@ it("shows the complete recommendation in discussion even when an existing result
   entry.text = "Z".repeat(ticketLimits.comment);
   work.tickets.save(ticket);
   expect(work.board().tickets[0]?.activity?.[0]?.text).toBe(entry.text);
+});
+
+it("runs a handoff once before delivering a queued owner message across restart", () => {
+  const { work, store, path } = setup();
+  work.change({ type: "ticket", draft: task });
+  const [first] = work.queuedJobs();
+  const request = jobRequest(first!);
+  store.start(request, "codex", first);
+  const question = message(work.tickets.get(1));
+  work.change(question);
+  store.finish(
+    request,
+    "complete",
+    { outcome: "handoff", handoffTo: "lead", reply: "Test the build" },
+    first,
+  );
+  store.db.close();
+
+  const reopened = new WorkspaceStore(path);
+  try {
+    const [test] = reopened.work.queuedJobs();
+    const verification = jobRequest(test!);
+    expect(verification).toMatchObject({ agentId: "lead", text: "" });
+    reopened.start(verification, "codex", test);
+    reopened.finish(
+      verification,
+      "complete",
+      { outcome: "done", reply: "Build passed" },
+      test,
+    );
+    const [next] = reopened.work.queuedJobs();
+    const followUp = jobRequest(next!);
+    expect(followUp).toMatchObject({
+      agentId: "dev",
+      text: question.text,
+      thread: request.thread,
+    });
+    reopened.start(followUp, "codex", next);
+    reopened.finish(
+      followUp,
+      "complete",
+      { outcome: "handoff", handoffTo: "me", reply: "Answered" },
+      next,
+    );
+    expect(ownerReply(reopened.work.tickets.get(1))?.text).toBe("Answered");
+    expect([...reopened.work.queuedJobs()]).toEqual([]);
+  } finally {
+    reopened.db.close();
+  }
 });

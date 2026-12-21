@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { tool, text, optionalText } from "./catalog/definition";
 import { collaboration, useProject } from "./catalog/collaboration";
 import {
   createAgents,
@@ -10,11 +11,17 @@ import {
 const assignment = [...collaboration, useProject] as const;
 const chat = [...assignment, ...interactive] as const;
 
+const setState = tool(
+  "set_workflow_state",
+  "Stage one string value for this workflow. Null removes it. Changes persist only after the entire run succeeds.",
+  { key: text, value: optionalText },
+);
+
 const loops = {
   chat: z.union([...chat, delegate]).nullable(),
   manager: z.union([...chat, createAgents, requestAccess]).nullable(),
   ticket: z.union(assignment).nullable(),
-  workflow: z.union(collaboration).nullable(),
+  workflow: z.union([...collaboration, setState]).nullable(),
 };
 
 export const officeTools = { ...loops, delegated: createAgents.nullable() };
@@ -24,7 +31,9 @@ export function supportsToolLoop(mode: string): mode is keyof typeof loops {
 }
 
 export type OfficeTool = NonNullable<
-  z.infer<typeof officeTools.chat | typeof officeTools.manager>
+  z.infer<
+    typeof officeTools.chat | typeof officeTools.manager | typeof setState
+  >
 >;
 
 // Every new tool must choose its execution boundary. Terminal changes are
@@ -39,6 +48,8 @@ export const policy = {
   update_tickets: "terminal",
   read_tickets: "read",
   search_tickets: "read",
+  attach_files: "write",
+  set_workflow_state: "write",
   comment_ticket: "write",
   plan_ticket: "write",
   control_ticket: "write",

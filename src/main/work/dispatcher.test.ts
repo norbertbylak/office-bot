@@ -163,6 +163,36 @@ it("keeps a human edit made during a slow PR check and only advances on confirme
   expect(work.tickets.get(2).status).toBe("merge");
 });
 
+it.each(["merge", "offline"])(
+  "keeps a concurrent comment when a PR check returns %s",
+  async (result) => {
+    const { work, check, dispatch } = setup();
+    work.change({
+      type: "ticket",
+      draft: {
+        ...task,
+        status: "review",
+        description: "https://github.com/demo/app/pull/42",
+      },
+    });
+    if (result === "offline") check.mockRejectedValueOnce(new Error("offline"));
+    else check.mockResolvedValueOnce("merge");
+    const pending = dispatch.poll();
+    work.change({
+      type: "comment",
+      current: work.tickets.get(1),
+      position: 0,
+      text: "Keep this note",
+    });
+    await pending;
+    expect(work.tickets.get(1)).toMatchObject({
+      status: result === "merge" ? "merge" : "review",
+      syncError: result === "offline",
+      activity: [{ text: "Keep this note" }],
+    });
+  },
+);
+
 it("never advances a review for ambiguous or removed links, and accepts a repeated link only once", async () => {
   const { work, check, dispatch } = setup();
   const link = "https://github.com/demo/app/pull/42";

@@ -12,12 +12,38 @@ import {
 } from "./tickets";
 
 export function canMessageAgent(ticket: Ticket) {
+  if (ticket.status === "running") return !ticket.approval;
   return (
     !ticketLocked(ticket) &&
     ticket.report?.state !== "failed" &&
-    (ticket.status === "done" ||
+    (ticket.status === "backlog" ||
+      ticket.status === "review" ||
+      ticket.status === "done" ||
       (ticket.status === "todo" && ticket.agentId === officeOwnerId))
   );
+}
+
+// Keep the text in the timeline once. The pointer survives retries and is
+// cleared when the recipient answers, even if they return the work to backlog.
+export function deliverMessage(
+  ticket: Ticket,
+  entry: TicketEntry,
+  project: string,
+) {
+  if (!entry.toId || entry.authorId !== null)
+    throw new Error("Missing recipient");
+  return {
+    status: "todo",
+    agentId: entry.toId,
+    project,
+    report: null,
+    messageAt: entry.at,
+    chat: ticket.chat?.agentId === entry.toId ? ticket.chat : null,
+    activity:
+      ticket.activity?.map((item) =>
+        item.at === entry.at ? { ...item, kind: "assignment" as const } : item,
+      ) ?? [],
+  };
 }
 
 // Only a selected, leading mention addresses the agent. Pasted names and

@@ -4,6 +4,9 @@ import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowUp, Clock3, Plus, Trash2 } from "lucide-react";
 import { revisionOf } from "#shared/work/revision";
 import {
+  conditions,
+  stepKinds,
+  type StepKind,
   schedules,
   workflowLimits,
   type FlowDraft,
@@ -72,13 +75,15 @@ export function WorkflowEditor({
     next.splice(to, 0, ...next.splice(index, 1));
     setSteps(next);
   }
+  const scripts = steps.some((step) => step.kind === "script");
   const draft: FlowDraft = {
     name,
     schedule,
     minutes: schedule === "interval" ? Number(minutes) : 5,
     time: time || "09:00",
-    steps: steps.map(({ prompt, agentId, approval, project }) => ({
-      ...(project && { project }),
+    steps: steps.map(({ kind, prompt, agentId, approval, project }) => ({
+      ...(kind && kind !== "agent" && { kind }),
+      ...(project && kind !== "condition" && { project }),
       prompt,
       agentId,
       approval,
@@ -172,40 +177,57 @@ export function WorkflowEditor({
                 </span>
                 <div className="min-w-0 flex-1 space-y-3 rounded-xl border border-line p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <Owner
-                      assignments={assignments}
-                      locations={locations}
-                      optional={!step.agentId}
-                      value={step.agentId}
-                      project={step.project}
-                      onProject={(project) => patch(step.key, { project })}
-                      onChange={(agentId) =>
+                    <select
+                      aria-label={t("jobs.stepType", {
+                        number: String(index + 1),
+                      })}
+                      value={step.kind ?? "agent"}
+                      className="max-w-40 cursor-pointer rounded-lg bg-raised px-2 py-1 text-sm font-medium text-ink"
+                      onChange={(event) => {
+                        const kind = event.target.value as StepKind;
                         patch(step.key, {
-                          agentId,
-                          project: locations.projects.includes(step.project)
-                            ? step.project
-                            : "",
-                        })
-                      }
-                    />
+                          kind,
+                          approval: false,
+                          prompt: kind === "condition" ? "truthy" : "",
+                        });
+                      }}
+                    >
+                      {stepKinds.map((kind) => (
+                        <option
+                          key={kind}
+                          value={kind}
+                          disabled={kind === "condition" && !index}
+                        >
+                          {t(`jobs.${kind}Step`)}
+                        </option>
+                      ))}
+                    </select>
                     <div className="flex">
                       <IconButton
                         label={t("jobs.up")}
-                        disabled={!index}
+                        disabled={
+                          !index || (index === 1 && step.kind === "condition")
+                        }
                         onClick={() => move(index, index - 1)}
                       >
                         <ArrowUp />
                       </IconButton>
                       <IconButton
                         label={t("jobs.down")}
-                        disabled={index === steps.length - 1}
+                        disabled={
+                          index === steps.length - 1 ||
+                          (!index && steps[1]?.kind === "condition")
+                        }
                         onClick={() => move(index, index + 1)}
                       >
                         <ArrowDown />
                       </IconButton>
                       <IconButton
                         label={t("jobs.remove")}
-                        disabled={steps.length === 1}
+                        disabled={
+                          steps.length === 1 ||
+                          (!index && steps[1]?.kind === "condition")
+                        }
                         onClick={() =>
                           setSteps(
                             steps.filter((item) => item.key !== step.key),
@@ -216,31 +238,84 @@ export function WorkflowEditor({
                       </IconButton>
                     </div>
                   </div>
-                  <textarea
-                    aria-label={t("jobs.step", { number: String(index + 1) })}
-                    rows={3}
-                    className={
-                      field + " field-sizing-content max-h-48 min-h-20 resize-y"
-                    }
-                    placeholder={t("jobs.prompt")}
-                    required
-                    maxLength={workflowLimits.prompt}
-                    value={step.prompt}
-                    onChange={(event) =>
-                      patch(step.key, { prompt: event.target.value })
-                    }
-                  />
-                  <label className="flex w-fit items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
-                      className="accent-accent"
-                      checked={step.approval}
-                      onChange={(event) =>
-                        patch(step.key, { approval: event.target.checked })
-                      }
-                    />
-                    {t("jobs.gate")}
-                  </label>
+                  {step.kind === "condition" ? (
+                    <label className={caption}>
+                      {t("jobs.conditionRule")}
+                      <select
+                        className={field}
+                        value={step.prompt}
+                        onChange={(event) =>
+                          patch(step.key, { prompt: event.target.value })
+                        }
+                      >
+                        {conditions.map((condition) => (
+                          <option key={condition} value={condition}>
+                            {t(`jobs.${condition}`)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <>
+                      <Owner
+                        assignments={assignments}
+                        locations={locations}
+                        optional={!step.agentId}
+                        value={step.agentId}
+                        project={step.project}
+                        onProject={(project) => patch(step.key, { project })}
+                        onChange={(agentId) =>
+                          patch(step.key, {
+                            agentId,
+                            project: locations.projects.includes(step.project)
+                              ? step.project
+                              : "",
+                          })
+                        }
+                      />
+                      <textarea
+                        aria-label={t("jobs.step", {
+                          number: String(index + 1),
+                        })}
+                        rows={3}
+                        className={
+                          field +
+                          " field-sizing-content max-h-48 min-h-20 resize-y" +
+                          (step.kind === "script" ? " font-mono text-sm" : "")
+                        }
+                        placeholder={t(
+                          step.kind === "script"
+                            ? "jobs.scriptPlaceholder"
+                            : "jobs.prompt",
+                        )}
+                        required
+                        maxLength={workflowLimits.prompt}
+                        value={step.prompt}
+                        onChange={(event) =>
+                          patch(step.key, { prompt: event.target.value })
+                        }
+                      />
+                      {step.kind === "script" ? (
+                        <p className="text-xs leading-relaxed text-muted">
+                          {t("jobs.scriptHint")}
+                        </p>
+                      ) : (
+                        <label className="flex w-fit items-center gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            className="accent-accent"
+                            checked={step.approval}
+                            onChange={(event) =>
+                              patch(step.key, {
+                                approval: event.target.checked,
+                              })
+                            }
+                          />
+                          {t("jobs.gate")}
+                        </label>
+                      )}{" "}
+                    </>
+                  )}
                 </div>
               </div>
             );
@@ -316,10 +391,14 @@ export function WorkflowEditor({
             disabled={
               pending ||
               !name.trim() ||
-              steps.some((step) => !step.agentId || !step.prompt.trim())
+              steps.some(
+                (step) =>
+                  (step.kind !== "condition" && !step.agentId) ||
+                  !step.prompt.trim(),
+              )
             }
           >
-            {t("jobs.save")}
+            {t(scripts ? "jobs.allowScripts" : "jobs.save")}
           </Button>
         </footer>
       </form>

@@ -4,9 +4,22 @@ import type { RunWorkspace } from "../../workspace/agent-workspace";
 export function claudePermissions(
   workspace: RunWorkspace,
   tempDirectory: string,
+  searchPath?: string,
 ) {
   // Scope attachment reads to the copies selected for this conversation.
   const shared = workspace.sharedDirectory ? [workspace.sharedDirectory] : [];
+  const files = workspace.readableFiles ?? [];
+  const metadata = !workspace.fullAccess && workspace.worktree?.gitDirectory;
+  // The macOS /usr/bin/git shim needs xcode-select outside the sandbox.
+  // Allow the Git executable directly without exposing the developer tree.
+  const gitBins =
+    metadata && process.platform === "darwin"
+      ? [
+          "/Library/Developer/CommandLineTools/usr/bin",
+          "/Applications/Xcode.app/Contents/Developer/usr/bin",
+        ]
+      : [];
+  const readPaths = metadata ? [...files, metadata] : files;
   const readOnly = workspace.readOnly || workspace.consultation;
   const interactive = workspace.automatic === false && !readOnly;
   const sandbox = {
@@ -21,13 +34,13 @@ export function claudePermissions(
           denyRead: ["/"],
           allowWrite: [tempDirectory, ...(readOnly ? [] : shared)],
           denyWrite: [
-            ...(workspace.readableFiles ?? []),
+            ...readPaths,
             ...(readOnly ? [workspace.directory, ...shared] : []),
           ],
           allowRead: [
             workspace.directory,
             ...shared,
-            ...(workspace.readableFiles ?? []),
+            ...readPaths,
             tempDirectory,
             "/dev/fd",
             "/bin",
@@ -43,10 +56,10 @@ export function claudePermissions(
             "/dev/random",
             "/opt/homebrew/bin",
             "/opt/homebrew/Cellar",
+            ...gitBins.map((bin) => bin + "/git"),
           ],
         },
   };
-  const files = workspace.readableFiles ?? [];
   const readRules = files.map(
     (file) => "Read(//" + file.replaceAll("\\", "/").replace(/^\//, "") + ")",
   );
@@ -54,6 +67,16 @@ export function claudePermissions(
     "--settings",
     JSON.stringify({
       sandbox,
+      ...(metadata && {
+        env: {
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_ATTR_NOSYSTEM: "1",
+          ...(gitBins.length && searchPath
+            ? { PATH: [...gitBins, searchPath].join(":") }
+            : {}),
+        },
+      }),
       disableAllHooks: true,
       permissions: {
         allow: readRules,

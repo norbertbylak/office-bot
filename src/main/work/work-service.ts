@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { RunStatus, SendRequest } from "#shared/chat/conversation";
 
 import type { WorkAnswer, WorkBoard, WorkCommand } from "#shared/work/board";
+import { isLocalStep } from "#shared/work/workflows";
 import { answerQuestion } from "#shared/work/decision";
 import type { Revision } from "#shared/work/revision";
 import {
@@ -33,7 +34,7 @@ import { WorkflowService } from "./workflows/workflow-service";
 export class WorkService {
   private readonly ticketService;
   private readonly execution;
-  private readonly workflowService;
+  readonly workflowService;
   readonly tickets;
   readonly flows;
   readonly runs;
@@ -156,7 +157,7 @@ export class WorkService {
           this.ticketService.queue(command.tickets);
           break;
         case "workflow":
-          this.workflowService.save(command, now);
+          this.workflowService.save(command, now, undefined, authorId !== null);
           break;
         case "cancel":
           return this.cancel(command.runId);
@@ -225,7 +226,10 @@ export class WorkService {
       });
       return ticket.chat.thread;
     }
-    return run.status === "working" ? run.chats.at(-1)?.thread : undefined;
+    const step = this.flows.get(run.flowId).steps[run.index];
+    return run.status === "working" && step && !isLocalStep(step)
+      ? run.chats.at(-1)?.thread
+      : undefined;
   }
 
   schedule(now: number) {
@@ -305,7 +309,7 @@ export class WorkService {
           now,
           request,
         );
-        if (answer.workflow.runNow)
+        if (answer.workflow.runNow && !this.flows.get(flow.id).needsReview)
           this.workflowService.control("run", flow, now);
       }
       return;

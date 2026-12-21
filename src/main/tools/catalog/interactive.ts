@@ -1,4 +1,4 @@
-import { schedules } from "#shared/work/workflows";
+import { schedules, stepKinds } from "#shared/work/workflows";
 import { providerIds } from "#shared/chat/providers";
 import { avatarModels } from "#shared/office/avatars";
 import { catalog } from "#shared/office/progress";
@@ -7,12 +7,16 @@ import { z } from "zod";
 
 import { id, optionalText, page, text, tool } from "./definition";
 
-const step = z.strictObject({
+const agentStep = z.strictObject({
   agentId: text,
   project: text,
   prompt: text,
   approval: z.boolean(),
 });
+const step = z.union([
+  agentStep,
+  agentStep.extend({ kind: z.enum(stepKinds) }),
+]);
 export const workflow = z.strictObject({
   name: text,
   schedule: z.enum(schedules),

@@ -72,6 +72,49 @@ it("blocks side effects outside the assigned mode at the CLI boundary", () => {
   ).toThrow();
 });
 
+it("round-trips agent and local steps for every chat role while keeping state writes inside workflows", () => {
+  const agent = {
+    agentId: "lead",
+    project: "@private",
+    prompt: "Review",
+    approval: false,
+  };
+  const workflow = {
+    name: "Review",
+    schedule: "manual",
+    minutes: 5,
+    time: "09:00",
+    enabled: false,
+    runNow: false,
+    steps: [
+      { ...agent, kind: "script", prompt: "echo 1" },
+      { ...agent, kind: "condition", prompt: "changed" },
+      { ...agent, kind: "agent" },
+    ],
+  };
+  const chat = {
+    reply: "Ready",
+    memories: [],
+    tickets: [],
+    approvalTitle: null,
+    tool: null,
+    workflow,
+  };
+  const tool = { name: "set_workflow_state", key: "cursor", value: "1" };
+  for (const format of [answerFormats.chat, answerFormats.manager]) {
+    expect(format.parse(chat).workflow).toEqual(workflow);
+    expect(() => format.parse({ ...chat, workflow: null, tool })).toThrow();
+  }
+  expect(
+    answerFormats.workflow.parse({
+      reply: "Ready",
+      outcome: "done",
+      tickets: [],
+      tool,
+    }).tool,
+  ).toEqual(tool);
+});
+
 it("keeps vendor-specific effort fields and speed tiers while ignoring hidden and invalid models", () => {
   const common = { displayName: "Example", defaultReasoningEffort: "high" };
   const codex = {

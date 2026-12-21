@@ -100,7 +100,7 @@ export class WorkspaceStore {
   }
 
   prepareRemoval(id: string) {
-    if (this.busyAgents().has(id) || this.access.consulting(id))
+    if (this.busyAgents().has(id) || this.access.inUse(id))
       return "busy" as const;
     return prepareAgentRemoval(this.db, this.work, this.savedOffice(), id);
   }
@@ -340,6 +340,7 @@ export class WorkspaceStore {
         const ticket = this.work.tickets.get(job.ticket.id);
         this.work.tickets.save({
           ...ticket,
+          worktreeProject: null,
           chat: {
             agentId: request.agentId,
             thread: request.thread,

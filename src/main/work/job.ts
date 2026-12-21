@@ -29,9 +29,18 @@ export interface WorkflowJob extends ChatAddress {
 
 export type Job = TicketJob | WorkflowJob;
 
-// A directed owner comment is an assignment with a message. Later notes
-// and pauses keep it pending. A worker reply, handoff or question ends it.
 function assignmentMessage(ticket: Ticket) {
+  if (ticket.messageAt === null) return;
+  if (ticket.messageAt !== undefined) {
+    return ticket.activity?.find(
+      (entry) =>
+        entry.at === ticket.messageAt &&
+        entry.toId === ticket.agentId &&
+        entry.kind === "assignment",
+    );
+  }
+  // Older tickets tracked pending messages only through the timeline.
+  // An explicit null above means the message has already been consumed.
   const entry = ticket.activity?.findLast(
     ({ kind }) => kind !== "comment" && kind !== "pause",
   );
@@ -111,12 +120,17 @@ export function stepTitle({ flow, run }: WorkflowJob) {
 }
 
 export function previousOutput({ flow, run }: WorkflowJob) {
-  const previous = flow.steps[run.index - 1];
+  const previous = flow.steps
+    .slice(0, run.index)
+    .reverse()
+    .find((step) => step.kind !== "condition");
   if (!previous) return undefined;
   // Active workflows cannot be edited. A gated step advances only when
   // WorkService accepts the user's approval of this exact revision.
   return {
-    agentId: previous.agentId,
+    ...(previous.kind === "script"
+      ? { source: "script" }
+      : { agentId: previous.agentId }),
     text: run.summary,
     approvedByUser: previous.approval,
   };

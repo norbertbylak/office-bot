@@ -37,6 +37,11 @@ export const collaboration = [
     { keys: z.array(text) },
   ),
   tool(
+    "attach_files",
+    "Copy deliverables from this workspace's Shared folder to a ticket, including your own assignment. Use paths relative to Shared. Existing equal copies are reused.",
+    { key: text, paths: z.array(text) },
+  ),
+  tool(
     "comment_ticket",
     "Add a note to another ticket. Your own assignment receives your final reply automatically.",
     { key: text, text },
