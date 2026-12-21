@@ -4,7 +4,7 @@ import type { ComponentPropsWithRef } from "react";
 type NativeButtonProps = ComponentPropsWithRef<"button">;
 
 interface ButtonProps extends NativeButtonProps {
-  tone?: "neutral" | "primary";
+  tone?: "neutral" | "primary" | "ghost";
   pill?: boolean;
 }
 
@@ -19,6 +19,7 @@ const base =
 const tones = {
   neutral: "bg-raised text-ink hover:bg-hover",
   primary: "bg-ink text-panel hover:bg-white",
+  ghost: "text-muted hover:bg-hover hover:text-ink",
 };
 
 export function Button({

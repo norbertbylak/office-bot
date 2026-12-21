@@ -469,6 +469,7 @@ function EditTicket({
           )}
           {saved?.status === "running" && (
             <Button
+              className="h-9"
               disabled={pending}
               onClick={() =>
                 submit({ type: "pauseTicket", current: revisionOf(saved) })
@@ -480,9 +481,9 @@ function EditTicket({
           )}
           {!locked && (
             <>
-              <button
-                type="button"
-                className="rounded-lg px-3 py-2 text-[13px] font-medium text-muted hover:bg-hover hover:text-ink"
+              <Button
+                tone="ghost"
+                className="h-9"
                 disabled={pending}
                 onClick={() => {
                   if (dirty) {
@@ -492,7 +493,7 @@ function EditTicket({
                 }}
               >
                 {t(dirty ? "jobs.discard" : "station.cancel")}
-              </button>
+              </Button>
               <Button
                 tone="primary"
                 type="submit"
@@ -505,6 +506,7 @@ function EditTicket({
                 <Button
                   type="submit"
                   value="done"
+                  className="h-9"
                   disabled={
                     disabled ||
                     invalid ||
