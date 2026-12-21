@@ -1,3 +1,4 @@
+import { MarkdownReply } from "../../shared/markdown/MarkdownReply";
 import { useCallback, useState } from "react";
 import { ConversationStamp } from "../../shared/work/ConversationStamp";
 import { MessageCircle, Plus, Search, X } from "lucide-react";
@@ -259,7 +260,7 @@ function HistoryLink({ row, ticket, onOpen }: HistoryLinkProps) {
         {conversation.last?.preview &&
           (ticket || title.startsWith("TASK-")) && (
             <span className="block truncate text-xs text-muted">
-              {conversation.last.preview}
+              <MarkdownReply inline text={conversation.last.preview} />
             </span>
           )}
         <span className="mt-0.5 flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted">

@@ -1,3 +1,4 @@
+import { MarkdownReply } from "../../../shared/markdown/MarkdownReply";
 import { CirclePause, Play } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { chatLimits } from "#shared/chat/conversation";
@@ -74,10 +75,11 @@ export function RecoveryNotice({
           title={step.detail}
         >
           <span className="text-muted">{t("jobs.lastAction")} · </span>
-          {step.kind !== "comment" &&
-            step.kind !== "summary" &&
-            t(`work.${step.kind}`) + " · "}
-          {step.detail}
+          {step.kind === "comment" || step.kind === "summary" ? (
+            <MarkdownReply inline text={step.detail} />
+          ) : (
+            t(`work.${step.kind}`) + " · " + step.detail
+          )}
         </p>
       )}
       {review && chat && member && (

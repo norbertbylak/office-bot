@@ -1,3 +1,4 @@
+import { MarkdownReply } from "../../../shared/markdown/MarkdownReply";
 import { TicketFiles } from "./TicketFiles";
 import { ArrowRight, MessageCircleQuestion } from "lucide-react";
 import { TicketDiscussion } from "./TicketDiscussion";
@@ -67,9 +68,9 @@ export function TicketConsultation({
               {advisor?.agent.name ?? t("removal.deletedAgent")}
             </span>
           </div>
-          <p className="text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
-            {question.text}
-          </p>
+          <div className="text-sm leading-relaxed">
+            <MarkdownReply text={question.text} />
+          </div>
         </div>
         <p className="text-sm text-muted">
           {t("jobs.consultHint", {

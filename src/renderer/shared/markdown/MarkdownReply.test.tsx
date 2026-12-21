@@ -55,7 +55,7 @@ it("keeps web links external and parent paths inert when a CLI links to Shared",
         openTicket: () => {},
       }}
     >
-      <MarkdownReply text={text} linkOfficeReferences />
+      <MarkdownReply text={text} />
     </ReplyNavigation.Provider>,
   );
   expect(
@@ -80,6 +80,24 @@ it("keeps web links external and parent paths inert when a CLI links to Shared",
   expect(container.querySelector("a")?.href).toBe(
     "https://example.com/Shared/page",
   );
+});
+
+it("keeps formatting without nesting links or controls in a ticket button", () => {
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(
+    <button type="button">
+      <MarkdownReply
+        inline
+        text={
+          "**Read** [notes](https://example.com) in `TASK-1`\n\n```js\nrun()\n```"
+        }
+      />
+    </button>,
+  );
+  expect(container.querySelector("strong")?.textContent).toBe("Read");
+  expect(container.textContent).toContain("notes in TASK-1");
+  expect(container.textContent).toContain("run()");
+  expect(container.querySelector("a, button button, pre, p")).toBeNull();
 });
 
 it("resolves screenshot links against the Shared report and never escapes the workspace", () => {
@@ -117,7 +135,6 @@ it.each([
         <MarkdownReply
           text={text}
           mentions={[{ start, agentId: "dev", name: "Adam" }]}
-          linkOfficeReferences
         />
       </Tooltip.Provider>,
     );

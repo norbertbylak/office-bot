@@ -42,10 +42,12 @@ const removeFlow = "Delete the backlog review workflow.";
 const changeLanguage = "Switch to Polish.";
 const triage =
   "Improve the backlog title and description, assign it to QA and create a Chat quality goal for it.";
+const triageReply = "I assigned the test to Ada. It stays in the backlog.";
 const remove = "Delete TASK-7.";
 const proposal = "Suggest a team.";
 const hire = "Great, add those two new agents.";
 const question = "Ask Mira for a status update.";
+const invoiceFilters = ["1. Day of month", "15. Day of month", ">= 10", "= 10"];
 const statusReply = "Mira confirmed that the QA report is ready.";
 const discuss =
   "Discuss the title and description with Ada and create a ticket under Chat quality for my review before assignment.";
@@ -160,10 +162,11 @@ function installCLI() {
         },
       },
       [triage]: {
+        fragments: [triageReply, ""],
         answer: {
           ...chat,
           workflow: null,
-          reply: "I assigned the test to Ada. It stays in the backlog.",
+          reply: triageReply,
           tool: {
             name: "update_tickets",
             changes: [
@@ -206,6 +209,7 @@ function installCLI() {
         },
       },
       [streamPrompt]: {
+        summary: "Checked the **project instructions**.",
         reads: ["Agenda.md", "Notes.md"],
         fragments,
         answer: { ...chat, workflow: null, reply: fragments.join("") },
@@ -231,14 +235,14 @@ function installCLI() {
       },
       "TASK-1": {
         answer: {
-          reply: "Need currency",
+          reply: "Need an invoice filter",
           tickets: [],
           handoffTo: null,
           askAgentId: null,
           outcome: "blocked",
           question: {
-            text: "Which currency?",
-            suggestions: ["PLN", "EUR"],
+            text: "**Which invoice filter?**",
+            suggestions: invoiceFilters,
             requestType: "question",
             humanOnly: true,
           },
@@ -249,7 +253,7 @@ function installCLI() {
           tool: { name: "use_project", project: "office-bot" },
         },
         afterTool: {
-          reply: "Report in PLN is ready.",
+          reply: "Filtered report is ready.",
           tickets: [],
           handoffTo: null,
           askAgentId: null,
@@ -529,16 +533,21 @@ async function verify(page) {
   await page.mouse.move(400, 200);
   await page.keyboard.press("Escape");
   const stop = button("Stop");
-  const replies = page.getByRole("log").locator(".chat-markdown");
+  const log = page.getByRole("log");
+  const replies = log.locator(".chat-markdown:not(details *)");
+  const replyPreview = log
+    .getByRole("status")
+    .filter({ hasText: "Reply preview" });
   const first = fragments[0];
   const full = fragments.join("");
   await send(streamPrompt);
   await page.getByText(first, { exact: true }).waitFor();
   assert(await stop.isVisible());
   const activity = page.getByRole("log").locator("article").first();
-  const progress = activity.getByText("Checked the project instructions.", {
-    exact: true,
-  });
+  const progress = activity
+    .locator("strong")
+    .filter({ hasText: "project instructions" });
+  await replyPreview.waitFor();
   await progress.waitFor();
   assert.equal(await activity.getByText("private fixture data").count(), 0);
   await activity.screenshot({ path: join(output, "live.png") });
@@ -551,6 +560,7 @@ async function verify(page) {
   writeFileSync(join(root, "next-fragment"), "");
   await stop.waitFor({ state: "hidden" });
   await page.getByText(full, { exact: true }).waitFor();
+  assert.equal(await replyPreview.count(), 0);
   assert.equal(await progress.isVisible(), false);
   await activity.screenshot({ path: join(output, "complete.png") });
   await page.reload();
@@ -577,6 +587,7 @@ async function verify(page) {
   await page.getByText(first, { exact: true }).waitFor();
   await stop.press("Enter");
   await page.getByText("Stopped.", { exact: true }).waitFor();
+  assert.equal(await replyPreview.count(), 0);
   await page.reload();
   await page.getByText("Stopped.", { exact: true }).waitFor();
   assert.deepEqual(await replies.allTextContents(), [full, first]);
@@ -599,6 +610,31 @@ async function verify(page) {
   } finally {
     db.close();
   }
+  // Sending from history must reveal the new turn. Later deltas must leave
+  // the user free to read older messages.
+  await send(
+    Array.from({ length: 60 }, (_, i) => "Agenda item " + (i + 1)).join("\n"),
+  );
+  await log.getByText("Session reply", { exact: true }).waitFor();
+  const scrollUp = async () => {
+    await log.hover();
+    await page.mouse.wheel(0, -900);
+    await page.waitForFunction(
+      () => document.querySelector('[role="log"]').scrollTop < -300,
+    );
+  };
+  await scrollUp();
+  await composer.fill(streamPrompt);
+  await button("Send message").click();
+  await replyPreview.waitFor();
+  assert.equal(await log.evaluate((element) => element.scrollTop), 0);
+  await capture("chat-sent");
+  await scrollUp();
+  writeFileSync(join(root, "next-fragment"), "");
+  await log.getByText(first + fragments[1], { exact: true }).waitFor();
+  assert(await log.evaluate((element) => element.scrollTop < -300));
+  await stop.click();
+  await stop.waitFor({ state: "hidden" });
   await button("New conversation").click();
   await replies.first().waitFor({ state: "detached" });
   await send(proposal);
@@ -1015,20 +1051,40 @@ async function verify(page) {
   await page.getByRole("option", { name: "To do", exact: true }).click();
   await button("Queue ticket").click();
   const questionRow = page.getByRole("button", {
-    name: /TASK-1.*Which currency/,
+    name: /TASK-1.*Which invoice filter/,
   });
+  await questionRow
+    .locator("strong")
+    .filter({ hasText: "Which invoice filter?" })
+    .waitFor();
   await questionRow.click();
+  await page
+    .getByRole("dialog")
+    .locator("strong")
+    .filter({ hasText: "Which invoice filter?" })
+    .waitFor();
   assert(await button("Send answer").isDisabled());
   await field("Your answer").fill("@Mir");
   await page.getByRole("option", { name: /Mira/ }).waitFor();
   await field("Your answer").press("Enter");
   assert.equal(await field("Your answer").inputValue(), "@Mira ");
   await field("Your answer").clear();
-  await button("PLN").click();
+  // Markdown used to strip list numbers and the leading comparison operator.
+  const suggestions = page.getByRole("group", { name: "Suggested answers" });
+  for (const name of invoiceFilters) {
+    const option = suggestions.getByRole("button", { name, exact: true });
+    assert.equal(await option.innerText(), name);
+  }
+  const date = button("15. Day of month");
+  await date.press("Space");
+  assert.equal(await date.getAttribute("aria-pressed"), "true");
+  await date.press("Space");
+  assert(await button("Send answer").isDisabled());
+  await button(">= 10").click();
   await field("Your answer").fill("Include delivery");
   await page.keyboard.press("Escape");
   await questionRow.click();
-  assert.equal(await button("PLN").getAttribute("aria-pressed"), "true");
+  assert.equal(await button(">= 10").getAttribute("aria-pressed"), "true");
   assert.equal(await field("Your answer").inputValue(), "Include delivery");
   await capture("21-restored-answer");
   const ticket = (id) =>
@@ -1039,11 +1095,11 @@ async function verify(page) {
     );
   const waiting = await ticket(1);
   await button("Open conversation · Mira").click();
-  await page.getByText("Need currency", { exact: true }).waitFor();
+  await page.getByText("Need an invoice filter", { exact: true }).waitFor();
   await workingFolder("Agent folder").click();
   await add.click();
   await workingFolder("office-bot").waitFor();
-  await page.getByText("Need currency", { exact: true }).waitFor();
+  await page.getByText("Need an invoice filter", { exact: true }).waitFor();
   await capture("21-connected");
   await workingFolder("office-bot").click();
   await button("Agent folder").click();
@@ -1058,11 +1114,12 @@ async function verify(page) {
   assert.equal(await button("View result").count(), 0);
   await field("Find by ID, title or description").clear();
   await button("View result").click();
-  await page.getByText("Report in PLN is ready.", { exact: true }).waitFor();
+  await page.getByText("Filtered report is ready.", { exact: true }).waitFor();
   const resumed = await ticket(1);
+  assert.equal(resumed.questions[0].reply.choice, ">= 10");
   assert.equal(resumed.chat.thread, waiting.chat.thread);
   assert(resumed.chat.project.endsWith("/office-bot"));
-  await page.getByText("Need currency", { exact: true }).waitFor();
+  await page.getByText("Need an invoice filter", { exact: true }).waitFor();
   const transcript = page.getByRole("log");
   assert.equal(
     await transcript.getByRole("button", { name: /TASK-1.*Invoice/ }).count(),
@@ -1073,13 +1130,14 @@ async function verify(page) {
     transcriptText,
     /TASK-1 · Invoice|Prepare a report in office-bot/,
   );
-  assert.match(transcriptText, /PLN\s+Include delivery/);
+  assert.match(transcriptText, />= 10\s+Include delivery/);
   await capture("22-result");
   await transcript.getByRole("button", { name: /TASK-1.*Invoice/ }).click();
   const answered = page.getByRole("dialog");
+  await answered.getByText(">= 10", { exact: true }).waitFor();
   await answered.getByText("Include delivery", { exact: true }).waitFor();
   assert.equal(
-    await answered.getByText("Which currency?", { exact: true }).count(),
+    await answered.getByText("Which invoice filter?", { exact: true }).count(),
     1,
   );
   await field("Add comment").waitFor();
@@ -1408,10 +1466,18 @@ async function verify(page) {
   await button("New conversation").click();
   await page.getByText("Chat with Mira", { exact: true }).waitFor();
   await send(triage);
+  await log.getByText(triageReply, { exact: true }).waitFor();
+  assert(await replyPreview.isVisible());
+  assert(await stop.isVisible());
+  assert.equal((await ticket(7)).title, "Test");
+  await capture("32-preview");
+  writeFileSync(join(root, "next-fragment"), "");
   const updated = page.getByRole("button", {
     name: /Test chat recovery.*TASK-7.*Backlog.*Ada/,
   });
   await updated.waitFor();
+  assert.equal(await replyPreview.count(), 0);
+  assert.equal(await stop.count(), 0);
   await capture("32-updated");
   await updated.click();
   assert.equal(

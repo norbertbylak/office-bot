@@ -41,7 +41,7 @@ export function TicketReport({ ticket, assignments, disabled }: ReportProps) {
           <span className="shrink-0 text-muted">{t("jobs.reportSent")}</span>
           {person}
           <span className="min-w-0 flex-1 truncate text-muted group-open:invisible">
-            {report.text}
+            <MarkdownReply inline text={report.text} />
           </span>
           <ChevronDown
             size={14}
@@ -49,7 +49,7 @@ export function TicketReport({ ticket, assignments, disabled }: ReportProps) {
           />
         </summary>
         <div className="mt-2 max-h-60 overflow-y-auto">
-          <MarkdownReply text={report.text} linkOfficeReferences />
+          <MarkdownReply text={report.text} />
         </div>
       </details>
     );

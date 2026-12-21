@@ -1,9 +1,6 @@
 import { officeOwnerId } from "#shared/office/team";
 import { canMessageAgent, messageRecipient } from "#shared/work/decision";
-import {
-  MentionText,
-  useMentionText,
-} from "../../../shared/mentions/MentionText";
+import { useMentionText } from "../../../shared/mentions/MentionText";
 import { useId, type ReactNode } from "react";
 import { TicketReport } from "../../../shared/work/TicketReport";
 import { ArrowRight, CheckCircle2, CirclePause, UserRound } from "lucide-react";
@@ -72,11 +69,7 @@ export function ConsultationNote({ assignments, question }: ConsultationProps) {
           { name },
         )}
       </p>
-      {consultation.reason && (
-        <p className="whitespace-pre-wrap wrap-anywhere">
-          {consultation.reason}
-        </p>
-      )}
+      {consultation.reason && <MarkdownReply text={consultation.reason} />}
     </div>
   );
 }
@@ -156,11 +149,7 @@ function Entry({
         </div>
         {entry.text && (
           <div className="mt-1 text-[13px] leading-relaxed wrap-anywhere">
-            <MarkdownReply
-              text={entry.text}
-              mentions={activity?.mentions}
-              linkOfficeReferences
-            />
+            <MarkdownReply text={entry.text} mentions={activity?.mentions} />
           </div>
         )}
         {children}
@@ -174,7 +163,7 @@ function Entry({
                 : t("desk.sender")}
             </p>
             {question.reply.choice && (
-              <p className="font-medium text-accent wrap-anywhere">
+              <p className="font-medium whitespace-pre-wrap text-accent wrap-anywhere">
                 {label(question, question.reply.choice)}
               </p>
             )}
@@ -182,12 +171,10 @@ function Entry({
               <TicketFiles owner={ticketId} files={question.reply.files} />
             )}
             {question.reply.comment && (
-              <p className="whitespace-pre-wrap wrap-anywhere">
-                <MentionText
-                  text={question.reply.comment}
-                  mentions={question.reply.mentions}
-                />
-              </p>
+              <MarkdownReply
+                text={question.reply.comment}
+                mentions={question.reply.mentions}
+              />
             )}
           </div>
         )}

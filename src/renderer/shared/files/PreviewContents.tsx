@@ -42,7 +42,7 @@ export function PreviewContents({ preview, path }: PreviewContentsProps) {
           path ? { FilePreview: SharedFilePreview, documentPath: path } : null
         }
       >
-        <MarkdownReply text={preview.content} />
+        <MarkdownReply text={preview.content} linkOfficeReferences={false} />
       </ReplyNavigation.Provider>
     );
   }

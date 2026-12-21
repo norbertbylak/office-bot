@@ -26,27 +26,40 @@ const components: Components = {
 
 interface MarkdownReplyProps extends WithMentions {
   text: string;
+  inline?: boolean;
   linkOfficeReferences?: boolean;
 }
 
 export const MarkdownReply = memo(function MarkdownReply({
   text,
   mentions,
-  linkOfficeReferences,
+  inline = false,
+  linkOfficeReferences = !inline,
 }: MarkdownReplyProps) {
+  // Previews inside buttons and summaries must never add interactive children.
+  const Container = inline ? "span" : "div";
+
   return (
-    <div className="chat-markdown min-w-0 wrap-anywhere">
+    <Container
+      className={inline ? undefined : "chat-markdown min-w-0 wrap-anywhere"}
+    >
       <Markdown
         remarkPlugins={[
           remarkGfm,
-          ...(mentions?.length ? [() => remarkMentions(text, mentions)] : []),
+          ...(!inline && mentions?.length
+            ? [() => remarkMentions(text, mentions)]
+            : []),
           ...(linkOfficeReferences ? [remarkReplyReferences] : []),
         ]}
-        rehypePlugins={[rehypeHighlight]}
+        allowedElements={
+          inline ? ["strong", "em", "del", "code", "img"] : undefined
+        }
+        unwrapDisallowed={inline}
+        rehypePlugins={inline ? [] : [rehypeHighlight]}
         components={components}
       >
         {text}
       </Markdown>
-    </div>
+    </Container>
   );
 });

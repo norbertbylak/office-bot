@@ -150,15 +150,9 @@ export function AnswerTicket({
                   </span>
                 )}
               </div>
-              {question.isOutput ? (
-                <div className="text-sm leading-relaxed">
-                  <MarkdownReply text={question.text} />
-                </div>
-              ) : (
-                <p className="text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
-                  {question.text}
-                </p>
-              )}
+              <div className="text-sm leading-relaxed">
+                <MarkdownReply text={question.text} />
+              </div>
               <ConsultationNote question={question} assignments={assignments} />
               {needsConfirmation && (
                 <div className="flex flex-wrap gap-2">
@@ -210,7 +204,9 @@ export function AnswerTicket({
                         {choice === option && (
                           <Check size={14} className="shrink-0" />
                         )}
-                        {label(question, option)}
+                        <span className="whitespace-pre-wrap">
+                          {label(question, option)}
+                        </span>
                       </button>
                     ))}
                 </div>
@@ -343,9 +339,9 @@ export function ApprovalStatus({
         <TicketFiles owner={ticket.id} files={ticket.files ?? []} />
         <TicketDiscussion ticket={ticket} assignments={assignments} />
         {ticket.note && (
-          <p className="text-sm whitespace-pre-wrap wrap-anywhere">
-            {ticket.note}
-          </p>
+          <div className="text-sm">
+            <MarkdownReply text={ticket.note} />
+          </div>
         )}
         {error && <WorkError />}
         <footer className="flex flex-wrap justify-between gap-2">

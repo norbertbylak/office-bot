@@ -1,3 +1,4 @@
+import { MarkdownReply } from "../../shared/markdown/MarkdownReply";
 import { officeOwnerId } from "#shared/office/team";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -343,17 +344,19 @@ export function Tickets({
                             )}
                             {question && (
                               <span className="mt-1 block truncate text-xs font-normal text-muted">
-                                {question.isOutput
-                                  ? [
-                                      t("jobs.approval"),
-                                      members.get(question.agentId)?.agent.name,
-                                      t("jobs.revision", {
-                                        number: String(outputVersion(item)),
-                                      }),
-                                    ]
-                                      .filter(Boolean)
-                                      .join(" · ")
-                                  : question.text}
+                                {question.isOutput ? (
+                                  [
+                                    t("jobs.approval"),
+                                    members.get(question.agentId)?.agent.name,
+                                    t("jobs.revision", {
+                                      number: String(outputVersion(item)),
+                                    }),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")
+                                ) : (
+                                  <MarkdownReply inline text={question.text} />
+                                )}
                               </span>
                             )}
                           </span>

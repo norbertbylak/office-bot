@@ -1,3 +1,4 @@
+import { MarkdownReply } from "../../shared/markdown/MarkdownReply";
 import { Pencil, Trash2 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -88,7 +89,7 @@ function MemoryRow({ memory, onSave }: MemoryRowProps) {
           </div>
         </form>
       ) : (
-        <p className="whitespace-pre-wrap wrap-anywhere">{memory.text}</p>
+        <MarkdownReply text={memory.text} />
       )}
       <details className="text-xs text-muted">
         <summary className="cursor-pointer">{t("live.source")}</summary>

@@ -496,6 +496,7 @@ export const en = {
     accessGranted: "Access granted",
     teamAdded: "Added to the team",
     working: "{{name}} is working",
+    replyPreview: "Reply preview · Work in progress",
     worked: "Worked for {{seconds}}s",
     activity: "Activity",
     session: "Started a session",
