@@ -56,7 +56,32 @@ interface EditorProps extends Pick<
   onClose: () => void;
 }
 
+interface EditProps extends EditorProps {
+  onOpenDependency: (ticket: Ticket) => void;
+}
+
 export function TicketEditor(props: EditorProps) {
+  const [path, setPath] = useState<Ticket[]>([]);
+  const linked = path.at(-1);
+
+  return (
+    <TicketDetails
+      key={linked?.id}
+      {...props}
+      item={linked ?? props.item}
+      onOpenDependency={(ticket) => setPath([...path, ticket])}
+      onClose={linked ? () => setPath(path.slice(0, -1)) : props.onClose}
+      onChat={(address) => {
+        props.onChat(address);
+        if (linked) {
+          props.onClose();
+        }
+      }}
+    />
+  );
+}
+
+function TicketDetails(props: EditProps) {
   const { board, assignments, onClose } = props;
   const item = props.item && "id" in props.item ? props.item : undefined;
   const live = item
@@ -106,13 +131,14 @@ export function TicketEditor(props: EditorProps) {
 function EditTicket({
   item: initial,
   onCreated,
+  onOpenDependency,
   Review,
   onClose,
   assignments,
   locations,
   board,
   onChat,
-}: EditorProps) {
+}: EditProps) {
   const { t } = useTranslation();
   const [folderError, setFolderError] = useState(false);
   const saved = initial && "id" in initial ? initial : undefined;
@@ -338,6 +364,7 @@ function EditTicket({
                 current={saved?.id}
                 project={project}
                 selected={dependencies}
+                onOpen={onOpenDependency}
                 onChange={(dependsOn) => patch({ dependsOn })}
                 disabled={disabled}
               />
