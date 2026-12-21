@@ -74,6 +74,8 @@ pnpm build
 pnpm start
 ```
 
+If `pnpm start` fails with `Error: Electron uninstall`, your npm or pnpm settings skipped the install scripts, for example through `ignore-scripts=true` in `~/.npmrc`. Run `pnpm exec install-electron` once to download Electron, then run `pnpm start` again.
+
 Open Office Bot, select **Continue** and name your workspace. Review **Agent access** before selecting **Open office**. [Setup and troubleshooting](docs/getting-started.md)
 
 > [!IMPORTANT]
