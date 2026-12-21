@@ -35,7 +35,7 @@ async function exists(path: string) {
 export interface TicketCheckout {
   directory: string;
   branch: string;
-  gitDirectory?: string;
+  gitDirectory: string;
 }
 
 // Only an explicitly connected repository root may produce a checkout.
@@ -62,6 +62,26 @@ export async function ticketCheckout(
     if (found) throw new Error("Missing worktree source");
     return;
   }
+  const common = async (directory: string) =>
+    realpath(
+      await git(
+        directory,
+        ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        signal,
+      ),
+    );
+  const gitDirectory = await common(project);
+
+  // A .git file can point anywhere. For a linked source, require the
+  // common repository to list the connected folder as a worktree too.
+  const registered =
+    gitDirectory === join(project, ".git") ||
+    (basename(gitDirectory) === ".git" &&
+      (await git(project, ["worktree", "list", "--porcelain", "-z"], signal))
+        .split("\0")
+        .includes("worktree " + project));
+  if (!registered) throw new Error("Unregistered worktree source");
+
   if (!found) {
     // An empty repository has no revision to check out.
     if (!(await git(project, ["rev-parse", "--revs-only", "HEAD"], signal)))
@@ -80,25 +100,8 @@ export async function ticketCheckout(
     !(await exists(join(target, ".git")))
   )
     throw new Error("Invalid worktree");
-  const common = async (directory: string) =>
-    realpath(
-      await git(
-        directory,
-        ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-        signal,
-      ),
-    );
-  const gitDirectory = await common(project);
   if (gitDirectory !== (await common(target)))
     throw new Error("Worktree repository changed");
 
-  // A .git file can point anywhere. For a linked source, require the
-  // common repository to list the connected folder as a worktree too.
-  const registered =
-    gitDirectory === join(project, ".git") ||
-    (basename(gitDirectory) === ".git" &&
-      (await git(project, ["worktree", "list", "--porcelain", "-z"], signal))
-        .split("\0")
-        .includes("worktree " + project));
-  return { directory: target, branch, ...(registered && { gitDirectory }) };
+  return { directory: target, branch, gitDirectory };
 }

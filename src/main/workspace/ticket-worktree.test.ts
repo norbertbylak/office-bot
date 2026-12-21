@@ -1,5 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { it, expect } from "vitest";
 import { claudePermissions } from "../providers/claude/permissions";
@@ -182,21 +188,66 @@ it("keeps a follow-up in the non-Git project selected by use_project", async () 
   );
 });
 
-it("only grants external Git metadata to a registered linked source", async () => {
-  const { path } = setup();
+it("blocks an unregistered Git source before creating a branch, copying files or calling the provider", async () => {
+  const { path, store, work, dispatch, idle, provider } = setup();
+  const { root, project, git } = repository(path);
+  writeFileSync(join(project, "private.txt"), "outside the project");
+  git("add", ".");
+  git("commit", "-qm", "initial");
+  const unrelated = join(root, "unrelated");
+  mkdirSync(unrelated);
+  writeFileSync(
+    join(unrelated, ".git"),
+    "gitdir: " + join(project, ".git") + "\n",
+  );
+  store.addProject(
+    { agentId: "dev", project: store.access.current("dev") },
+    unrelated,
+  );
+  store.access.change({
+    kind: "execution",
+    capability: "fullAccess",
+    enabled: false,
+  });
+
+  dispatch.change({ type: "ticket", draft: { ...task, project: unrelated } });
+  await idle();
+
+  expect(provider).not.toHaveBeenCalled();
+  expect(work.tickets.get(1).status).toBe("blocked");
+  expect(git("branch", "--list", "office-bot/*")).toBe("");
+  expect(existsSync(join(root, "Worktrees"))).toBe(false);
+});
+
+it("rechecks the linked source registration before reopening an existing checkout", async () => {
+  const { path, store, work, dispatch, idle, provider, chat } = setup();
   const { root, project, git } = repository(path);
   git("commit", "--allow-empty", "-qm", "initial");
   const linked = join(root, "linked");
   git("worktree", "add", "-q", "-b", "linked", linked);
   const metadata = join(project, ".git");
-  expect((await ticketCheckout(root, linked, 1, true))?.gitDirectory).toBe(
-    metadata,
+  store.addProject(
+    { agentId: "dev", project: store.access.current("dev") },
+    linked,
   );
+  provider.mockResolvedValueOnce({ outcome: "done", reply: "Ready" });
+  dispatch.change({ type: "ticket", draft: { ...task, project: linked } });
+  await idle();
+  const tree = provider.mock.calls[0]![0].workspace.worktree;
+  expect(tree?.gitDirectory).toBe(metadata);
+  expect(await ticketCheckout(root, linked, 1, false)).toEqual(tree);
 
-  const unrelated = join(root, "unrelated");
-  mkdirSync(unrelated);
-  writeFileSync(join(unrelated, ".git"), "gitdir: " + metadata + "\n");
-  const tree = await ticketCheckout(root, unrelated, 2, true);
-  expect(tree).toBeDefined();
-  expect(tree?.gitDirectory).toBeUndefined();
+  git("worktree", "remove", linked);
+  mkdirSync(linked);
+  writeFileSync(join(linked, ".git"), "gitdir: " + metadata + "\n");
+  await expect(ticketCheckout(root, linked, 1, false)).rejects.toThrow(
+    "Unregistered worktree source",
+  );
+  chat.sendMessage({
+    ...work.tickets.get(1).chat!,
+    id: "after-unregister",
+    text: "Check again",
+  });
+  await idle();
+  expect(provider).toHaveBeenCalledTimes(1);
 });
