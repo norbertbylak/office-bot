@@ -204,7 +204,9 @@ export function AnswerTicket({
                         {choice === option && (
                           <Check size={14} className="shrink-0" />
                         )}
-                        <MarkdownReply inline text={label(question, option)} />
+                        <span className="whitespace-pre-wrap">
+                          {label(question, option)}
+                        </span>
                       </button>
                     ))}
                 </div>

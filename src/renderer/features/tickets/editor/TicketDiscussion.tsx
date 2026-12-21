@@ -163,11 +163,8 @@ function Entry({
                 : t("desk.sender")}
             </p>
             {question.reply.choice && (
-              <p className="font-medium text-accent wrap-anywhere">
-                <MarkdownReply
-                  inline
-                  text={label(question, question.reply.choice)}
-                />
+              <p className="font-medium whitespace-pre-wrap text-accent wrap-anywhere">
+                {label(question, question.reply.choice)}
               </p>
             )}
             {question.reply.files && (
