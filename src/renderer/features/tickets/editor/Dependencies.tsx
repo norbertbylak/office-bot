@@ -13,6 +13,7 @@ interface DependenciesProps {
   project: string | null;
   selected: number[];
   disabled: boolean;
+  onOpen: (ticket: Ticket) => void;
   onChange: (ids: number[]) => void;
 }
 
@@ -22,6 +23,7 @@ export function Dependencies({
   project,
   selected,
   disabled,
+  onOpen,
   onChange,
 }: DependenciesProps) {
   const { t } = useTranslation();
@@ -124,13 +126,19 @@ export function Dependencies({
         return (
           <div
             key={id}
-            className="flex items-center gap-2 rounded-xl bg-raised px-3 py-2"
+            className="flex items-center gap-2 rounded-xl bg-raised pr-3"
           >
-            <StageMark status={ticket?.status ?? "blocked"} />
-            <span className="font-mono text-muted">TASK-{id}</span>
-            <span className="flex-1 truncate" title={ticket?.title}>
-              {ticket?.title}
-            </span>
+            <button
+              type="button"
+              disabled={!ticket}
+              onClick={() => ticket && onOpen(ticket)}
+              title={ticket?.title}
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-3 text-left enabled:hover:bg-hover enabled:hover:underline disabled:text-muted"
+            >
+              <StageMark status={ticket?.status ?? "blocked"} />
+              <span className="shrink-0 font-mono text-accent">TASK-{id}</span>
+              <span className="truncate">{ticket?.title}</span>
+            </button>
             {!disabled && (
               <button
                 type="button"

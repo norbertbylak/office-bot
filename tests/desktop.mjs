@@ -1237,6 +1237,17 @@ async function verify(page) {
     .press("Enter");
   await capture("26-picker");
   await page.keyboard.press("Escape");
+  // Opening a dependency must not submit or reset the new ticket.
+  const dependency = goalDialog.getByRole("button", {
+    name: /TASK-4.*Verify streaming/,
+  });
+  const releaseDraft = await description.inputValue();
+  await dependency.press("Enter");
+  await page.getByRole("dialog", { name: "TASK-4", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await field("Title").inputValue(), "Publish release notes");
+  assert.equal(await description.inputValue(), releaseDraft);
+  await button("Remove TASK-4").waitFor();
   await button("Create ticket").click();
   await choice("Goal").getByText("All goals").waitFor();
   assert((await ticket(4)).goalId);
@@ -1250,6 +1261,11 @@ async function verify(page) {
   await button("@Ada").waitFor();
   const note = field("Add comment");
   assert(await button("Add comment").isDisabled());
+  await note.fill("Include the shortcuts");
+  await dependency.click();
+  await page.getByRole("dialog", { name: "TASK-4", exact: true }).waitFor();
+  await button("Close").click();
+  assert.equal(await note.inputValue(), "Include the shortcuts");
   await note.fill("Include the shortcuts, @");
   await page.getByRole("option", { name: /Theo/ }).waitFor();
   await capture("27-mentions");
