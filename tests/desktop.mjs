@@ -361,7 +361,7 @@ function installCLI() {
       },
       [proposal]: {
         answer: { ...chat, workflow: null, reply: table },
-        delay: 3500,
+        fragments: [table, ""],
       },
       [hire]: {
         answer: {
@@ -639,7 +639,6 @@ async function verify(page) {
   await replies.first().waitFor({ state: "detached" });
   await send(proposal);
   await button("Stop").waitFor();
-  await page.waitForTimeout(1200);
   await capture("01-working");
   await page.getByRole("table").waitFor();
   const narrow = await measure();
@@ -653,14 +652,20 @@ async function verify(page) {
     (width) => document.querySelector("table").clientWidth > width + 120,
     narrow.width,
   );
-  const wide = await measure();
+  // Keep the proposal streaming until the canvas has caught up with the chat.
+  // Otherwise the temporary Finished badge can expire during a slow resize.
+  await page.waitForFunction(() => {
+    const surface = document.querySelector('[role="application"]');
+    const canvas = surface.getBoundingClientRect();
+    const drawing = surface.querySelector("canvas").getBoundingClientRect();
+    return Math.abs(drawing.width - canvas.width) <= 1;
+  });
+  writeFileSync(join(root, "next-fragment"), "");
   // The desk used to disappear off the right edge after resizing the chat.
   await page.waitForFunction(() => {
     const canvas = document
       .querySelector('[role="application"]')
       .getBoundingClientRect();
-    const drawing = document.querySelector("canvas").getBoundingClientRect();
-    if (Math.abs(drawing.width - canvas.width) > 1) return false;
     const label = document
       .querySelector('[aria-label="Mira · Finished"]')
       ?.getBoundingClientRect();
@@ -671,6 +676,7 @@ async function verify(page) {
         canvas.width * 0.2
     );
   });
+  const wide = await measure();
   await capture("03-wide");
   for (const size of [narrow, wide]) {
     assert.deepEqual(size.lines, [1, 1, 1], "A short word split across lines");
