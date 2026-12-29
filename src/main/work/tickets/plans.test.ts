@@ -444,12 +444,27 @@ it("shares owner guidance on the plan with the next worker and its planning conv
   chat.sendMessage({ ...address, thread, text: "Progress?", id: "follow" });
   await idle();
   expect(provider).toHaveBeenCalledTimes(2);
-  for (const [turn] of provider.mock.calls) {
-    const context: unknown = JSON.parse(turn.prompt.split("\n").at(-1)!);
+  const [worker, planner] = provider.mock.calls.map(([turn]): unknown =>
+    JSON.parse(turn.prompt.split("\n").at(-1)!),
+  );
+  for (const context of [worker, planner]) {
     expect(context).toMatchObject({
       work: { guidance: [{ text: "Use teal", key: "TASK-1" }] },
     });
   }
+  // The worker has no board index. The planner needs the pending description
+  // to apply the correction even when the ticket is already in the index.
+  expect(worker).toMatchObject({
+    work: {
+      planTickets: [{ key: "TASK-1", title: task.title }, { key: "TASK-2" }],
+      details: [{ key: "TASK-2", title: "Apply" }],
+    },
+  });
+  expect(worker).not.toHaveProperty("work.planTickets.1.title");
+  expect(planner).toHaveProperty("work.planTickets", [
+    { key: "TASK-1", description: task.description },
+    { key: "TASK-2" },
+  ]);
   expect(
     store.conversations.history().find((row) => row.agentId === "dev")
       ?.planThread,

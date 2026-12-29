@@ -316,7 +316,7 @@ if (args.includes("status")) {
         if (owner) ticket.agentId = owner.id;
       }
       const answered = context?.work?.details?.some((ticket) =>
-        ticket.questions.some((question) => question.reply),
+        ticket.questions?.some((question) => question.reply),
       );
       const itemId = randomUUID();
       const finish = () => {

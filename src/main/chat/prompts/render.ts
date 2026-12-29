@@ -1,3 +1,4 @@
+import type { Provider } from "#shared/chat/providers";
 import { profileLimits } from "#shared/office/team";
 import {
   recommendations,
@@ -10,6 +11,8 @@ import { workflowLimits } from "#shared/work/workflows";
 import type { Job } from "../../work/job";
 import repair from "./repair.md?raw";
 import base from "./agent.md?raw";
+import workspace from "./workspace.md?raw";
+import provider from "./provider.md?raw";
 import board from "./board.md?raw";
 import tools from "./tools.md?raw";
 import team from "./team.md?raw";
@@ -46,18 +49,20 @@ const hiring = [
     .join("\n"),
 ];
 
+const agent = [base, workspace];
+const interactive = [...agent, chat, projects, tools, board];
 const sections = {
   repair: [repair],
-  chat: [chat, projects, tools, board, team, tickets, automation],
-  manager: [chat, projects, tools, board, ...hiring, tickets, automation],
-  peer: [peer],
-  delegated: [delegated, ...hiring],
-  report: [report, tickets],
-  ticket: [automatic, projects, ticket, question, tickets, board],
-  consultation: [consultation],
-  revision: [automatic, revision, question, approval],
-  workflow: [automatic, workflow, tickets, board],
-  approval: [automatic, workflow, approval],
+  chat: [...interactive, team, tickets, automation],
+  manager: [...interactive, ...hiring, tickets, automation],
+  peer: [...agent, peer],
+  delegated: [base, delegated, ...hiring],
+  report: [...agent, report, tickets],
+  ticket: [...agent, automatic, projects, ticket, question, tickets, board],
+  consultation: [...agent, consultation],
+  revision: [...agent, automatic, revision, question, approval],
+  workflow: [...agent, automatic, workflow, tickets, board],
+  approval: [...agent, automatic, workflow, approval],
 } satisfies Record<PromptMode, string[]>;
 
 const limits: Record<string, number> = {
@@ -70,7 +75,7 @@ const limits: Record<string, number> = {
 const instructions = new Map(
   Object.entries(sections).map(([mode, parts]) => [
     mode,
-    [base, ...parts]
+    parts
       .map((section) => section.trim())
       .join("\n\n")
       .replace(/{{(\w+)}}/g, (_, key: string) => {
@@ -81,6 +86,17 @@ const instructions = new Map(
   ]),
 );
 
-export function renderPrompt(mode: PromptMode, context: object) {
-  return instructions.get(mode) + "\n\n" + JSON.stringify(context);
+export function renderPrompt(
+  mode: PromptMode,
+  context: {
+    cli?: { provider: Provider; providerTools: boolean };
+    [key: string]: unknown;
+  },
+) {
+  const nativeTools = context.cli?.providerTools
+    ? provider.trim() + "\n\n"
+    : "";
+  return (
+    instructions.get(mode) + "\n\n" + nativeTools + JSON.stringify(context)
+  );
 }

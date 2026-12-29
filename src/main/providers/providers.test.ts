@@ -216,8 +216,9 @@ cli.each(["codex", "claude"] as const)(
       reply: "Session reply",
     });
     const id = bind.mock.calls[0]![0];
+    const followUp = 'Check the current folder.\n{"user":"line two"}';
     await expect(
-      send("hello", { ...options, sessionId: id }),
+      send(followUp, { ...options, sessionId: id }),
     ).resolves.toMatchObject({
       reply: "Session reply",
     });
@@ -242,6 +243,7 @@ cli.each(["codex", "claude"] as const)(
       });
       expect(logged).toMatchObject({
         params: {
+          input: [{ type: "text", text: followUp }],
           outputSchema: answerFormats.chat.schema,
           threadId: id,
           model: model.id,
@@ -261,6 +263,9 @@ cli.each(["codex", "claude"] as const)(
         detail: "Checked the project instructions.",
       });
     } else {
+      expect(logged.input).toMatchObject({
+        message: { content: [{ type: "text", text: followUp }] },
+      });
       const { args } = logged;
       expect(JSON.parse(args[args.indexOf("--json-schema") + 1]!)).toEqual(
         answerFormats.chat.schema,

@@ -1,0 +1,1 @@
+Use native CLI skills and tools where relevant. recommendedTools are suggestions. For missing integrations offer a fallback and direct setup to the selected CLI. Use browser or desktop automation only when available in this session. Identify untested behavior.

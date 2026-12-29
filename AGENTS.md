@@ -8,6 +8,7 @@ Office Bot is an Electron desktop workspace for AI teams. It runs local CLI prov
 - Delegate execution capabilities to the selected CLI, including browser and desktop automation. Keep drivers, installation, OS permissions and tool discovery with the provider and its tools. Do not promise that a desktop app feature is available in a CLI session.
 - The selected CLI owns its native skills, plugins, MCP servers, connectors, authentication and credentials. Direct users to that CLI for setup. Never install or configure provider extensions, edit CLI settings, collect tokens or build a parallel connector manager.
 - Let the CLI expose its available tools within the effective workspace policy. A recommendation is never proof of availability or authorization. Keep restricted runs isolated and preserve provider approval requirements. See [agent execution](docs/agent-execution.md#provider-boundary).
+- When changing agent behavior, inspect the [actual input to Codex and Claude Code](docs/agent-execution.md#cli-input-per-turn) on a disposable task, including the response schema. For each new instruction or field, name the decision it changes and try the task without it. Keep only general rules and data the current mode needs. Avoid repeating schema descriptions, CLI defaults or examples tailored to an eval.
 
 ## Code ownership
 

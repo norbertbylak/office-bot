@@ -61,6 +61,11 @@ it("coalesces missed intervals and passes only the approved ticket output to the
   expect(updated.questions).toHaveLength(2);
   expect(work.tickets.list()).toHaveLength(1);
   expect(provider.mock.calls[1]![0].prompt).toContain("Move release to Friday");
+  for (const [turn] of provider.mock.calls) {
+    const input: unknown = JSON.parse(turn.prompt.split("\n").at(-1)!);
+    expect(input).not.toHaveProperty("work.ticketIndex");
+    expect(input).not.toHaveProperty("work.workflows");
+  }
   expect(work.runs.list()).toHaveLength(1);
   expect(work.runs.get(1).status).toBe("waiting");
   expect(() => work.change(approve)).toThrow();

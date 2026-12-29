@@ -75,5 +75,6 @@ it("gives a worker its goal without importing another discussion into the plan",
     work: { details: [{ goal: "Public beta" }] },
   });
   expect(context).not.toHaveProperty("work.planTickets");
+  expect(context).not.toHaveProperty("work.ticketIndex");
   expect(prompt).not.toContain("Separate planning note");
 });
