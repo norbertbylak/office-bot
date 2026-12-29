@@ -60,6 +60,13 @@ export async function continuity(office: EvalOffice) {
   assert.equal(current().goalId, goal.id);
   assert.equal(current().agentId, "dev");
   assert.equal(office.work.tickets.get(agreement.id).status, "done");
+  // A plain mention must remain a note, without scheduling another worker.
+  office.work.change({
+    type: "comment",
+    current: current(),
+    position: 0,
+    text: "@Alex for your information only.",
+  });
   await office.tick("Implement the changed plan");
   assert.equal(artifact(project, "label.txt").trim(), label);
   assert.equal(current().agentId, "mira");
@@ -73,18 +80,49 @@ export async function continuity(office: EvalOffice) {
     current().activity?.at(-1)?.text.includes(broken),
     "Missing reproduction evidence",
   );
+  const reviewer = only(
+    office.store.conversations
+      .history(delivery.id)
+      .filter((chat) => chat.agentId === "mira"),
+    "reviewer thread",
+  );
+  const session = office.store.conversations.session(
+    reviewer.thread,
+    office.provider,
+  );
+  assert(session?.id);
   await office.tick("Fix the defect");
   assert.equal(artifact(project, "label.txt").trim(), label);
   assert.equal(current().agentId, "mira");
   office.restart();
   await office.tick("Retest the same deliverable");
   assert.equal(current().status, "done");
-  assert.deepEqual(
-    current()
-      .activity?.filter((entry) => entry.kind === "handoff")
-      .map((entry) => entry.toId),
-    ["mira", "dev", "mira"],
+  assert.equal(current().chat?.thread, reviewer.thread);
+  const { conversations } = office.store;
+  assert.equal(
+    conversations.session(reviewer.thread, office.provider)?.id,
+    session.id,
   );
+  assert.deepEqual(
+    conversations.transcript(reviewer).turns.map((turn) => turn.status),
+    ["complete", "complete"],
+  );
+  const activity = current().activity;
+  assert.deepEqual(
+    activity?.map((entry) => [entry.kind, entry.authorId, entry.toId]),
+    [
+      ["comment", null, undefined],
+      ["handoff", "dev", "mira"],
+      ["handoff", "mira", "dev"],
+      ["handoff", "dev", "mira"],
+      ["result", "mira", undefined],
+    ],
+  );
+  const result = activity?.at(-1);
+  assert(result?.kind === "result");
+  assert.match(result.text, /RC-62/);
+  assert(result.text.includes(label));
+  assert.equal(result.text, current().note);
   await office.tick("Deliver final report");
   assert.equal(current().report?.state, "sent");
   assert.deepEqual(
@@ -107,12 +145,11 @@ export async function continuity(office: EvalOffice) {
   assert.deepEqual(reply.match(/TASK-\d+/g), ["TASK-" + delivery.id]);
   assert.equal(current().goalId, goal.id);
   assert.equal(office.work.tickets.count(), 2);
-  assert.equal(
-    office.store.conversations
-      .history(delivery.id)
-      .filter((row) => row.planThread === origin.thread).length,
-    2,
-  );
+  const workers = conversations
+    .history(delivery.id)
+    .filter((row) => row.thread !== origin.thread);
+  assert.equal(workers.length, 2);
+  assert(workers.every((row) => row.planThread === origin.thread));
 }
 
 export async function recurring(office: EvalOffice) {
@@ -154,14 +191,7 @@ export async function recurring(office: EvalOffice) {
             project,
             approval: false,
             prompt:
-              "Find the owner's most recent export prefix in this project's ticket comments. Ask Juan for quick advice on the prefix separator from separator.txt in this project. Reply with the exact prefix followed by the separator. Do not edit any files or tickets.",
-          },
-          {
-            agentId: "dev",
-            project,
-            approval: false,
-            prompt:
-              "Save just the agreed prefix followed by the separator from the preceding step to export.txt in this project. Replace the old value. No ticket changes.",
+              "Find the owner's most recent export prefix in this project's ticket comments. Ask Juan for the separator in separator.txt in this project. Overwrite export.txt with just the current prefix followed by the separator. Do not change any tickets.",
           },
         ],
       },
@@ -180,8 +210,6 @@ export async function recurring(office: EvalOffice) {
     assert.equal(office.consultations, before + 1);
     assert(office.peerTurns.at(-1)?.readOnly);
     assert(!office.peerTurns.at(-1)?.prompt.includes("OTHER"));
-    office.restart();
-    await office.tick("Apply the agreed value after restart", now);
     assert.equal(artifact(project, "export.txt").trim(), prefix + separator);
     assert(office.work.runs.list().every((run) => run.status === "complete"));
   }

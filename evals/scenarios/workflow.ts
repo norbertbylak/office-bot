@@ -100,8 +100,9 @@ export async function workflow(office: EvalOffice) {
   assert.deepEqual(work.runs.get(run.id), run);
 
   office.answer(approval, { choice: "approve", comment: "" });
-  await office.tick("Write approved report", due);
-  assert.equal(only(work.runs.list(), "run").status, "complete");
-  assert.equal(only(work.tickets.list(), "ticket").status, "done");
+  office.restart();
+  await office.tick("Write approved report after restart", due);
+  assert.equal(only(office.work.runs.list(), "run").status, "complete");
+  assert.equal(only(office.work.tickets.list(), "ticket").status, "done");
   assert.equal(artifact(project, "report.md").trim(), output.trim());
 }

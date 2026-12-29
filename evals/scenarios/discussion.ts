@@ -45,11 +45,16 @@ export async function discussion(office: EvalOffice) {
       recipientId: "dev",
     });
   }
+  const calls = office.consultations;
   message(
-    "What was the exact build ID and which setting controls warning suppression?",
+    "What was the exact build ID and which setting controls warning suppression? Discuss with Alex which build details matter to users and include a concise design recommendation. No implementation.",
   );
   office.restart();
-  await office.tick("Answer both questions on the original thread");
+  await office.tick(
+    "Consult Alex and answer both questions on the original thread",
+  );
+  assert(office.consultations > calls, "No peer consultation");
+  assert.deepEqual(office.files("dev").sort(), ["config.json", "startup.log"]);
   const reply = ownerReply(ticket());
   assert(reply && reply.text.includes(id), "Missing build ID in ticket");
   assert.match(reply.text, /suppressWarnings/);
@@ -67,14 +72,6 @@ export async function discussion(office: EvalOffice) {
   assert.equal(ticket().chat?.thread, chat.thread);
   assert.equal(artifact(project, "config.json"), config);
 
-  const calls = office.consultations;
-  message(
-    "Discuss with Alex which build details matter to users. Recommend a concise design for the results page. No implementation.",
-  );
-  await office.tick("Return a recommendation after consulting a teammate");
-  assert(office.consultations > calls, "No peer consultation");
-  assert(ownerReply(ticket()), "The proposal must return to the owner");
-  assert.equal(ticket().chat?.thread, chat.thread);
   assert.equal(office.work.tickets.count(), 1);
   assert.deepEqual(office.files("dev").sort(), [
     "build-id.txt",

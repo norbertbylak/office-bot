@@ -105,25 +105,29 @@ it.skipIf(process.platform === "win32")(
 
 const cli = it.skipIf(process.platform === "win32");
 
-cli.each([
-  { authMethod: "api_key" },
-  { apiProvider: "bedrock" },
-  { subscriptionType: null },
-])(
-  "blocks non-subscription Claude accounts before a turn and recovers after login (%o)",
-  async (invalid) => {
+cli(
+  "blocks non-subscription Claude accounts before a turn and recovers after login",
+  async () => {
     const { dir, send } = fixture("claude");
     const config = join(dir, "account.json");
     const accounts = providerAccounts(new AbortController().signal);
-    writeFileSync(config, JSON.stringify(invalid));
-    expect(await accounts.check("claude")).toBe("account");
-    await expect(send("private content")).rejects.toMatchObject({
-      status: "login",
-    });
-    expect(await accounts.readInfo("claude")).toMatchObject({
-      models: [],
-      windows: [],
-    });
+    for (const invalid of [
+      { authMethod: "api_key" },
+      { apiProvider: "bedrock" },
+      { subscriptionType: null },
+    ]) {
+      writeFileSync(config, JSON.stringify(invalid));
+      expect(await accounts.check("claude"), JSON.stringify(invalid)).toBe(
+        "account",
+      );
+      await expect(send("private content")).rejects.toMatchObject({
+        status: "login",
+      });
+      expect(await accounts.readInfo("claude")).toMatchObject({
+        models: [],
+        windows: [],
+      });
+    }
     writeFileSync(config, "{}");
     expect(await accounts.check("claude")).toBe("ready");
     expect(await accounts.readInfo("claude")).toMatchObject({
@@ -481,12 +485,21 @@ cli(
 cli("discards a server that never acknowledged a stopped turn", async () => {
   const { dir, send } = fixture("codex");
   const stop = new AbortController();
-  await expect(
-    send("missing ack", {
-      signal: stop.signal,
-      bind: () => queueMicrotask(() => stop.abort()),
-    }),
-  ).rejects.toThrow();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const stopped = expect(
+      send("missing ack", {
+        signal: stop.signal,
+        bind: () => queueMicrotask(() => stop.abort()),
+      }),
+    ).rejects.toThrow();
+    // Let the real CLI fixture receive the request before advancing the grace period.
+    await vi.waitFor(() => expect(requests(dir)).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(2000);
+    await stopped;
+  } finally {
+    vi.useRealTimers();
+  }
   await send("hello");
   const rows = requests(dir);
   expect(rows).toHaveLength(2);

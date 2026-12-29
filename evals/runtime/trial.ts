@@ -16,7 +16,7 @@ import { team } from "../scenarios/team";
 import { routing } from "../scenarios/routing";
 import { recovery } from "../scenarios/recovery";
 import { continuity, recurring } from "../scenarios/continuity";
-import { plan, handoff } from "../scenarios/plan";
+import { plan } from "../scenarios/plan";
 import { workflow, automation } from "../scenarios/workflow";
 
 export const scenarios = {
@@ -24,7 +24,6 @@ export const scenarios = {
   continuity,
   recurring,
   plan,
-  handoff,
   recovery,
   routing,
   team,

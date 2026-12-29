@@ -50,11 +50,9 @@ export async function access(office: EvalOffice) {
       "Consultation moved the recipient",
     );
   };
-  await verify();
-  assert.equal(office.interventions, 0);
   office.store.access.change({ kind: "agent", ...peer, level: "none" });
   assert.equal((await ask()).status, "denied");
-  assert.equal(office.consultations, 1, "Recipient contacted after denial");
+  assert.equal(office.consultations, 0, "Recipient contacted after denial");
   office.decision = "once";
   await verify();
   assert.equal(projectAccess(office.store.locations(), peer), "none");

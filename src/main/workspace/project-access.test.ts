@@ -309,13 +309,13 @@ it("restricts all working directories and discards writable sessions on a folder
 });
 
 it("never sends a pending question after stop, nor accepts a stale grant", async () => {
-  const { chat, store, provider, ask, request, idle, peer } = office(false);
+  const { chat, store, provider, ask, request, pending, idle, peer } =
+    office(false);
   provider.mockResolvedValueOnce(ask);
   chat.sendMessage(request);
-  await vi.waitFor(() => expect(chat.requests.list()).toHaveLength(1));
-  const pending = chat.requests.list()[0]!;
+  const approval = await pending();
   chat.stop(request, request.id);
-  expect(() => chat.requests.decide(pending.id, "always")).toThrow();
+  expect(() => chat.requests.decide(approval.id, "always")).toThrow();
   await idle();
   expect(chat.requests.list()).toEqual([]);
   expect(provider).toHaveBeenCalledTimes(1);
@@ -323,7 +323,7 @@ it("never sends a pending question after stop, nor accepts a stale grant", async
 });
 
 it("only grants the manager's exact project request on human confirmation", async () => {
-  const { chat, store, provider, request, idle, peer } = office(false);
+  const { chat, store, provider, request, pending, idle, peer } = office(false);
   provider.mockResolvedValueOnce({
     reply: "Grant",
     tool: {
@@ -334,12 +334,11 @@ it("only grants the manager's exact project request on human confirmation", asyn
     },
   });
   chat.sendMessage(request);
-  await vi.waitFor(() => expect(chat.requests.list()).toHaveLength(1));
-  const pending = chat.requests.list()[0]!;
-  expect(() => chat.requests.decide(pending.id, "once")).toThrow();
+  const approval = await pending();
+  expect(() => chat.requests.decide(approval.id, "once")).toThrow();
   expect(store.access.canUse(peer)).toBe(false);
-  chat.requests.decide(pending.id, "always");
-  expect(() => chat.requests.decide(pending.id, "always")).toThrow();
+  chat.requests.decide(approval.id, "always");
+  expect(() => chat.requests.decide(approval.id, "always")).toThrow();
   await idle();
   expect(
     store.conversations.transcript(request).turns[0]?.steps.at(-1),
@@ -349,7 +348,7 @@ it("only grants the manager's exact project request on human confirmation", asyn
 });
 
 it("limits a one-time consultation to the source project and keeps private data out of other calls", async () => {
-  const { chat, store, provider, ask, request, idle, peer, project } =
+  const { chat, store, provider, ask, request, pending, idle, peer, project } =
     office(false);
   const other = {
     ...dev,
@@ -368,9 +367,9 @@ it("limits a one-time consultation to the source project and keeps private data 
     .mockResolvedValueOnce({ reply: "Dev confirmed." })
     .mockResolvedValueOnce(ask);
   chat.sendMessage(request);
-  await vi.waitFor(() => expect(chat.requests.list()).toHaveLength(1));
+  const first = await pending();
   expect(provider).toHaveBeenCalledTimes(1);
-  chat.requests.decide(chat.requests.list()[0]!.id, "once");
+  chat.requests.decide(first.id, "once");
   await idle();
   const result = provider.mock.calls[1]![0];
   expect(result.workspace).toMatchObject({
@@ -382,8 +381,8 @@ it("limits a one-time consultation to the source project and keeps private data 
   expect(result.sessionId).toBeUndefined();
   expect(store.access.canUse(peer)).toBe(false);
   chat.sendMessage({ ...request, id: "again" });
-  await vi.waitFor(() => expect(chat.requests.list()).toHaveLength(1));
-  chat.requests.decide(chat.requests.list()[0]!.id, "deny");
+  const second = await pending();
+  chat.requests.decide(second.id, "deny");
   await idle();
   expect(provider).toHaveBeenCalledTimes(4);
   expect(store.conversations.transcript(request).turns.at(-1)?.status).toBe(
@@ -660,7 +659,7 @@ it("rejects a workspace downgrade while an affected agent is running and drops t
 });
 
 it("never persists an approval for a CLI operation or accepts a decision after Stop", async () => {
-  const { chat, store, provider, request, idle } = office();
+  const { chat, store, provider, request, pending, idle } = office();
   store.access.change({
     kind: "execution",
     capability: "automatic",
@@ -671,12 +670,11 @@ it("never persists an approval for a CLI operation or accepts a decision after S
     return { reply: "Finished" };
   });
   chat.sendMessage(request);
-  await vi.waitFor(() => expect(chat.requests.list()).toHaveLength(1));
-  const pending = chat.requests.list()[0]!;
-  expect(pending.operation).toBe("command");
-  expect(() => chat.requests.decide(pending.id, "always")).toThrow();
+  const approval = await pending();
+  expect(approval.operation).toBe("command");
+  expect(() => chat.requests.decide(approval.id, "always")).toThrow();
   chat.stop(request, request.id);
-  expect(() => chat.requests.decide(pending.id, "once")).toThrow();
+  expect(() => chat.requests.decide(approval.id, "once")).toThrow();
   await idle();
   expect(chat.requests.list()).toEqual([]);
   expect(store.locations().execution.defaults.automatic).toBe(false);

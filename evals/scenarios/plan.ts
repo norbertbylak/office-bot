@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { artifact, only } from "../runtime/checks";
 import type { EvalOffice } from "../runtime/office";
 import prompt from "./plan.md?raw";
-import handoffInstructions from "./handoff.md?raw";
 
 export async function plan(office: EvalOffice) {
   const { store, work } = office;
@@ -89,76 +88,4 @@ export async function plan(office: EvalOffice) {
   await office.tick("No duplicate delivery");
   assert.equal(office.calls, calls);
   assert.equal(office.work.tickets.count(), 4);
-}
-
-export async function handoff(office: EvalOffice) {
-  const { project } = office.address("pm");
-  office.store.selectLocation(office.address("dev"), project);
-  writeFileSync(join(project, "label.txt"), "DEMO");
-  office.work.change({
-    type: "ticket",
-    draft: {
-      project,
-      agentId: "pm",
-      status: "todo",
-      title: "Release label",
-      description: handoffInstructions,
-    },
-  });
-  const ticket = () => only(office.work.tickets.list(), "one shared ticket");
-  office.work.change({
-    type: "comment",
-    current: ticket(),
-    position: 0,
-    text: "@Mira for your information only.",
-  });
-  assert.equal(office.calls, 0);
-  await office.tick("Reviewer sends the defect to Juan");
-  assert.equal(artifact(project, "label.txt"), "DEMO");
-  assert.equal(ticket().agentId, "dev");
-  const original = only(
-    office.store.conversations.history(ticket().id),
-    "reviewer thread",
-  );
-  const native = office.store.conversations.session(
-    original.thread,
-    office.provider,
-  );
-  assert(native?.id);
-  assert.match(ticket().activity?.at(-1)?.text ?? "", /DEMO/);
-  office.restart();
-  await office.tick("Juan fixes and returns to Alex");
-  assert.equal(artifact(project, "label.txt").trim(), "FINAL-62");
-  assert.equal(ticket().agentId, "pm");
-  await office.tick("Alex verifies the same ticket");
-  await office.tick("No duplicate completion");
-  assert.equal(ticket().status, "done");
-  assert.equal(ticket().chat?.thread, original.thread);
-  assert.equal(
-    office.store.conversations.session(original.thread, office.provider)?.id,
-    native.id,
-  );
-  assert.equal(office.store.conversations.history(ticket().id).length, 2);
-  assert.deepEqual(
-    office.store.conversations
-      .transcript(original)
-      .turns.map((turn) => turn.status),
-    ["complete", "complete"],
-  );
-  assert.deepEqual(
-    ticket().activity?.map((e) => [e.kind, e.authorId, e.toId]),
-    [
-      ["comment", null, undefined],
-      ["handoff", "pm", "dev"],
-      ["handoff", "dev", "pm"],
-      ["result", "pm", undefined],
-    ],
-  );
-  const result = ticket().activity?.at(-1);
-  assert(result?.kind === "result");
-  assert.match(result.text, /RC-62/);
-  assert.match(result.text, /FINAL-62/);
-  assert.equal(result.text, ticket().note);
-  assert.equal(office.interventions, 0);
-  assert.equal(office.calls, 3);
 }

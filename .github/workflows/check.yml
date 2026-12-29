@@ -79,7 +79,8 @@ jobs:
       - *pnpm
       - *install
       - *toolchain
-      - run: pnpm check
+      # The required Linux job already checked types, lint, imports and formatting.
+      - run: pnpm test
       - run: pnpm package
       - run: node scripts/check-mac.mjs ${{ matrix.arch }}
       - run: pnpm test:desktop ${{ matrix.arch }}

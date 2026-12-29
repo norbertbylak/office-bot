@@ -269,7 +269,6 @@ it("accepts an inventory of accessible projects without exposing a restricted fo
 it("propagates the latest project note into recurring collaboration across restarts without sharing another project's notes", async () => {
   const send = vi.fn(async (turn: ProviderTurn) => {
     const ctx = JSON.parse(turn.prompt.split("\n").at(-1)!) as {
-      work: { previousOutput?: { text: string } };
       toolResults?: {
         result: { items?: { text: string }[]; reply?: string };
       }[];
@@ -281,11 +280,6 @@ it("propagates the latest project note into recurring collaboration across resta
           "utf8",
         ),
       };
-    const output = ctx.work.previousOutput?.text;
-    if (output) {
-      writeFileSync(join(turn.workspace.directory, "export.txt"), output);
-      return { reply: "Saved", outcome: "done" as const };
-    }
     const results = ctx.toolResults ?? [];
     if (!results.length)
       return {
@@ -306,10 +300,9 @@ it("propagates the latest project note into recurring collaboration across resta
           question: "Which separator?",
         },
       };
-    return {
-      reply: notes[0]!.text.split(" ").at(-1)! + results[1]!.result.reply,
-      outcome: "done" as const,
-    };
+    const value = notes[0]!.text.split(" ").at(-1)! + results[1]!.result.reply;
+    writeFileSync(join(turn.workspace.directory, "export.txt"), value);
+    return { reply: "Saved", outcome: "done" as const };
   });
   const result = await trial({ scenario: "recurring", provider, signal, send });
   expect(result.summary, result.summary.reason).toMatchObject({

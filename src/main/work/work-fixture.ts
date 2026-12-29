@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { expect, onTestFinished, vi } from "vitest";
 import type { TicketDraft } from "#shared/work/tickets";
 import type { FlowDraft } from "#shared/work/workflows";
@@ -50,15 +51,35 @@ export function setup() {
   const provider = vi
     .fn<ChatProvider["sendMessage"]>()
     .mockResolvedValue(answer);
-  const changed = vi.fn();
+  let change = Promise.withResolvers<void>();
+  function notify() {
+    change.resolve();
+    change = Promise.withResolvers<void>();
+  }
+  const changed = vi.fn(notify);
   const chat = new ChatService(store, dir, changed, () => ({
     sendMessage: provider,
   }));
   const check = vi
     .fn<() => Promise<"merge" | "review">>()
     .mockResolvedValue("review");
-  const dispatch = new Dispatcher(chat, vi.fn(), check);
-  const idle = () => vi.waitFor(() => expect(chat.hasActiveRuns).toBe(false));
+  const dispatch = new Dispatcher(chat, notify, check);
+  async function idle() {
+    // A synchronous condition can finish before the dispatcher queues its
+    // next step. Let that promise chain settle before checking for idle.
+    for (;;) {
+      await setImmediate();
+      if (!chat.hasActiveRuns) return;
+      await change.promise;
+    }
+  }
+  async function pending() {
+    while (chat.hasActiveRuns && !chat.requests.list().length)
+      await change.promise;
+    const requests = chat.requests.list();
+    expect(requests).toHaveLength(1);
+    return requests[0]!;
+  }
   return {
     store,
     work: store.work,
@@ -68,6 +89,7 @@ export function setup() {
     changed,
     check,
     idle,
+    pending,
     path,
   };
 }
