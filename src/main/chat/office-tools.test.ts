@@ -1,5 +1,3 @@
-import { dirname } from "node:path";
-import { ChatService } from "./chat-service";
 import { expect, it, vi } from "vitest";
 import { privateSpace } from "#shared/workspace/locations";
 import { specialists } from "#shared/office/specialists";
@@ -129,19 +127,8 @@ it("copies the requested specialist alongside a custom hire and offers its task 
   expect(provider).toHaveBeenCalledTimes(1);
 });
 
-it("keeps a designer's methods but drops desktop guidance after revocation and in peer advice", async () => {
-  const { store, path, provider } = setup();
-  const server = { command: "/test/driver", args: ["mcp"], env: {} };
-  const chat = new ChatService(
-    store,
-    dirname(path),
-    vi.fn(),
-    () => ({
-      sendMessage: provider,
-    }),
-    () => server,
-  );
-  const idle = () => vi.waitFor(() => expect(chat.hasActiveRuns).toBe(false));
+it("keeps designer methods but drops CLI recommendations after revocation and in peer advice", async () => {
+  const { store, chat, provider, idle } = setup();
   const agentId = "luna";
   const agent = {
     id: agentId,
@@ -155,7 +142,7 @@ it("keeps a designer's methods but drops desktop guidance after revocation and i
   const allow = (enabled: boolean) =>
     store.access.change({
       kind: "execution",
-      capability: "computerUse",
+      capability: "fullAccess",
       agentId,
       enabled,
     });
@@ -166,14 +153,18 @@ it("keeps a designer's methods but drops desktop guidance after revocation and i
   allow(true);
   chat.sendMessage({ ...target, thread, id: "live", text: "Check the form." });
   await idle();
-  expect(provider.mock.calls[0]![0].workspace.desktop).toEqual(server);
   expect(context(0)).toMatchObject({
     cli: { provider: "codex", providerTools: true },
     instructions: agent.instructions,
     skills: {
-      recommendedTools: ["Figma", "Playwright", "Frontend Design"],
+      recommendedTools: [
+        "Figma",
+        "Playwright",
+        "Frontend Design",
+        "Desktop automation",
+      ],
       methods,
-      toolGuidance: [expect.stringContaining("office_desktop")],
+      toolGuidance: [],
     },
   });
 
@@ -189,11 +180,12 @@ it("keeps a designer's methods but drops desktop guidance after revocation and i
     fileIds: ["mockup"],
   });
   await idle();
-  expect(provider.mock.calls[1]![0].workspace.desktop).toBeUndefined();
   expect(provider.mock.calls[1]![0].images).toMatchObject([
     { mediaType: "image/png" },
   ]);
+  expect(context(1)).not.toHaveProperty("skills.recommendedTools");
   expect(context(1)).toMatchObject({
+    cli: { provider: "codex", providerTools: false },
     skills: {
       methods,
       toolGuidance: [expect.stringContaining("attached images")],
@@ -215,7 +207,6 @@ it("keeps a designer's methods but drops desktop guidance after revocation and i
   expect(context(2)).not.toHaveProperty("skills");
   expect(context(3)).toMatchObject({ skills: { methods, toolGuidance: [] } });
   expect(context(3)).not.toHaveProperty("skills.recommendedTools");
-  expect(provider.mock.calls[3]![0].workspace.desktop).toBeUndefined();
 });
 
 it("rejects unknown specialists and attempts to override a template inside a hire batch", () => {

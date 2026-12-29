@@ -6,7 +6,7 @@ Office Bot decides who should do the work, what the assignment contains and whic
 
 Codex and Claude Code own their native skills, plugins, MCP server definitions, connectors, sign-in, secrets and tool discovery. Refer the user to the selected CLI's setup instructions. Keep configuration and credentials out of profiles, SQLite and chat. Only use tools offered in the active session. When a tool is missing, explain how to configure it in the CLI and offer a way to continue.
 
-Adapters enforce the office policy for each run. External servers can act outside a folder sandbox, so inherit provider integrations only for full-access work. Keep workspace-limited runs, read-only work, consultations and repairs isolated. Preserve the CLI's own approval rules. An explicit provider confirmation belongs to the current turn. The optional local Office Bot desktop driver has its own existing Computer Use permission.
+Adapters enforce the office policy for each run. External servers can act outside a folder sandbox, so inherit provider integrations only for full-access work. Keep workspace-limited runs, read-only work, consultations and repairs isolated. Preserve the CLI's own approval rules. An explicit provider confirmation belongs to the current turn. Browser and desktop automation follow the same rule as any other provider tool. Leave drivers, browser sessions and OS permissions to the selected CLI and its tools. A feature in a provider’s desktop app may be unavailable in the non-interactive CLI session. Use screenshots or ask for a manual check when live access is unavailable.
 
 ## Where to make changes
 

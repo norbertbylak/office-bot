@@ -1,6 +1,12 @@
 import type { ProviderTurn } from "./contract";
 import { SessionUnavailable } from "./contract";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { onTestFinished, afterEach, expect, it, vi } from "vitest";
@@ -322,8 +328,12 @@ cli(
     expect(calls).toHaveLength(2);
     for (const { args } of calls) {
       expect(args).toContain("project_root_markers=[]");
+      const binary =
+        process.platform === "linux"
+          ? JSON.stringify(realpathSync(join(dir, "codex"))) + '="read",'
+          : "";
       expect(args).toContain(
-        `permissions.office.filesystem={":minimal"="read",${JSON.stringify(directory)}="write"}`,
+        `permissions.office.filesystem={":minimal"="read",${binary}${JSON.stringify(directory)}="write"}`,
       );
     }
   },
@@ -534,12 +544,6 @@ cli.each(["codex", "claude"] as const)(
       directory: dir,
       fullAccess: true,
       automatic: false,
-      computerUse: true,
-      desktop: {
-        command: "/test/cua-driver",
-        args: ["mcp", "--direct", "--embedded"],
-        env: {},
-      },
     };
     const options = { workspace, approve, bind };
     await expect(send("approval probe", options)).resolves.toMatchObject({
@@ -559,9 +563,7 @@ cli.each(["codex", "claude"] as const)(
       const args = requests(dir)[0]!.args;
       expect(args).toContain("--permission-prompt-tool");
       expect(args).not.toContain("--allowedTools");
-      expect(JSON.parse(args[args.indexOf("--mcp-config") + 1]!)).toEqual({
-        mcpServers: { office_desktop: workspace.desktop },
-      });
+      expect(args).not.toContain("--mcp-config");
     } else {
       const first = readFileSync(join(dir, "threads.jsonl"), "utf8").split(
         "\n",
@@ -571,14 +573,7 @@ cli.each(["codex", "claude"] as const)(
           approvalPolicy: "on-request",
           approvalsReviewer: "user",
           sandbox: "danger-full-access",
-          config: {
-            mcp_servers: {
-              office_desktop: {
-                command: "/test/cua-driver",
-                default_tools_approval_mode: "prompt",
-              },
-            },
-          },
+          config: {},
         },
       });
     }
@@ -674,13 +669,12 @@ cli("does not grant requests beyond an automatic Codex workspace", async () => {
 });
 
 cli(
-  "restarts Claude without desktop tools and reinstates the sandbox after a downgrade",
+  "restarts Claude and reinstates the sandbox after a downgrade",
   async () => {
     const { dir, send } = fixture("claude");
     const bind = vi.fn<ProviderTurn["bind"]>();
-    const desktop = { command: "/test/cua-driver", args: ["mcp"], env: {} };
     await send("first", {
-      workspace: { directory: dir, fullAccess: true, automatic: true, desktop },
+      workspace: { directory: dir, fullAccess: true, automatic: true },
       bind,
     });
     await send("second", {
@@ -692,16 +686,18 @@ cli(
     const limited = calls[1]!.args;
     expect(calls[0]!.pid).not.toBe(calls[1]!.pid);
     expect(full[full.indexOf("--permission-mode") + 1]).toBe("dontAsk");
-    expect(full).toContain("mcp__office_desktop__*");
+    expect(
+      full.slice(
+        full.indexOf("--allowedTools") + 1,
+        full.indexOf("--json-schema"),
+      ),
+    ).toEqual(["Bash"]);
     expect(full).not.toContain("--permission-prompt-tool");
-    expect(JSON.parse(full[full.indexOf("--mcp-config") + 1]!)).toEqual({
-      mcpServers: { office_desktop: desktop },
-    });
+    expect(full).not.toContain("--mcp-config");
     expect(JSON.parse(full[full.indexOf("--settings") + 1]!)).toMatchObject({
       sandbox: { enabled: false },
     });
     expect(limited).not.toContain("--mcp-config");
-    expect(limited).not.toContain("mcp__office_desktop__*");
     expect(
       JSON.parse(limited[limited.indexOf("--settings") + 1]!),
     ).toMatchObject({ sandbox: { enabled: true, failIfUnavailable: true } });

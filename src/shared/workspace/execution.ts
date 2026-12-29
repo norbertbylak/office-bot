@@ -1,11 +1,7 @@
 export const executionDefaults = {
   fullAccess: true,
   automatic: true,
-  computerUse: true,
 };
-
-export type DesktopStatus =
-  "ready" | "screen" | "accessibility" | "unavailable";
 
 export type ExecutionPolicy = typeof executionDefaults;
 export type Capability = keyof ExecutionPolicy;

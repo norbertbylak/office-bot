@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import type { RunWorkspace } from "../../workspace/agent-workspace";
 
 export function approvalPolicy(workspace: RunWorkspace) {
@@ -10,7 +11,7 @@ export function approvalPolicy(workspace: RunWorkspace) {
   return "on-request";
 }
 
-export function codexPermissions(workspace: RunWorkspace) {
+export function codexPermissions(workspace: RunWorkspace, executable?: string) {
   const args = [
     "--strict-config",
     "-c",
@@ -34,6 +35,11 @@ export function codexPermissions(workspace: RunWorkspace) {
   }
   const files = [
     '":minimal"="read"',
+    // On Linux, bubblewrap re-executes Codex inside the sandbox. A standalone
+    // installation may live outside :minimal. Expose only its resolved binary.
+    ...(process.platform === "linux" && executable
+      ? [JSON.stringify(realpathSync(executable)) + '="read"']
+      : []),
     ...directories.map((path) => JSON.stringify(path) + permission),
     ...(metadata ? [JSON.stringify(metadata) + '="read"'] : []),
     ...(workspace.readableFiles ?? []).map(

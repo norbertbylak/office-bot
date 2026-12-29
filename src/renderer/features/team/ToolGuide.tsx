@@ -22,7 +22,8 @@ const guides = {
 
 export function ToolGuide({ tool }: { tool: Recommendation }) {
   const { t } = useTranslation();
-  const { name, kind } = recommendations[tool];
+  const { name: defaultValue, kind } = recommendations[tool];
+  const name = t(`toolNames.${tool}`, { defaultValue });
   const [failedUrl, setFailedUrl] = useState("");
 
   function openGuide(url: string) {

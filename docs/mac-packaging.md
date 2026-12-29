@@ -8,7 +8,7 @@ Use the Node version from `.node-version` and the pnpm version from `package.jso
 
 Mount each image read-only and verify the installed copy in Applications on a fresh profile. Check the process architecture independently. Record translated x64 runs separately from native Intel runs. Recompute SHA-256 after any change to an image.
 
-Review `Resources/THIRD_PARTY_NOTICES.md`, the generated bundle inventories in `Resources/licenses/` and the corresponding FFmpeg source and patches before distribution. Refresh them when dependencies change. The optional Cua desktop driver is omitted from packaged apps. To test Office Bot’s own Computer Use feature on macOS, run `node scripts/install-computer-use.mjs` explicitly before `pnpm dev`. Normal startup leaves the driver untouched. Computer Use preferences are preserved.
+Review `Resources/THIRD_PARTY_NOTICES.md`, the generated bundle inventories in `Resources/licenses/` and the corresponding FFmpeg source and patches before distribution. Refresh them when dependencies change.
 
 ## Distribution materials
 
@@ -19,4 +19,4 @@ Supply the [FFmpeg source kit](ffmpeg.md) and its checksum alongside both images
 - Every text file from `build/licenses/` under `licenses/`, including LGPL, FFmpeg credits and the supplemental runtime notices
 - `licenses/models/SOURCES.md`, `licenses/models/pets/cube-pets-license.txt` and `licenses/models/room/furniture-license.txt`
 
-Verify that no driver is present. If adding one, first verify all linked dependency licenses for both slices and include the Cua notice and dependency texts. Confirm provider availability, codec rights and installer status before updating the README. Check the planned repository, Releases link, private reporting channel, issue forms, rendered media and asset downloads once available. Use the [social preview](media/github-preview.png) for the repository card.
+Confirm provider availability, codec rights and installer status before updating the README. Check the planned repository, Releases link, private reporting channel, issue forms, rendered media and asset downloads once available. Use the [social preview](media/github-preview.png) for the repository card.

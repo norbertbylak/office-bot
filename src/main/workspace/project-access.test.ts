@@ -301,7 +301,6 @@ it("restricts all working directories and discards writable sessions on a folder
   expect(store.conversations.session(previous, "codex")).toBeUndefined();
   expect(store.access.workspace(root, dev)).toMatchObject({
     fullAccess: false,
-    computerUse: false,
   });
   expect(store.access.current("dev")).toBe(project);
   expect(() =>
@@ -599,7 +598,7 @@ it("answers a Shared question without prompting for an unrelated private project
 
 it("applies workspace defaults in projects, persists per-agent overrides and restores inheritance", () => {
   const { store, path, root, peer, lead } = office();
-  const defaults = { fullAccess: true, automatic: true, computerUse: true };
+  const defaults = { fullAccess: true, automatic: true };
   expect(store.access.workspace(root, peer)).toMatchObject({
     ...defaults,
     directory: peer.project,
@@ -616,19 +615,17 @@ it("applies workspace defaults in projects, persists per-agent overrides and res
     enabled: true,
     agentId: "dev",
   });
-  store.access.change({
-    kind: "execution",
-    capability: "computerUse",
-    enabled: false,
-    agentId: "dev",
-  });
+  // Retired global and agent settings must not break startup or mask current permissions.
+  store.db.exec(`INSERT INTO execution_settings VALUES
+    ('', 'computerUse', 1), ('dev', 'computerUse', 0), ('lead', 'computerUse', 1)`);
   store.db.close();
   const reopened = new WorkspaceStore(path);
   try {
-    expect(reopened.access.workspace(root, peer)).toMatchObject({
-      ...defaults,
-      computerUse: false,
+    expect(reopened.locations().execution).toEqual({
+      defaults: { fullAccess: true, automatic: false },
+      overrides: { dev: { automatic: true } },
     });
+    expect(reopened.access.workspace(root, peer)).toMatchObject(defaults);
     expect(reopened.access.workspace(root, lead)).toMatchObject({
       ...defaults,
       automatic: false,
@@ -713,14 +710,10 @@ it("keeps earlier files and unrelated ticket descriptions out of a different pro
 it("keeps explicit settings equal to the old defaults when migrating agents without projects", () => {
   const { store, path } = setup();
   const root = realpathSync(dirname(path));
-  const defaults = { fullAccess: true, automatic: true, computerUse: true };
+  const defaults = { fullAccess: true, automatic: true };
   expect(store.locations().projects).toEqual([]);
   expect(store.access.workspace(root, dev)).toMatchObject(defaults);
-  for (const capability of [
-    "fullAccess",
-    "automatic",
-    "computerUse",
-  ] as const) {
+  for (const capability of ["fullAccess", "automatic"] as const) {
     store.access.change({
       kind: "execution",
       agentId: dev.agentId,
@@ -734,17 +727,12 @@ it("keeps explicit settings equal to the old defaults when migrating agents with
   const migrated = new WorkspaceStore(path);
   try {
     expect(migrated.locations().execution.overrides).toEqual({ dev: defaults });
-    for (const capability of [
-      "fullAccess",
-      "automatic",
-      "computerUse",
-    ] as const) {
+    for (const capability of ["fullAccess", "automatic"] as const) {
       migrated.access.change({ kind: "execution", capability, enabled: false });
     }
     expect(migrated.access.workspace(root, address)).toMatchObject({
       fullAccess: false,
       automatic: false,
-      computerUse: false,
     });
     expect(migrated.access.workspace(root, dev)).toMatchObject(defaults);
     migrated.access.change({

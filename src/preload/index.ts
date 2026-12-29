@@ -41,7 +41,6 @@ const bridge: WorkspaceBridge = {
   },
   changeOffice: (command) => invoke("changeOffice", command),
   signIn: (address) => invoke("signIn", address),
-  desktopStatus: (open) => invoke("desktopStatus", open),
   accessRequests: () => invoke("accessRequests"),
   decideAccess: (id, decision) => invoke("decideAccess", id, decision),
   changeAccess: (command) => invoke("changeAccess", command),

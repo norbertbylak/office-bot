@@ -7,7 +7,6 @@ import {
   shell,
   type IpcMainInvokeEvent,
 } from "electron";
-import { desktopStatus, computerServer } from "./computer-use";
 import { join, sep } from "node:path";
 import { stageTicketFiles } from "../db/ticket-files";
 import { imageMediaType } from "./image-media-type";
@@ -147,7 +146,7 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
       const preferred = ready[0];
       if (!preferred || !firstRun || action !== "continue")
         return { step: "setup", firstRun, connections: result.connections };
-      host ??= new WorkspaceHost(directory, preferred, changed, computerServer);
+      host ??= new WorkspaceHost(directory, preferred, changed);
       setupProviders = ready;
       return {
         step: "configure",
@@ -155,12 +154,7 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
         providers: setupProviders,
       };
     }
-    host ??= new WorkspaceHost(
-      directory,
-      result.provider,
-      changed,
-      computerServer,
-    );
+    host ??= new WorkspaceHost(directory, result.provider, changed);
     return { step: "open", workspace: host.open() };
   });
   scoped("finishSetup", ({ store }, provider) => {
@@ -189,7 +183,6 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
   scoped("signIn", ({ store }, address) =>
     accounts.signIn(store.checkAddress(address).provider ?? defaultProvider),
   );
-  scoped("desktopStatus", (_, open) => desktopStatus(open === true));
   scoped("accessRequests", ({ service }) => service.requests.list());
   scoped("decideAccess", ({ service }, id, decision) =>
     service.requests.decide(id, decision),

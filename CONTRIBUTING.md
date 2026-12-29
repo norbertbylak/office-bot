@@ -12,7 +12,7 @@ pnpm check
 pnpm build
 ```
 
-`check` runs TypeScript, lint, dependency rules, unit tests and formatting. Run `pnpm start` to preview the build in a separate account. `pnpm dev` adds live changes and downloads the macOS Cua driver. Keep sensitive windows and real data out of development profiles.
+`check` runs TypeScript, lint, dependency rules, unit tests and formatting. Run `pnpm start` to preview the build in a separate account. `pnpm dev` adds live reloading. Configure optional tools through the provider CLI. Keep sensitive windows and real data out of development profiles.
 
 For packaging, main-process or preload changes, also run `pnpm package`, launch the unpacked app on a disposable profile and run `pnpm test:desktop` on macOS. The desktop suite uses a test package and simulated providers. See [packaging](docs/mac-packaging.md) before changing release files.
 

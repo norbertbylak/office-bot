@@ -13,10 +13,8 @@ export async function answerApproval(
     typeof tool === "string" &&
     (tool === "Bash" ||
       (tool === "Read" && workspace.readableFiles?.length) ||
-      (tool.startsWith("mcp__office_desktop__")
-        ? Boolean(workspace.desktop)
-        : usesProviderTools(workspace) &&
-          (tool === "Skill" || /^mcp__.+__.+$/.test(tool))));
+      (usesProviderTools(workspace) &&
+        (tool === "Skill" || /^mcp__.+__.+$/.test(tool))));
   const allowed =
     request.subtype === "can_use_tool" &&
     known &&

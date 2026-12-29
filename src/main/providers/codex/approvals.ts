@@ -28,10 +28,7 @@ export async function answerApproval(
       signal.aborted
     )
       return false;
-    if (workspace.automatic)
-      return (
-        workspace.fullAccess || (operation === "tool" && !!workspace.desktop)
-      );
+    if (workspace.automatic) return workspace.fullAccess;
     if (!approve || workspace.automatic !== false) return false;
     return approve(operation, detail, signal).catch(() => false);
   };
@@ -66,13 +63,10 @@ export async function answerApproval(
       const approval =
         fields(params._meta).codex_approval_kind === "mcp_tool_call";
       const server = params.serverName;
-      const permitted =
-        server === "office_desktop"
-          ? Boolean(workspace.desktop)
-          : usesProviderTools(workspace) && workspace.automatic === false;
       const accepted =
         approval &&
-        permitted &&
+        usesProviderTools(workspace) &&
+        workspace.automatic === false &&
         typeof server === "string" &&
         Boolean(server.trim()) &&
         typeof params.message === "string" &&

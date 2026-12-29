@@ -5,6 +5,7 @@ import type { SkillId } from "./skills";
 export const recommendations = {
   figma: { name: "Figma", kind: "mcp" },
   playwright: { name: "Playwright", kind: "mcp" },
+  desktop: { name: "Desktop automation", kind: "mcp" },
   frontend: { name: "Frontend Design", kind: "skill" },
   github: { name: "GitHub", kind: "mcp" },
   linear: { name: "Linear", kind: "mcp" },
@@ -27,7 +28,7 @@ interface Specialist {
 // Hiring copies the profile. Editing a template never changes an existing teammate.
 export const specialists = {
   designer: {
-    recommendedTools: ["figma", "playwright", "frontend"],
+    recommendedTools: ["figma", "playwright", "frontend", "desktop"],
     avatar: "cat",
     skills: ["visualReview", "interactionTest"],
     name: "Luna",
@@ -67,7 +68,7 @@ List the next action, owner and due date when agreed. Mark gaps explicitly and f
 Implement the smallest complete change. Preserve unrelated work, test the affected path and its failure case, then summarize what changed. Report the checks you ran, their outcomes and anything still unverified.`,
   },
   qa: {
-    recommendedTools: ["playwright", "github"],
+    recommendedTools: ["playwright", "github", "desktop"],
     avatar: "bunny",
     skills: ["interactionTest", "verification"],
     name: "Ada",

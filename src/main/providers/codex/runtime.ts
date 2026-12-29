@@ -122,7 +122,7 @@ export function codexSession(file: string, turn: ProviderTurn) {
     "app-server",
     "--listen",
     "stdio://",
-    ...codexPermissions(workspace),
+    ...codexPermissions(workspace, file),
     "-c",
     "features.hooks=false",
     ...(usesProviderTools(workspace)
@@ -133,13 +133,7 @@ export function codexSession(file: string, turn: ProviderTurn) {
     "-c",
     'model_provider="openai"',
   ];
-  const key = JSON.stringify([
-    file,
-    workspace.directory,
-    args,
-    workspace.desktop,
-    turn.model,
-  ]);
+  const key = JSON.stringify([file, workspace.directory, args, turn.model]);
   return codexServers.use(
     key,
     () => new CodexServer(file, workspace.directory, args),

@@ -94,27 +94,9 @@ export function claudePermissions(
     "--permission-mode",
     interactive ? "default" : "dontAsk",
     ...(interactive ? ["--permission-prompt-tool", "stdio"] : []),
-    ...(workspace.desktop
-      ? [
-          "--mcp-config",
-          JSON.stringify({ mcpServers: { office_desktop: workspace.desktop } }),
-        ]
-      : []),
-    ...(!workspace.desktop && inherit
-      ? ["--disallowedTools", "mcp__office_desktop__*"]
-      : []),
     "--tools",
     ...(workspace.consultation && !workspace.readOnly
       ? [""]
-      : [
-          tools.join(","),
-          ...(interactive
-            ? []
-            : [
-                "--allowedTools",
-                "Bash",
-                ...(workspace.desktop ? ["mcp__office_desktop__*"] : []),
-              ]),
-        ]),
+      : [tools.join(","), ...(interactive ? [] : ["--allowedTools", "Bash"])]),
   ];
 }

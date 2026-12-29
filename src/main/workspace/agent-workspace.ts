@@ -9,19 +9,11 @@ import {
 import type { TicketCheckout } from "./ticket-worktree";
 import { sharedDirectory } from "./shared-files";
 
-export interface ComputerServer {
-  command: string;
-  args: string[];
-  env: Record<string, string>;
-}
-
 export interface RunWorkspace {
-  desktop?: ComputerServer;
   directory: string;
   worktree?: TicketCheckout;
   fullAccess: boolean;
   automatic?: boolean;
-  computerUse?: boolean;
   sharedDirectory?: string;
   consultation?: boolean;
   readOnly?: boolean;

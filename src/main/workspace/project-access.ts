@@ -28,7 +28,7 @@ import {
 } from "./agent-workspace";
 
 const level = z.enum(levels);
-const capability = z.enum(["fullAccess", "automatic", "computerUse"]);
+const capability = z.enum(["fullAccess", "automatic"]);
 const changeSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("agent"),
@@ -88,6 +88,8 @@ export class ProjectAccessService {
     for (const row of this.db
       .prepare("SELECT * FROM execution_settings")
       .all()) {
+      // Older offices can retain retired settings. New changes still use the strict schema.
+      if (!Object.hasOwn(executionDefaults, String(row.capability))) continue;
       const owner = String(row.owner);
       const target = owner
         ? (execution.overrides[owner] ??= {})
@@ -276,9 +278,7 @@ export class ProjectAccessService {
       const old = executionPolicy(before, agentId);
       const next = executionPolicy(after, agentId);
       const global =
-        old.fullAccess !== next.fullAccess ||
-        old.automatic !== next.automatic ||
-        old.computerUse !== next.computerUse;
+        old.fullAccess !== next.fullAccess || old.automatic !== next.automatic;
       if (
         !global &&
         (!project ||

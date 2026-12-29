@@ -779,9 +779,7 @@ async function verify(page) {
     .getByRole("option", { name: "Ask when needed", exact: true })
     .click();
   await choice("Approvals").getByText("Ask when needed").waitFor();
-  await choice("Computer Use").click();
-  await page.getByRole("option", { name: "Off", exact: true }).click();
-  await choice("Computer Use").getByText("Off", { exact: true }).waitFor();
+  assert.equal(await choice("Computer Use").count(), 0);
   await capture("12-limited");
   await page
     .getByRole("tabpanel", { name: "Access" })

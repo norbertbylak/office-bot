@@ -1,5 +1,5 @@
 // A skill describes a method and the tools that can help. It grants no access.
-export type SkillTool = "images" | "files" | "project" | "desktop";
+export type SkillTool = "images" | "files" | "project";
 
 interface Skill {
   instructions: string;
@@ -10,12 +10,12 @@ export const skills = {
   visualReview: {
     instructions:
       "For a design comparison, identify the reference, implementation, viewport and state. Match elements by purpose. Trace the primary action, then check contrast, alignment and spacing. For each finding give the location, visible difference, user impact and a check. If a design link is inaccessible, ask for a frame export and a matching screenshot.",
-    tools: ["images", "desktop"],
+    tools: ["images"],
   },
   interactionTest: {
     instructions:
       "Follow one task from entry to confirmation. Include keyboard navigation, a narrow window and a recoverable error. Record the last working step, expected state, actual state and evidence. With still images alone, label behavior as untested and give a reproducible check.",
-    tools: ["images", "desktop", "project"],
+    tools: ["images", "project"],
   },
   synthesis: {
     instructions:

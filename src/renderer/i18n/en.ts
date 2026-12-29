@@ -521,27 +521,18 @@ export const en = {
     agent: "Agent permissions",
     fullAccess: "File access",
     automatic: "Approvals",
-    computerUse: "Computer Use",
     full: "Full access",
     workspace: "Workspace",
     auto: "Automatic",
     ask: "Ask when needed",
-    on: "On",
-    off: "Off",
     autoHint:
       "The CLI can run commands and modify files without asking each time.",
     askHint:
       "Requests from the CLI appear in chat. Other commands still run automatically.",
-    desktopHint:
-      "The file limit applies to the CLI. Turn off Computer Use too to prevent desktop access through the driver.",
     fullHint:
       "Full access lets agents read, change or delete files outside the working folder and use integrations configured in your CLI, including during scheduled work.",
     restricted:
-      "A read-only or blocked project limits this agent to the active folder and turns off desktop control.",
-    screen: "Computer Use needs Screen Recording access.",
-    accessibility: "Computer Use needs Accessibility access.",
-    unavailable: "Computer Use is unavailable. The macOS driver is missing.",
-    settings: "Settings",
+      "A read-only or blocked project restricts this agent to the active folder and disables provider integrations.",
   },
   confirmation: {
     removeFlow: "Delete workflow and run history?",
@@ -566,7 +557,6 @@ export const en = {
     projectAccess: "Project access",
     fullAccess: "Full access",
     automatic: "Automatic approvals",
-    computerUse: "Computer Use",
     done: "Done",
     on: "On",
     off: "Off",
@@ -732,7 +722,10 @@ export const en = {
     triage: "Issue triage",
     releaseNotes: "Release notes",
   },
+  toolNames: { desktop: "Desktop automation" },
   toolGuide: {
+    desktop:
+      "Test a native app with tools available in this CLI session. If live interaction is unavailable, attach screenshots for a visual review.",
     figma:
       "Inspect frames, spacing and styles. You can also attach an exported mockup.",
     playwright:

@@ -12,7 +12,7 @@ The current target for reports is the 0.1.0 source preview. There is no promised
 
 - Check the origin of the source archive before building. Local trial images lack Developer ID and notarization. Do not disable Gatekeeper. Never distribute a debugger-enabled test build.
 - Treat prompts, imported files, model output and tool suggestions as untrusted. Review command arguments, targets and file changes yourself. A model can misunderstand a request or follow malicious instructions embedded in a document.
-- Start with **Workspace**, **Ask when needed** and Computer Use off. Use a disposable folder or separate OS account. Limit the credentials, applications and CLI integrations available to that account.
+- Start with **Workspace** and **Ask when needed**. Use a disposable folder or separate OS account. Limit the credentials, applications and CLI integrations available to that account.
 - If an agent does something unexpected, stop it, quit the app, check local and remote effects, and secure affected accounts before retrying. Keep sanitized evidence for a private report.
 
 See [Privacy and access](PRIVACY.md) for what the default settings permit and where local copies can remain.

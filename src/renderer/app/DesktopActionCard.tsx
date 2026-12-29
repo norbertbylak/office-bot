@@ -2,7 +2,7 @@ import { Check, MousePointerClick } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { mira, type Office } from "#shared/office/team";
-import type { DesktopAction } from "#shared/chat/desktop";
+import { desktopOperations, type DesktopAction } from "#shared/chat/desktop";
 import type { Directory } from "#shared/workspace/directory";
 import {
   privateSpace,
@@ -52,9 +52,7 @@ function permission(
     }
   }
   if (
-    (action === "automatic" ||
-      action === "fullAccess" ||
-      action === "computerUse") &&
+    (action === "automatic" || action === "fullAccess") &&
     (value === "on" || value === "off" || value === "default")
   ) {
     return {
@@ -83,6 +81,11 @@ export function DesktopActionCard({
     "ready",
   );
   const { action, target, value, project } = proposal;
+  // Saved conversations can contain actions retired since the last launch.
+  if (!desktopOperations.includes(action)) {
+    return null;
+  }
+
   const agent = office.assignments.find(
     (row) => row.agent.id === target,
   )?.agent;
@@ -95,7 +98,6 @@ export function DesktopActionCard({
   const editingAccess =
     action === "projectAccess" ||
     action === "automatic" ||
-    action === "computerUse" ||
     action === "fullAccess";
   const workspace = directory.current;
   function subject() {
@@ -193,7 +195,6 @@ export function DesktopActionCard({
         break;
       case "projectAccess":
       case "fullAccess":
-      case "computerUse":
       case "automatic":
         onLocations(await api.changeAccess(permission(proposal, locations)));
         break;

@@ -90,7 +90,6 @@ interface SkillInputs {
   project: boolean;
   files?: boolean;
   images?: boolean;
-  desktop?: boolean;
 }
 
 const toolGuidance: Record<SkillTool, string> = {
@@ -100,8 +99,6 @@ const toolGuidance: Record<SkillTool, string> = {
     "Inspect the attached images directly. Match screen states before comparing.",
   project:
     "Inspect the selected project with the provider's file or shell tools within the current permissions.",
-  desktop:
-    "For authorized live checks, use the office_desktop MCP tools offered by the provider. Verify the active window and capture only relevant evidence.",
 };
 
 export function skillContext(agent: Agent, available: SkillInputs) {
@@ -449,9 +446,6 @@ export function prepareTurn(
           project: projectFiles,
           files: attachedFiles.length > 0,
           images: images.length > 0,
-          desktop: Boolean(
-            workspace.desktop && !workspace.readOnly && !workspace.consultation,
-          ),
         }),
         worktree: workspace.worktree?.branch,
         readOnly: Boolean(workspace.readOnly),

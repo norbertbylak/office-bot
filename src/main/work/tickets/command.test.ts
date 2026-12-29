@@ -30,7 +30,6 @@ it("inherits the worker policy without interpreting a ticket description as a co
   await idle();
   expect(provider.mock.calls[0]![0].workspace).toMatchObject({
     fullAccess: true,
-    computerUse: true,
     automatic: true,
   });
   expect(results).toEqual(["accept"]);
@@ -74,7 +73,7 @@ it.each(["once", "deny", "stop"] as const)(
 
 it("keeps agent restrictions and refuses detached or unsandboxed Claude operations", async () => {
   const { store, dispatch, provider, idle } = setup();
-  for (const capability of ["fullAccess", "computerUse", "automatic"] as const)
+  for (const capability of ["fullAccess", "automatic"] as const)
     store.access.change({
       kind: "execution",
       agentId: "dev",
@@ -106,7 +105,6 @@ it("keeps agent restrictions and refuses detached or unsandboxed Claude operatio
   await idle();
   expect(provider.mock.calls[0]![0].workspace).toMatchObject({
     fullAccess: false,
-    computerUse: false,
     automatic: false,
   });
   expect(results).toEqual(["deny", "deny", "allow"]);

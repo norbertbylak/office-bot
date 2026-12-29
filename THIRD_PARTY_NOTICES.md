@@ -39,4 +39,4 @@ Keep the full inventories including the BSD terms for diff and highlight.js, the
 
 ## Separately installed software
 
-Codex CLI and Claude Code are external programs. Their services and accounts have separate terms. The packaged app excludes Cua and its Rust dependencies. For local development the installer script fetches [Cua Driver 0.69.1](https://github.com/trycua/cua/releases/tag/cua-driver-rs-v0.69.1) from Cua AI, Inc. Its upstream MIT notice is preserved in `build/cua-LICENSE.txt` in the source repository. This notice does not cover every library linked into the driver. Do not redistribute that binary without verifying all linked components and providing their notices.
+Codex CLI and Claude Code are external programs. Their services and accounts have separate terms. Provider tools and their licenses are managed separately from Office Bot.

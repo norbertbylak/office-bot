@@ -5,6 +5,7 @@ Office Bot is an Electron desktop workspace for AI teams. It runs local CLI prov
 ## Office Bot and provider CLIs
 
 - Office Bot owns the team, role instructions, suggested methods and tools, delegation, workflows, project access and human decisions. A specialist can recommend a tool and explain a fallback. Hiring grants no permissions.
+- Delegate execution capabilities to the selected CLI, including browser and desktop automation. Keep drivers, installation, OS permissions and tool discovery with the provider and its tools. Do not promise that a desktop app feature is available in a CLI session.
 - The selected CLI owns its native skills, plugins, MCP servers, connectors, authentication and credentials. Direct users to that CLI for setup. Never install or configure provider extensions, edit CLI settings, collect tokens or build a parallel connector manager.
 - Let the CLI expose its available tools within the effective workspace policy. A recommendation is never proof of availability or authorization. Keep restricted runs isolated and preserve provider approval requirements. See [agent execution](docs/agent-execution.md#provider-boundary).
 

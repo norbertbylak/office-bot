@@ -10,26 +10,18 @@ type Rpc = ReturnType<typeof codexRpc>;
 
 export async function attachThread({ request }: Rpc, turn: ProviderTurn) {
   const { workspace, model } = turn;
-  const settings = await request("config/read", { cwd: workspace.directory });
-  turn.signal.throwIfAborted();
-
-  // Override names only. The CLI keeps its server definitions and credentials.
-  const inherit = usesProviderTools(workspace);
-  const servers = Object.keys(fields(fields(settings.config).mcp_servers));
-  const overrides: Record<string, object> = Object.fromEntries(
-    servers
-      .filter((name) => !inherit || name === "office_desktop")
-      .map((name) => [name, { enabled: false }]),
-  );
-  if (workspace.desktop) {
-    overrides.office_desktop = {
-      ...workspace.desktop,
-      enabled: true,
-      default_tools_approval_mode: workspace.automatic ? "approve" : "prompt",
-    };
+  // External tools can reach beyond the folder sandbox. Restrict only these sessions.
+  const config: Record<string, unknown> = {};
+  if (!usesProviderTools(workspace)) {
+    const settings = await request("config/read", { cwd: workspace.directory });
+    turn.signal.throwIfAborted();
+    const servers = Object.keys(fields(fields(settings.config).mcp_servers));
+    config.mcp_servers = Object.fromEntries(
+      servers.map((name) => [name, { enabled: false }]),
+    );
   }
   const options = {
-    config: Object.keys(overrides).length ? { mcp_servers: overrides } : {},
+    config,
     cwd: workspace.directory,
     ...(workspace.fullAccess
       ? { sandbox: "danger-full-access" }

@@ -81,7 +81,7 @@ If `pnpm start` fails with `Error: Electron uninstall`, your npm or pnpm setting
 Open Office Bot, select **Continue** and name your workspace. Review **Agent access** before selecting **Open office**. [Setup and troubleshooting](docs/getting-started.md)
 
 > [!IMPORTANT]
-> Before your first message, expand **Agent access**. The defaults are **Full access**, **Automatic** and **Computer Use On**. An agent can change or delete files outside its folder and use integrations already authorized in your CLI. For a first trial choose **Workspace**, **Ask when needed** and **Computer Use Off**. The CLI can send content to its provider. [How access and data sharing work](PRIVACY.md)
+> Before your first message, expand **Agent access**. The defaults are **Full access** and **Automatic**. An agent can change or delete files outside its folder and use integrations already authorized in your CLI. For a first trial choose **Workspace** and **Ask when needed**. The CLI can send content to its provider. [How access and data sharing work](PRIVACY.md)
 
 ## Try a morning brief
 

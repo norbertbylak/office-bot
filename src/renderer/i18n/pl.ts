@@ -537,28 +537,18 @@ export const pl = {
     agent: "Uprawnienia agenta",
     fullAccess: "Dostęp do plików",
     automatic: "Zatwierdzanie",
-    computerUse: "Sterowanie pulpitem",
     full: "Pełny dostęp",
     workspace: "Obszar roboczy",
     auto: "Automatyczne",
     ask: "Pytaj w razie potrzeby",
-    on: "Włączone",
-    off: "Wyłączone",
     autoHint:
       "CLI może uruchamiać polecenia i zmieniać pliki bez każdorazowego pytania o zgodę.",
     askHint:
       "Pytanie pojawi się w czacie, gdy CLI poprosi o zgodę. Pozostałe polecenia wykonają się automatycznie.",
-    desktopHint:
-      "Ograniczenie plików dotyczy CLI. Wyłącz też sterowanie pulpitem, aby agent nie mógł korzystać z innych aplikacji przez ten sterownik.",
     fullHint:
       "Pełny dostęp pozwala agentom czytać, zmieniać i usuwać pliki poza folderem roboczym oraz korzystać z integracji skonfigurowanych w CLI, także w zadaniach cyklicznych.",
     restricted:
-      "Projekt tylko do odczytu lub bez dostępu ogranicza agenta do aktywnego folderu i wyłącza sterowanie pulpitem.",
-    screen: "Sterowanie wymaga zgody na nagrywanie ekranu.",
-    accessibility: "Sterowanie wymaga zgody w sekcji Dostępność.",
-    unavailable:
-      "Sterowanie pulpitem jest niedostępne. Brakuje sterownika dla macOS.",
-    settings: "Ustawienia",
+      "Projekt tylko do odczytu lub bez dostępu ogranicza agenta do aktywnego folderu i wyłącza integracje CLI.",
   },
   confirmation: {
     removeFlow: "Usunąć workflow i historię wykonań?",
@@ -583,7 +573,6 @@ export const pl = {
     projectAccess: "Dostęp do projektu",
     fullAccess: "Pełny dostęp",
     automatic: "Automatyczne zgody",
-    computerUse: "Obsługa komputera",
     done: "Gotowe",
     on: "Wł.",
     off: "Wył.",
@@ -751,7 +740,10 @@ export const pl = {
     triage: "Ocena zgłoszeń",
     releaseNotes: "Opis zmian",
   },
+  toolNames: { desktop: "Automatyzacja pulpitu" },
   toolGuide: {
+    desktop:
+      "Testowanie aplikacji narzędziami dostępnymi w bieżącej sesji CLI. Jeśli agent nie może obsłużyć aplikacji, dołącz zrzuty ekranu do oceny wyglądu.",
     figma:
       "Analiza makiet, odstępów i stylów. Możesz też dołączyć wyeksportowaną makietę.",
     playwright:
