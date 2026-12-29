@@ -114,8 +114,12 @@ export async function main(args: string[]) {
         rows.push(trialRow(result, round));
         const file = join(directory, `${round}-${scenario}.json`);
         writeFileSync(file, JSON.stringify(result, null, 2));
+        const { first, continuation, measuredCalls } = summary.tokens;
+        const tokens = measuredCalls
+          ? `${first.uncached + continuation.uncached} uncached / ${first.cached + continuation.cached} cached input (${measuredCalls}/${summary.calls} calls)`
+          : "tokens unavailable";
         console.log(
-          `${summary.status.toUpperCase()} · ${(summary.ms / 1000).toFixed(1)}s · ${summary.calls} calls · ${summary.consultations} consultations · ${summary.interventions} human`,
+          `${summary.status.toUpperCase()} · ${(summary.ms / 1000).toFixed(1)}s · ${summary.calls} calls · ${summary.consultations} consultations · ${summary.interventions} human · ${tokens}`,
         );
         if (summary.reason) console.error(summary.reason);
         if (controller.signal.aborted || summary.status === "error")

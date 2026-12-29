@@ -61,6 +61,7 @@ export async function runTurn(rpc: Rpc, turn: ProviderTurn, threadId: string) {
   try {
     // Stop can precede the acknowledgement. Keep the subscription until we
     // know which native turn to interrupt. Never replay an ambiguous start.
+    turn.onInput?.(Buffer.byteLength(prompt));
     const started = await rpc.request(
       "turn/start",
       {
@@ -104,6 +105,7 @@ export async function runTurn(rpc: Rpc, turn: ProviderTurn, threadId: string) {
         activity: turn.activity,
         progress: turn.progress,
         onReply: turn.onReply,
+        onTokens: turn.onTokens,
       });
     } catch (error) {
       if (signal.aborted) {

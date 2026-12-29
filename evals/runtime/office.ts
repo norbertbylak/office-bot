@@ -25,6 +25,10 @@ type AgentId = (typeof roster)[number]["id"];
 
 export class ExecutionError extends Error {}
 
+function tokenCounts() {
+  return { modelCalls: 0, uncached: 0, cached: 0, output: 0 };
+}
+
 export class EvalOffice {
   private chat: ChatService;
   private dispatcher: Dispatcher;
@@ -44,6 +48,11 @@ export class EvalOffice {
   calls = 0;
   promptBytes = 0;
   schemaBytes = 0;
+  readonly tokens = {
+    measuredCalls: 0,
+    first: tokenCounts(),
+    continuation: tokenCounts(),
+  };
   interventions = 0;
   consultations = 0;
 
@@ -97,10 +106,6 @@ export class EvalOffice {
         sendMessage: (turn) => {
           if (turn.workspace.fullAccess) throw new Error("Full access in eval");
           this.calls++;
-          this.promptBytes += Buffer.byteLength(turn.prompt);
-          this.schemaBytes += Buffer.byteLength(
-            JSON.stringify(turn.response.schema),
-          );
           if (turn.workspace.consultation) {
             this.consultations++;
             this.peerTurns.push({
@@ -109,7 +114,28 @@ export class EvalOffice {
               prompt: turn.prompt,
             });
           }
-          return this.send(turn).finally(() => {
+          let measured = false;
+          return this.send({
+            ...turn,
+            onInput: (bytes) => {
+              this.promptBytes += bytes;
+              this.schemaBytes += Buffer.byteLength(
+                JSON.stringify(turn.response.schema),
+              );
+            },
+            onTokens: ({ uncached, cached, output }) => {
+              const counts =
+                turn.sessionId || measured
+                  ? this.tokens.continuation
+                  : this.tokens.first;
+              if (!measured) this.tokens.measuredCalls++;
+              measured = true;
+              counts.modelCalls++;
+              counts.uncached += uncached;
+              counts.cached += cached;
+              counts.output += output;
+            },
+          }).finally(() => {
             if (turn.signal.aborted && !this.signal.aborted)
               this.timedOut = true;
           });

@@ -66,4 +66,8 @@ The runner checks local artifacts and application state and removes test files a
 
 ## Measuring the CLI input
 
-The report records `promptBytes` and `schemaBytes` per trial. These sum the UTF-8 bytes of the prompt text and serialized response schema at the adapter boundary. Compare the same task and number of calls. Native session history, images, protocol overhead, provider caching, billed tokens and costs are outside these counters.
+The report sums UTF-8 bytes for the selected prompt (`promptBytes`) and serialized response schema (`schemaBytes`) at CLI submission. These counters exclude images, native history and protocol overhead. Restored input after compaction counts at its full size.
+
+Each trial records model usage in `summary.tokens`. The first measured model response in each new session contributes to `first`. Resumed sessions and later responses within the same CLI call contribute to `continuation`. Each group reports `modelCalls`, `uncached` and `cached` input tokens and `output` tokens. Compare `measuredCalls` with `calls` to check coverage. Missing usage is unknown. A CLI call can contain multiple model responses.
+
+Codex reports usage per response in `thread/tokenUsage/updated`. Office Bot subtracts cached input from total input and ignores repeated totals for the same turn. Claude Code reports [usage per assistant message](https://code.claude.com/docs/en/agent-sdk/cost-tracking). Count each message ID once and include cache writes in uncached input. These are diagnostic counts. Compare the same provider, model, task, number of turns and outcomes before drawing conclusions about performance.

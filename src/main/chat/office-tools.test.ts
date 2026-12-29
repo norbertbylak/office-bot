@@ -472,6 +472,13 @@ it("passes each receipt once in the bound CLI session and refreshes the next use
     expect(data).not.toHaveProperty("work");
     expect(data).not.toHaveProperty("memories");
   }
+  const initial = first!.sessionInput!();
+  expect(third!.sessionInput!(initial.snapshot).prompt).toBe(third!.prompt);
+  const restored = third!.sessionInput!();
+  expect(JSON.parse(restored.prompt.split("\n").at(-1)!)).toMatchObject({
+    user: marker,
+    toolResults: [{ tool: "permissions" }, { tool: "progress" }],
+  });
   chat.sendMessage({ ...address, thread, id: "next", text: "Next message" });
   await idle();
   const next = provider.mock.calls[3]![0];

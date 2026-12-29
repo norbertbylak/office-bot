@@ -86,13 +86,12 @@ const instructions = new Map(
   ]),
 );
 
-export function renderPrompt(
-  mode: PromptMode,
-  context: {
-    cli?: { provider: Provider; providerTools: boolean };
-    [key: string]: unknown;
-  },
-) {
+export interface PromptContext {
+  cli?: { provider: Provider; providerTools: boolean };
+  [key: string]: unknown;
+}
+
+export function renderPrompt(mode: PromptMode, context: PromptContext) {
   const nativeTools = context.cli?.providerTools
     ? provider.trim() + "\n\n"
     : "";

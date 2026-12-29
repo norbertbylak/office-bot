@@ -19,7 +19,7 @@ export const useProject = tool(
 export const collaboration = [
   tool(
     "ask_agent",
-    "Ask a teammate by roster ID for read-only advice. Use shared for general or Shared questions, activity for their recent work, project for this project.",
+    "Ask a teammate by roster ID for read-only advice. Use shared for general or Shared questions, activity for recent work, project for this project. Missing project access prompts the owner for consent.",
     {
       agentId: text,
       scope: z.enum(["shared", "activity", "project"]),

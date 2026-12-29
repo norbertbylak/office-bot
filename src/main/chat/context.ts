@@ -32,7 +32,8 @@ import {
 } from "../workspace/agent-workspace";
 import { imageMediaType } from "../workspace/image-media-type";
 import { storedFilePath } from "../workspace/chat-files";
-import { renderPrompt, type PromptMode } from "./prompts/render";
+import type { PromptMode } from "./prompts/render";
+import { assignmentPrompt } from "./provider-exchange";
 
 function referencedTickets(
   store: WorkspaceStore,
@@ -185,6 +186,16 @@ function planContext(
   };
 }
 
+// Keep timeline authors and dates even when the full result is already in
+// work.inputs or work.result. An edited comment is an independent record.
+function resultActivity(ticket: Ticket, result?: string) {
+  return ticket.activity?.map((entry) =>
+    result && entry.kind === "result" && entry.text === result
+      ? { ...entry, text: undefined, resultOf: "TASK-" + ticket.id }
+      : entry,
+  );
+}
+
 function assignmentContext(
   store: WorkspaceStore,
   request: SendRequest,
@@ -230,11 +241,12 @@ function assignmentContext(
     const plan = ticket.followUpOf
       ? undefined
       : tickets.index(request.project, 100).items.map(summary);
+    const text = store.conversations.ticketOutput(ticket);
     const result = {
       ...summary(ticket),
       description: ticket.description,
-      activity: ticket.activity,
-      text: store.conversations.ticketOutput(ticket),
+      activity: resultActivity(ticket, text),
+      text,
     };
     return {
       mode: job.kind,
@@ -266,7 +278,6 @@ function assignmentContext(
   function ticketUpdates(ticket: Ticket) {
     return {
       ...summary(ticket),
-      lastUpdate: ticket.note || undefined,
       reportState: ticket.report?.state,
       reportFailure:
         ticket.report?.state === "failed" ? ticket.report.reason : undefined,
@@ -277,16 +288,29 @@ function assignmentContext(
     };
   }
 
+  const inputs = assigned?.inputs?.filter(visible).map((ticket) => ({
+    ...(referenced.some(({ id }) => id === ticket.id)
+      ? { key: "TASK-" + ticket.id }
+      : summary(ticket)),
+    id: ticket.id,
+    result: store.conversations.ticketOutput(ticket),
+  }));
   const details = referenced.map((ticket) => {
+    const result = inputs?.find(({ id }) => id === ticket.id)?.result;
     const message =
       assigned?.ticket.id === ticket.id ? assigned.message : undefined;
     const activity = assigned
-      ? ticket.activity?.filter(
+      ? resultActivity(ticket, result)?.filter(
           (entry) => entry.kind !== "queued" && entry.at !== message?.at,
         )
       : ticket.activity;
     return {
       ...ticketUpdates(ticket),
+      lastUpdate:
+        result === ticket.note ||
+        activity?.some((entry) => entry.text === ticket.note)
+          ? undefined
+          : ticket.note || undefined,
       description: ticket.description,
       files: ticket.files?.length ? ticket.files : undefined,
       creatorId: ticket.creatorId ?? null,
@@ -308,11 +332,6 @@ function assignmentContext(
   for (const ticket of [...(index?.items ?? []), ...referenced])
     selection.set("TASK-" + ticket.id, ticket);
   const ticketIndex = assigned ? undefined : index?.items.map(summary);
-  const inputs = assigned?.inputs?.filter(visible).map((ticket) => ({
-    ...summary(ticket),
-    id: ticket.id,
-    result: store.conversations.ticketOutput(ticket),
-  }));
   const flows = store.work.flows
     .list()
     .filter((flow) => canUseFlow(flow, locations, request.agentId));
@@ -342,7 +361,10 @@ function assignmentContext(
         : tickets
             .recentResults(request.thread, request.project, provider)
             .filter(visible)
-            .map(ticketUpdates),
+            .map((ticket) => ({
+              ...ticketUpdates(ticket),
+              lastUpdate: ticket.note || undefined,
+            })),
       ticketCount: assigned ? undefined : index?.count,
       details: details.length ? details : undefined,
       inputs: inputs?.length ? inputs : undefined,
@@ -442,40 +464,51 @@ export function prepareTurn(
       const projectFiles = locations.projects.includes(request.project);
       const providerTools = usesProviderTools(workspace);
 
-      return renderPrompt(mode, {
-        cli: { provider, providerTools },
-        name,
-        jobTitle,
-        instructions: instructions || undefined,
+      return assignmentPrompt(
+        mode,
+        {
+          cli: { provider, providerTools },
+          name,
+          jobTitle,
+          instructions: instructions || undefined,
+          sharedDirectory: workspace.sharedDirectory,
+          projectFiles,
+          skills: skillContext(agent, {
+            providerTools,
+            project: projectFiles,
+            files: attachedFiles.length > 0,
+            images: images.length > 0,
+          }),
+          worktree: workspace.worktree?.branch,
+          readOnly: Boolean(workspace.readOnly),
+        },
         work,
-        toolResults,
-        retry,
-        sharedDirectory: workspace.sharedDirectory,
-        projectFiles,
-        skills: skillContext(agent, {
-          providerTools,
-          project: projectFiles,
-          files: attachedFiles.length > 0,
-          images: images.length > 0,
-        }),
-        worktree: workspace.worktree?.branch,
-        readOnly: Boolean(workspace.readOnly),
-        previousActions: !job
-          ? store.conversations.interruptedActions(request)
-          : undefined,
-        previousOfficeResult: after
-          ? store.conversations.officeResult(request.thread, after)
-          : undefined,
-        memories: memories.length ? memories : undefined,
-        attachedFiles: attachedFiles.length ? attachedFiles : undefined,
-        earlierFiles:
-          history.length && earlierFiles.length ? earlierFiles : undefined,
-        conversationHandoff: history.length ? history : undefined,
-        user:
-          job && "ticket" in job
-            ? (job.message?.text ?? `TASK-${job.ticket.id}`)
-            : request.text,
-      });
+        memories,
+        {
+          toolResults,
+          retry,
+          previousActions: !job
+            ? store.conversations.interruptedActions(request)
+            : undefined,
+          previousOfficeResult: after
+            ? store.conversations.officeResult(request.thread, after)
+            : undefined,
+          attachedFiles: attachedFiles.length ? attachedFiles : undefined,
+          earlierFiles:
+            history.length && earlierFiles.length ? earlierFiles : undefined,
+          conversationHandoff: history.length ? history : undefined,
+          user:
+            job && "ticket" in job
+              ? (job.message?.text ?? `TASK-${job.ticket.id}`)
+              : request.text,
+        },
+        {
+          thread: request.thread,
+          agentId: request.agentId,
+          project: request.project,
+          access: locations.policies[request.project],
+        },
+      );
     },
   };
 }

@@ -16,10 +16,30 @@ export type Approval = (
   signal: AbortSignal,
 ) => Promise<boolean>;
 
+export interface PromptSnapshot {
+  profile: string;
+  work?: string;
+  memories?: string;
+}
+
+export interface TokenUsage {
+  uncached: number;
+  cached: number;
+  output: number;
+}
+
 export interface ProviderTurn {
   approve?: Approval;
   workspace: RunWorkspace;
   prompt: string;
+  // Only a live CLI session knows whether the previous input is still present.
+  sessionInput?: (previous?: PromptSnapshot) => {
+    snapshot: PromptSnapshot;
+    prompt: string;
+    images: NonNullable<ProviderTurn["images"]>;
+  };
+  onInput?: (bytes: number) => void;
+  onTokens?: (usage: TokenUsage) => void;
   response: {
     schema: object;
     parse(value: unknown): AgentAnswer;

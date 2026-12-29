@@ -285,6 +285,52 @@ cli.each(["codex", "claude"] as const)(
   },
 );
 
+cli.each(["codex", "claude"] as const)(
+  "restores full input after %s compaction and counts a repeated usage event once",
+  async (provider) => {
+    const { dir, send } = fixture(provider);
+    const bind = vi.fn<ProviderTurn["bind"]>();
+    const onTokens = vi.fn();
+    const onInput = vi.fn();
+    const options = {
+      bind,
+      onInput,
+      onTokens,
+      sessionInput(previous) {
+        return {
+          snapshot: { profile: "agent", work: "board", memories: "facts" },
+          prompt: previous ? "compact probe" : "full request",
+          images: [],
+        };
+      },
+    } satisfies Partial<ProviderTurn>;
+    await send("full request", options);
+    const sessionId = bind.mock.calls[0]![0];
+    await send("full request", { ...options, sessionId });
+    await send("full request", { ...options, sessionId });
+    expect(onTokens).toHaveBeenCalledExactlyOnceWith({
+      uncached: 30,
+      cached: 70,
+      output: 12,
+    });
+    expect(onInput.mock.calls.flat()).toEqual([12, 13, 12]);
+    const rows = requests(dir);
+    expect(rows).toHaveLength(3);
+    for (const [index, text] of [
+      "full request",
+      "compact probe",
+      "full request",
+    ].entries()) {
+      if (provider === "codex")
+        expect(rows[index]).toMatchObject({ params: { input: [{ text }] } });
+      else
+        expect(rows[index]).toMatchObject({
+          input: { message: { content: [{ text }] } },
+        });
+    }
+  },
+);
+
 function requests(dir: string) {
   return readFileSync(join(dir, "requests.jsonl"), "utf8")
     .trim()

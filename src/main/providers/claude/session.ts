@@ -4,6 +4,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SessionInput } from "../cli/session-input";
 import { RuntimePool } from "../cli/runtime-pool";
 import { cliEnvironment } from "../cli/local-cli";
 import { openStream } from "../cli/provider-process";
@@ -73,7 +74,13 @@ function launch(
       },
     );
     void stream.closed.then(cleanup);
-    return { ...stream, policy, busy: false, attached: false };
+    return {
+      ...stream,
+      policy,
+      busy: false,
+      attached: false,
+      input: new SessionInput(),
+    };
   } catch (error) {
     void cleanup();
     throw error;
@@ -95,7 +102,6 @@ export async function claudeSession(
 ) {
   const { signal, workspace, model } = turn;
   const sessionId = turn.sessionId ?? randomUUID();
-  const images = await imageBlocksFor(turn);
   signal.throwIfAborted();
   const policy = JSON.stringify([
     file,
@@ -115,13 +121,17 @@ export async function claudeSession(
       const discard = () => claudeSessions.remove(sessionId, stream);
       signal.addEventListener("abort", discard, { once: true });
       try {
+        const message = stream.input.prepare(turn);
+        const images = await imageBlocksFor(message);
+        signal.throwIfAborted();
+        turn.onInput?.(Buffer.byteLength(message.prompt));
         stream.write({
           type: "user",
           session_id: sessionId,
           parent_tool_use_id: null,
           message: {
             role: "user",
-            content: [{ type: "text", text: turn.prompt }, ...images],
+            content: [{ type: "text", text: message.prompt }, ...images],
           },
         });
         const result = await readClaudeResult(
@@ -130,6 +140,7 @@ export async function claudeSession(
           turn,
           stream.attached,
           stream.write,
+          () => stream.input.reset(),
         );
         stream.attached = true;
         return turn.response.parse(result);

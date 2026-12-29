@@ -185,6 +185,18 @@ if (args.includes("status")) {
       const emitItem = (item) =>
         send({ method: "item/completed", params: { threadId, turnId, item } });
       emitItem(readItem);
+      if (prompt === "compact probe") {
+        const tokenUsage = {
+          total: { totalTokens: 200 },
+          last: { inputTokens: 100, cachedInputTokens: 70, outputTokens: 12 },
+        };
+        for (const turn of ["other", turnId, turnId])
+          send({
+            method: "thread/tokenUsage/updated",
+            params: { threadId, turnId: turn, tokenUsage },
+          });
+        emitItem({ type: "contextCompaction" });
+      }
       const input = replies && JSON.parse(prompt.split("\n").at(-1));
       const summary = replies?.[input?.user]?.summary;
       emitItem({
@@ -208,10 +220,11 @@ if (args.includes("status")) {
           rateLimits: { primary: { usedPercent, windowDurationMins: 10080 } },
         },
       });
-      if (input?.user !== undefined) requests.set(threadId, input);
-      const context = input?.toolResults
-        ? { ...requests.get(threadId), ...input }
-        : input;
+      const context =
+        input?.toolResults || (input && !input.cli)
+          ? { ...requests.get(threadId), ...input }
+          : input;
+      if (input?.user !== undefined) requests.set(threadId, context);
       const key = context?.work?.result
         ? "report " + context.user
         : context?.user;
@@ -482,6 +495,29 @@ if (args.includes("status")) {
       JSON.stringify({ args, pid: process.pid, input }) + "\n",
     );
     send({ type: "system", subtype: "init", session_id: sessionId });
+    if (input.message.content[0].text === "compact probe") {
+      const usage = {
+        input_tokens: 20,
+        cache_creation_input_tokens: 10,
+        cache_read_input_tokens: 70,
+        output_tokens: 12,
+      };
+      for (const name of ["Read", "Edit"])
+        send({
+          type: "assistant",
+          session_id: sessionId,
+          message: {
+            id: "same-step",
+            usage,
+            content: [{ type: "tool_use", name }],
+          },
+        });
+      send({
+        type: "system",
+        subtype: "compact_boundary",
+        session_id: sessionId,
+      });
+    }
     send({
       type: "assistant",
       session_id: sessionId,

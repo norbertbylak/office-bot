@@ -13,7 +13,7 @@ it("starts a join only after every input succeeds, including after a retry, and 
   for (const draft of [
     task,
     { ...task, title: "Docs" },
-    { ...qa, dependsOn: [1, 2] },
+    { ...qa, description: "Verify TASK-1", dependsOn: [1, 2] },
     { ...qa, status: "backlog" },
   ])
     work.change({ type: "ticket", draft });
@@ -45,12 +45,26 @@ it("starts a join only after every input succeeds, including after a retry, and 
   const context: unknown = JSON.parse(prompt.split("\n").at(-1)!);
   expect(context).toMatchObject({
     work: {
+      details: [{ key: "TASK-3" }, { key: "TASK-1" }],
       inputs: [
         { id: 1, result: "Ready" },
         { id: 2, result: "Ready" },
       ],
     },
   });
+  expect(context).toHaveProperty(
+    "work.details.1.activity",
+    expect.arrayContaining([
+      expect.objectContaining({
+        kind: "result",
+        authorId: "dev",
+        resultOf: "TASK-1",
+      }),
+    ]),
+  );
+  // Each prerequisite keeps its own result, even if the texts are identical.
+  expect(prompt.split('"Ready"')).toHaveLength(3);
+  expect(work.tickets.get(1).activity?.at(-1)?.text).toBe("Ready");
 });
 
 it("rejects cycles, unknown or duplicate inputs and cross-project edits atomically", () => {
