@@ -323,6 +323,9 @@ function WorkspaceView({
           }
           initial={{
             name: recipient.agent.name,
+            ...(recipient.agent.specialist && {
+              specialist: recipient.agent.specialist,
+            }),
             avatarIndex: recipient.avatarIndex,
             jobTitle: recipient.agent.jobTitle ?? "",
             instructions: recipient.agent.instructions ?? "",

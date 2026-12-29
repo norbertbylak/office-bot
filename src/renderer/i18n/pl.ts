@@ -729,69 +729,110 @@ export const pl = {
     discover: "Kto może Ci pomóc?",
     ask: "Zatrudnij osobę na stanowisko {{role}} i zaproponuj pierwsze zlecenie.",
     custom: "Własny agent",
-    customHint: "Zacznij od zera",
     specialists: "Specjaliści",
-    firstTask: "Pierwsze zlecenie",
-    example: "Przykładowy wynik",
-    hire: "Zatrudnij agenta",
+    customize: "Dostosuj profil",
+    preview: "Zobacz profil",
+    sample: "Przykład współpracy",
+    skills: "Umiejętności",
+    tools: "Narzędzia",
+    hire: "Zatrudnij · {{name}}",
     failed: "Nie udało się zapisać profilu. Sprawdź imię i spróbuj ponownie.",
+  },
+  skillNames: {
+    visualReview: "Przegląd wizualny",
+    interactionTest: "Testy interakcji",
+    synthesis: "Grupowanie wniosków",
+    evidence: "Weryfikacja źródeł",
+    planning: "Planowanie pracy",
+    debugging: "Diagnoza błędów",
+    verification: "Testy regresji",
+    writing: "Redakcja tekstu",
+    analysis: "Analiza danych",
+    triage: "Ocena zgłoszeń",
+    releaseNotes: "Opis zmian",
+  },
+  skillTools: {
+    files: "Załączniki",
+    images: "Analiza obrazów",
+    project: "Pliki projektu po udostępnieniu",
+    desktop: "Pulpit przez MCP po włączeniu",
   },
   specialists: {
     designer: {
+      intro:
+        "Pokaż mi makietę i zrzut ekranu. Wskażę, co się zmieniło, jak to wpływa na użytkownika i co poprawić.",
       hint: "Oceń ekrany i makiety",
       task: "Porównaj moją makietę z obecnym ekranem. Które różnice są najważniejsze i jak je sprawdzić?",
       example:
         "Na makiecie widać przycisk Zapisz, a w aplikacji go brakuje. Sprawdź, czy jest dostępny przy tej szerokości okna.",
     },
     feedback: {
+      intro:
+        "Prześlij opinie klientów. Znajdę powtarzające się problemy i pokażę, które komentarze na nie wskazują.",
       hint: "Znajdź powtarzające się uwagi",
       task: "Pogrupuj komentarze klientów według problemów. Który z nich warto zbadać jako pierwszy?",
       example:
         "Cztery osoby piszą o utracie szkiców. Dwie z nich straciły tekst po zmianie karty.",
     },
     coordinator: {
+      intro:
+        "Prześlij notatki ze spotkania. Wypiszę decyzje, osoby odpowiedzialne i pytania, które wciąż blokują zespół.",
       hint: "Zaplanuj pracę po spotkaniu",
       task: "Wypisz z notatek ze spotkania decyzje, osoby odpowiedzialne, terminy i otwarte pytania.",
       example:
         "Alex udostępni prototyp w piątek. Nadal nie ustalono, kto go sprawdzi.",
     },
     developer: {
+      intro:
+        "Pokaż mi błąd lub opisz nową funkcję. Prześledzę kod, wprowadzę zmianę i sprawdzę wynik.",
       hint: "Twórz funkcje i naprawiaj błędy",
       task: "Znajdź przyczynę zgłoszonego błędu. Zaproponuj najmniejszą poprawkę i sposób jej przetestowania.",
       example:
         "Formularz czyści się po błędzie zapisu. Zachowaj szkic do momentu potwierdzenia przez serwer.",
     },
     qa: {
+      intro:
+        "Opisz typowy scenariusz. Sprawdzę sytuacje graniczne i to, czy po błędzie da się wrócić do pracy.",
       hint: "Testuj i odtwarzaj błędy",
       task: "Przygotuj plan testów tej funkcji. Uwzględnij typowy przebieg, przypadki brzegowe i powrót do pracy po błędzie.",
       example:
         "Przerwij połączenie podczas wysyłania pliku. Ponów próbę i sprawdź, czy pojawiła się tylko jedna kopia.",
     },
     researcher: {
+      intro:
+        "Opowiedz mi o decyzji, którą musisz podjąć. Porównam możliwości, sprawdzę źródła i wskażę braki.",
       hint: "Porównaj opcje i sprawdź źródła",
       task: "Porównaj te opcje z moimi wymaganiami. Podaj źródła i wskaż, co pozostaje niepewne.",
       example:
         "Oba plany oferują eksport. Tylko w drugim opisano wysyłkę według harmonogramu.",
     },
     writer: {
+      intro:
+        "Daj mi luźne notatki i kilka przykładów swojego stylu. Przygotuję tekst dla Twoich odbiorców.",
       hint: "Przygotuj teksty i ogłoszenia",
       task: "Napisz krótkie ogłoszenie dla klientów na podstawie tych notatek. Zacznij od korzyści i wskaż następny krok.",
       example:
         "Sprawdź, co się zmieniło. Otwórz raport tygodniowy i wybierz Porównaj.",
     },
     data: {
+      intro:
+        "Prześlij dane i zadaj pytanie. Sprawdzę liczby i wyjaśnię, którym zmianom warto się przyjrzeć.",
       hint: "Wyjaśnij zmiany w danych",
       task: "Porównaj dwa ostatnie okresy w tych danych. Pokaż największe zmiany i sprawdź, czy są braki.",
       example:
         "Liczba rejestracji wzrosła z 80 do 100, czyli o 25%. Drugi okres był o dzień dłuższy.",
     },
     support: {
+      intro:
+        "Prześlij wiadomość klienta. Ustalę, co poszło nie tak, i przygotuję odpowiedź z kolejnym krokiem.",
       hint: "Przygotuj odpowiedzi dla klientów",
       task: "Przygotuj odpowiedź dla klienta z jednym konkretnym kolejnym krokiem. Osobno zaznacz, jakich informacji brakuje.",
       example:
         "Otwórz link w przeglądarce użytej do logowania. Jeśli problem wróci, jaki komunikat się pojawia?",
     },
     release: {
+      intro:
+        "Prześlij listę zmian. Oddzielę wdrożone funkcje od planów i opiszę, co zmieni się dla klientów.",
       hint: "Opisz nowości w wydaniu",
       task: "Napisz opis wydania na podstawie tych zmian. Oddziel wdrożone ulepszenia od tych, które wymagają potwierdzenia.",
       example:

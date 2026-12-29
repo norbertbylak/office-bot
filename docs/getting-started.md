@@ -18,11 +18,13 @@ The source also contains an experimental Claude Code adapter. The preview instru
 
 ## Hire a specialist
 
-Open **Team → Add new** and choose **Product Designer**. Review the first assignment and example result. Edit the name, avatar or instructions and choose **Hire agent**. Changes you make while comparing roles stay in the dialog until you close it.
+Open **Team → Add new** and choose **Product Designer**. Review Luna’s skills, tools and sample conversation. Choose **Hire Luna** to start immediately, or **Customize profile** to edit the name, avatar and instructions first. Changes you make while comparing roles stay in the dialog until you close it.
 
 You can also ask Mira to “Hire a Product Designer named Luna.” Open the teammate in Mira’s reply to see the same suggested assignment. The suggestion is an editable draft. Attach a mockup and screenshot before sending, or clear the text and ask something else.
 
-Use **Agent settings → Profile** to change instructions later. Hiring uses your office’s existing access defaults. It does not connect external accounts.
+Use **Agent settings → Profile** to see assigned skills and change instructions later. Each specialist has built-in methods that Office Bot supplies to both providers. For example, a Product Designer can compare screenshots and plan interaction tests. The designer gets guidance about the desktop MCP server only when it is available for that turn. With screenshots alone, the designer can flag visual issues and suggest checks for behavior.
+
+Hiring keeps your office’s access defaults. It does not install plugins or connect external accounts. Choose **Custom agent** to start without any specialist skills.
 
 ## Try a ticket
 

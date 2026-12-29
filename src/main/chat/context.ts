@@ -1,3 +1,5 @@
+import { skills, toolsForSkills, type SkillTool } from "#shared/office/skills";
+import { specialists } from "#shared/office/specialists";
 import { canUseFlow } from "../tools/projects";
 import { basename } from "node:path";
 import { defaultProvider, type Provider } from "#shared/chat/providers";
@@ -77,6 +79,39 @@ function ticketDetails(ticket: Ticket) {
     activity: ticket.activity,
     questions: ticket.questions ?? [],
     locked: ticketLocked(ticket),
+  };
+}
+
+interface SkillInputs {
+  project: boolean;
+  files?: boolean;
+  images?: boolean;
+  desktop?: boolean;
+}
+
+const toolGuidance: Record<SkillTool, string> = {
+  files:
+    "Read the supplied attachments by their listed paths. Cite file names and locations.",
+  images:
+    "Inspect the attached images directly. Match screen states before comparing.",
+  project:
+    "Inspect the selected project with the provider's file or shell tools within the current permissions.",
+  desktop:
+    "For authorized live checks, use the office_desktop MCP tools offered by the provider. Verify the active window and capture only relevant evidence.",
+};
+
+export function skillContext(agent: Agent, available: SkillInputs) {
+  const id = agent.specialist;
+  if (!id || !Object.hasOwn(specialists, id)) return;
+  const ids = specialists[id].skills;
+  return {
+    methods: ids.map((name) => ({
+      name,
+      instructions: skills[name].instructions,
+    })),
+    toolGuidance: toolsForSkills(ids)
+      .filter((tool) => available[tool])
+      .map((tool) => toolGuidance[tool]),
   };
 }
 
@@ -389,6 +424,7 @@ export function prepareTurn(
         after,
         allowed,
       );
+      const projectFiles = locations.projects.includes(request.project);
       return renderPrompt(mode, {
         name,
         jobTitle,
@@ -397,7 +433,15 @@ export function prepareTurn(
         toolResults,
         retry,
         sharedDirectory: workspace.sharedDirectory,
-        projectFiles: locations.projects.includes(request.project),
+        projectFiles,
+        skills: skillContext(agent, {
+          project: projectFiles,
+          files: attachedFiles.length > 0,
+          images: images.length > 0,
+          desktop: Boolean(
+            workspace.desktop && !workspace.readOnly && !workspace.consultation,
+          ),
+        }),
         worktree: workspace.worktree?.branch,
         readOnly: Boolean(workspace.readOnly),
         previousActions: !job

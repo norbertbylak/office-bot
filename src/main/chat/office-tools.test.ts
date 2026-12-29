@@ -1,3 +1,5 @@
+import { dirname } from "node:path";
+import { ChatService } from "./chat-service";
 import { expect, it, vi } from "vitest";
 import { privateSpace } from "#shared/workspace/locations";
 import { specialists } from "#shared/office/specialists";
@@ -111,10 +113,12 @@ it("copies the requested specialist alongside a custom hire and offers its task 
   await idle();
   const [designer, tester] = store.office().assignments.slice(-2);
   expect(designer?.agent).toMatchObject({
-    ...specialists.designer,
+    jobTitle: specialists.designer.jobTitle,
+    instructions: specialists.designer.instructions,
     name: "Rae",
     specialist: "designer",
   });
+  expect(designer?.agent).not.toHaveProperty("skills");
   expect(tester?.agent).toMatchObject(profile);
   const agentId = designer!.agent.id;
   const peer = { agentId, project: privateSpace(agentId) };
@@ -123,6 +127,92 @@ it("copies the requested specialist alongside a custom hire and offers its task 
   expect(store.chat(peer).firstTask).toBeUndefined();
   expect(store.chat(peer, store.newChat(peer)).firstTask).toBeUndefined();
   expect(provider).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a designer's methods but drops desktop guidance after revocation and in peer advice", async () => {
+  const { store, path, provider } = setup();
+  const server = { command: "/test/driver", args: ["mcp"], env: {} };
+  const chat = new ChatService(
+    store,
+    dirname(path),
+    vi.fn(),
+    () => ({
+      sendMessage: provider,
+    }),
+    () => server,
+  );
+  const idle = () => vi.waitFor(() => expect(chat.hasActiveRuns).toBe(false));
+  const agentId = "luna";
+  const agent = {
+    id: agentId,
+    name: "Luna",
+    specialist: "designer",
+    instructions: "Review keyboard access first.",
+  } as const;
+  store.change({ type: "addAgent", teamId: "one", agent });
+  const target = { agentId, project: privateSpace(agentId) };
+  const thread = store.newChat(target);
+  const allow = (enabled: boolean) =>
+    store.access.change({
+      kind: "execution",
+      capability: "computerUse",
+      agentId,
+      enabled,
+    });
+  const context = (index: number): unknown =>
+    JSON.parse(provider.mock.calls[index]![0].prompt.split("\n").at(-1)!);
+  const methods = [{ name: "visualReview" }, { name: "interactionTest" }];
+
+  allow(true);
+  chat.sendMessage({ ...target, thread, id: "live", text: "Check the form." });
+  await idle();
+  expect(provider.mock.calls[0]![0].workspace.desktop).toEqual(server);
+  expect(context(0)).toMatchObject({
+    instructions: agent.instructions,
+    skills: {
+      methods,
+      toolGuidance: [expect.stringContaining("office_desktop")],
+    },
+  });
+
+  allow(false);
+  store.addDraftFiles({ ...target, thread }, [
+    { id: "mockup", name: "form.png" },
+  ]);
+  chat.sendMessage({
+    ...target,
+    thread,
+    id: "offline",
+    text: "Check the mockup.",
+    fileIds: ["mockup"],
+  });
+  await idle();
+  expect(provider.mock.calls[1]![0].workspace.desktop).toBeUndefined();
+  expect(provider.mock.calls[1]![0].images).toMatchObject([
+    { mediaType: "image/png" },
+  ]);
+  expect(context(1)).toMatchObject({
+    skills: {
+      methods,
+      toolGuidance: [expect.stringContaining("attached images")],
+    },
+  });
+
+  allow(true);
+  provider.mockResolvedValueOnce({
+    reply: "Checking",
+    tool: { ...question, agentId },
+  });
+  chat.sendMessage({
+    ...dev,
+    thread: store.newChat(dev),
+    id: "peer",
+    text: "Ask Luna.",
+  });
+  await idle();
+  expect(context(2)).not.toHaveProperty("skills");
+  expect(context(3)).toMatchObject({ skills: { methods, toolGuidance: [] } });
+  expect(provider.mock.calls[3]![0].workspace.desktop).toBeUndefined();
 });
 
 it("rejects unknown specialists and attempts to override a template inside a hire batch", () => {

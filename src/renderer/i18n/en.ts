@@ -710,69 +710,110 @@ export const en = {
     discover: "Who could help you?",
     ask: "Hire a {{role}} and suggest a first assignment.",
     custom: "Custom agent",
-    customHint: "Start from scratch",
     specialists: "Specialists",
-    firstTask: "First assignment",
-    example: "Example result",
-    hire: "Hire agent",
+    customize: "Customize profile",
+    preview: "View profile",
+    sample: "A sample conversation",
+    skills: "Skills",
+    tools: "Tools",
+    hire: "Hire {{name}}",
     failed: "Couldn’t save this profile. Check the name and try again.",
+  },
+  skillNames: {
+    visualReview: "Visual review",
+    interactionTest: "Interaction testing",
+    synthesis: "Pattern finding",
+    evidence: "Source verification",
+    planning: "Action planning",
+    debugging: "Debugging",
+    verification: "Regression testing",
+    writing: "Copy editing",
+    analysis: "Data analysis",
+    triage: "Issue triage",
+    releaseNotes: "Release notes",
+  },
+  skillTools: {
+    files: "Attachments",
+    images: "Image analysis",
+    project: "Project files when shared",
+    desktop: "Desktop MCP when enabled",
   },
   specialists: {
     designer: {
+      intro:
+        "Share a mockup and a screenshot. I’ll show you what changed, why it matters and how to fix it.",
       hint: "Review screens and mockups",
       task: "Compare my mockup with the current screen. Which differences matter most and how can I verify them?",
       example:
         "Save is visible in the mockup but missing in the build. Check whether it’s reachable at this window width.",
     },
     feedback: {
+      intro:
+        "Send me the raw feedback. I’ll find recurring problems and show you which comments point to each one.",
       hint: "Find patterns in feedback",
       task: "Group these customer comments by issue. Which problem should we investigate first?",
       example:
         "Four comments mention lost drafts. Two describe losing work after switching tabs.",
     },
     coordinator: {
+      intro:
+        "Give me the meeting notes. I’ll pull out decisions, owners and the questions still blocking your team.",
       hint: "Turn meetings into next steps",
       task: "Turn these meeting notes into decisions, owners, deadlines and open questions.",
       example:
         "Alex will share the prototype on Friday. The review still needs an owner.",
     },
     developer: {
+      intro:
+        "Show me a bug or a feature request. I’ll trace the code, make a focused change and check the result.",
       hint: "Build features and fix bugs",
       task: "Trace the bug in this report, propose the smallest fix and tell me how you would test it.",
       example:
         "The form resets after a failed save. Keep the draft until the server confirms the change.",
     },
     qa: {
+      intro:
+        "Walk me through the happy path. I’ll test what happens at the edges and how people recover from errors.",
       hint: "Test flows and reproduce bugs",
       task: "Prepare a test plan for this feature. Include the main path, edge cases and recovery after failure.",
       example:
         "Disconnect during upload, reconnect and retry. Verify that only one copy appears.",
     },
     researcher: {
+      intro:
+        "Tell me what you need to decide. I’ll compare your options, check the sources and flag what’s missing.",
       hint: "Compare options with evidence",
       task: "Compare these options against my requirements. Cite the evidence and flag anything still uncertain.",
       example:
         "Both plans include exports. Only the second documents scheduled delivery.",
     },
     writer: {
+      intro:
+        "Send rough notes and a few examples of your voice. I’ll turn them into a draft for your readers.",
       hint: "Draft articles and announcements",
       task: "Turn these notes into a short announcement for customers. Lead with the benefit and include a next step.",
       example:
         "See what changed at a glance. Open your weekly report and select Compare.",
     },
     data: {
+      intro:
+        "Share a dataset and a question. I’ll check the numbers and explain which changes deserve a closer look.",
       hint: "Explain changes in your data",
       task: "Compare the last two periods in this dataset. Show the largest changes and check for missing data.",
       example:
         "Signups rose from 80 to 100, up 25%. The second period includes an extra day.",
     },
     support: {
+      intro:
+        "Send me the customer’s message. I’ll work out what went wrong and draft a reply with a clear next step.",
       hint: "Draft helpful customer replies",
       task: "Draft a reply to this customer. Give one clear next step and flag any missing information separately.",
       example:
         "Try reopening the link in the browser you used to sign in. If it still fails, what message appears?",
     },
     release: {
+      intro:
+        "Give me the changelog. I’ll separate shipped work from plans and explain what changes for customers.",
       hint: "Write release notes",
       task: "Draft release notes from these changes. Separate shipped improvements from items that still need confirmation.",
       example:

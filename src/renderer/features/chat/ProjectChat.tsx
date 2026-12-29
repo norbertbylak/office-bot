@@ -1,5 +1,10 @@
 import type { Mention } from "#shared/office/mentions";
-import { specialistIds, specialists } from "#shared/office/specialists";
+import { Companion, specialistTone } from "../../shared/avatars/Companion";
+import {
+  specialistIds,
+  specialistProfile,
+  specialists,
+} from "#shared/office/specialists";
 import { MentionText } from "../../shared/mentions/MentionText";
 import {
   useCallback,
@@ -11,7 +16,7 @@ import {
   type ReactNode,
 } from "react";
 import type { DesktopAction } from "#shared/chat/desktop";
-import { LoaderCircle, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, LoaderCircle, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { visibleInProject } from "#shared/work/tickets";
 import { retryMode, type ChatView, type Turn } from "#shared/chat/conversation";
@@ -329,13 +334,20 @@ export function ProjectChat({
           </div>
         </div>
       ) : (
-        <div className="flex flex-1 flex-col items-center justify-center gap-1 p-4 text-center">
-          <ConversationMark />
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-1 overflow-y-auto p-4 text-center">
+          {agent.specialist || suggestHires ? (
+            <Companion
+              avatarIndex={avatarIndex}
+              className={`mb-1 size-20 ${agent.specialist ? specialistTone[agent.specialist] : ""}`}
+            />
+          ) : (
+            <ConversationMark />
+          )}
           <h2 className="font-medium">
             {t("station.chatWith", { name: agent.name })}
           </h2>
           {view && suggestHires && (
-            <div className="mt-4 max-w-full space-y-1.5 text-left">
+            <div className="mt-4 w-full max-w-80 space-y-2 text-left">
               <p className="mb-2 text-center text-xs text-muted">
                 {t("hire.discover")}
               </p>
@@ -343,17 +355,24 @@ export function ProjectChat({
                 <button
                   type="button"
                   key={id}
-                  className="block w-full rounded-xl bg-raised px-4 py-2 text-left text-[13px] hover:bg-hover"
+                  className={`${specialistTone[id]} flex w-full items-center gap-3 rounded-2xl border border-line/60 bg-raised/60 px-3 py-2.5 text-left text-[13px] transition-colors hover:border-tint/40 hover:bg-tint/10`}
                   onClick={() =>
                     appendToDraft([
                       t("hire.ask", { role: specialists[id].jobTitle }),
                     ])
                   }
                 >
-                  {t(`specialists.${id}.hint`)}
-                  <span className="block text-xs text-muted">
-                    {specialists[id].jobTitle}
+                  <Companion
+                    avatarIndex={specialistProfile(id).avatarIndex}
+                    className="size-9 shrink-0"
+                  />
+                  <span className="flex-1">
+                    {t(`specialists.${id}.hint`)}
+                    <span className="mt-0.5 block text-xs text-muted">
+                      {specialists[id].jobTitle}
+                    </span>
                   </span>
+                  <ArrowUpRight size={15} className="shrink-0 text-muted" />
                 </button>
               ))}
             </div>

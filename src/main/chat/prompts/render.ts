@@ -32,8 +32,8 @@ const hiring = [
   manager,
   specialistIds
     .map((id) => {
-      const { jobTitle, name } = specialists[id];
-      return `${id} — ${jobTitle} (${name})`;
+      const { jobTitle, name, skills } = specialists[id];
+      return `${id} — ${jobTitle} (${name}) — ${skills.join(", ")}`;
     })
     .join("\n"),
 ];

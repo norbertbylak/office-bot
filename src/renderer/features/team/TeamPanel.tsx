@@ -1,7 +1,7 @@
 import { MarkdownReply } from "../../shared/markdown/MarkdownReply";
 import { useCallback, useState } from "react";
 import { ConversationStamp } from "../../shared/work/ConversationStamp";
-import { MessageCircle, Plus, Search, X } from "lucide-react";
+import { MessageCircle, UserRoundPlus, Search, X } from "lucide-react";
 
 import { useTranslation } from "react-i18next";
 import type { Conversation } from "#shared/chat/conversation";
@@ -98,8 +98,8 @@ export function TeamPanel({
             onSave={onAdd}
             trigger={
               <button type="button" className={tile}>
-                <span className={portrait}>
-                  <Plus size={19} />
+                <span className="grid size-10 place-items-center rounded-xl border border-accent/30 bg-accent/10 text-accent">
+                  <UserRoundPlus size={19} />
                 </span>
                 {t("teamHistory.add")}
               </button>

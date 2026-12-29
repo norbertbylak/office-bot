@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { chatLimits } from "#shared/chat/conversation";
-import { specialists, specialistIds } from "#shared/office/specialists";
+import { specialistProfile, specialistIds } from "#shared/office/specialists";
 import {
   changeOffice,
   profileLimits,
@@ -40,14 +40,15 @@ export function addProfiles(office: Office, actorId: string, input: unknown) {
   const additions = profiles.parse(input);
   let next = office;
   for (const profile of additions) {
+    const { avatarIndex, ...agent } =
+      "specialist" in profile
+        ? specialistProfile(profile.specialist)
+        : { ...profile, avatarIndex: next.assignments.length };
     next = changeOffice(next, {
       type: "addAgent",
       teamId,
-      agent: {
-        ...("specialist" in profile && specialists[profile.specialist]),
-        ...profile,
-        id: randomUUID(),
-      },
+      avatarIndex,
+      agent: { ...agent, name: profile.name, id: randomUUID() },
     });
   }
   return {

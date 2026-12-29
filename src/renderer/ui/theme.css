@@ -50,6 +50,8 @@
   --color-muted: #a4a5ab;
   --color-syntax-value: #a9cebe;
   --color-accent: #ecc194;
+  --color-tint: var(--color-accent);
+  --color-rose: #ffa9bd;
   --color-lilac: #bca9ee;
   --color-coral: #ed9983;
 }

@@ -1,0 +1,55 @@
+.studio-sky {
+  isolation: isolate;
+  background:
+    radial-gradient(
+      ellipse 55% 115% at 73% 80%,
+      color-mix(in srgb, var(--color-tint) 48%, transparent),
+      transparent 90%
+    ),
+    linear-gradient(
+      130deg,
+      var(--color-panel) 10%,
+      color-mix(in srgb, var(--color-tint) 15%, var(--color-shadow))
+    );
+}
+
+.studio-sky::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(var(--color-tint) 0.8px, transparent 1px) center /
+    16px 16px;
+  opacity: 0.28;
+  mask-image: linear-gradient(90deg, transparent 28%, black 70%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .studio-float {
+    animation: studio-float 4s ease-in-out infinite;
+  }
+  .studio-sky .companion-eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: studio-blink 4.2s ease-in-out infinite;
+    filter: drop-shadow(0 0 4px var(--color-mint));
+  }
+}
+
+@keyframes studio-float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes studio-blink {
+  0%,
+  62%,
+  67%,
+  100% {
+    transform: scaleY(1);
+  }
+  65% {
+    transform: scaleY(0.08);
+  }
+}
