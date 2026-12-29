@@ -1,3 +1,4 @@
+import { usesProviderTools } from "../../workspace/agent-workspace";
 import { executable } from "../cli/local-cli";
 import type { ChatProvider } from "../contract";
 import { checkClaude } from "./auth";
@@ -15,6 +16,7 @@ export const claudeProvider: ChatProvider = {
       file,
       turn.workspace.directory,
       turn.signal,
+      usesProviderTools(turn.workspace),
     );
     return claudeSession(file, turn, identity);
   },

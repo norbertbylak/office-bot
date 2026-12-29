@@ -585,6 +585,75 @@ cli.each(["codex", "claude"] as const)(
   },
 );
 
+cli.each(["codex", "claude"] as const)(
+  "inherits native %s tools in full access, then isolates the same thread after a downgrade",
+  async (provider) => {
+    const { dir, send } = fixture(provider);
+    const bind = vi.fn<ProviderTurn["bind"]>();
+    const approve = vi
+      .fn<NonNullable<ProviderTurn["approve"]>>()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    const workspace = { directory: dir, fullAccess: true, automatic: false };
+    const options = { workspace, bind, approve };
+    const probe = (overrides: Partial<ProviderTurn> = {}) =>
+      send("connector probe", { ...options, ...overrides });
+
+    await expect(probe()).resolves.toMatchObject({
+      reply: "Operation declined",
+    });
+    const sessionId = bind.mock.calls[0]![0];
+    await expect(probe({ sessionId })).resolves.toMatchObject({
+      reply: "Allowed once",
+    });
+    expect(approve).toHaveBeenCalledWith(
+      "tool",
+      expect.stringContaining("studio"),
+      expect.any(AbortSignal),
+    );
+    await expect(
+      probe({ sessionId, workspace: { ...workspace, fullAccess: false } }),
+    ).resolves.toMatchObject({ reply: "Operation declined" });
+    await expect(
+      probe({ workspace: { ...workspace, automatic: true } }),
+    ).resolves.toMatchObject({ reply: "Operation declined" });
+    expect(approve).toHaveBeenCalledTimes(2);
+
+    const calls = requests(dir);
+    expect(calls[0]!.pid).not.toBe(calls[2]!.pid);
+    const full = calls[0]!.args;
+    const restricted = calls[2]!.args;
+    if (provider === "claude") {
+      expect(full[full.indexOf("--setting-sources") + 1]).toBe("user");
+      expect(full).not.toContain("--strict-mcp-config");
+      expect(full).not.toContain("--mcp-config");
+      expect(full[full.indexOf("--tools") + 1]).toContain("Skill");
+      expect(restricted).toContain("--strict-mcp-config");
+      expect(restricted).toContain("--disable-slash-commands");
+      expect(restricted[restricted.indexOf("--setting-sources") + 1]).toBe("");
+    } else {
+      for (const flag of ["features.apps=false", "features.plugins=false"]) {
+        expect(full).not.toContain(flag);
+        expect(restricted).toContain(flag);
+      }
+      const threads = readFileSync(join(dir, "threads.jsonl"), "utf8")
+        .trim()
+        .split("\n");
+      expect(JSON.parse(threads[0]!)).not.toHaveProperty(
+        "params.config.mcp_servers",
+      );
+      expect(JSON.parse(threads[1]!)).toHaveProperty(
+        "params.config.mcp_servers",
+        {
+          studio: { enabled: false },
+          paused: { enabled: false },
+        },
+      );
+      expect(threads.join("")).not.toContain("fixture-command");
+    }
+  },
+);
+
 cli("does not grant requests beyond an automatic Codex workspace", async () => {
   const { dir, send } = fixture("codex");
   const approve = vi.fn<NonNullable<ProviderTurn["approve"]>>();

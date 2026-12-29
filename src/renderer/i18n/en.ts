@@ -535,7 +535,7 @@ export const en = {
     desktopHint:
       "The file limit applies to the CLI. Turn off Computer Use too to prevent desktop access through the driver.",
     fullHint:
-      "Full access lets agents read, change or delete files outside the working folder, even without a project.",
+      "Full access lets agents read, change or delete files outside the working folder and use integrations configured in your CLI, including during scheduled work.",
     restricted:
       "A read-only or blocked project limits this agent to the active folder and turns off desktop control.",
     screen: "Computer Use needs Screen Recording access.",
@@ -714,8 +714,8 @@ export const en = {
     customize: "Customize profile",
     preview: "View profile",
     sample: "A sample conversation",
-    skills: "Skills",
-    tools: "Tools",
+    skills: "Methods",
+    tools: "Optional tools",
     hire: "Hire {{name}}",
     failed: "Couldn’t save this profile. Check the name and try again.",
   },
@@ -732,11 +732,21 @@ export const en = {
     triage: "Issue triage",
     releaseNotes: "Release notes",
   },
-  skillTools: {
-    files: "Attachments",
-    images: "Image analysis",
-    project: "Project files when shared",
-    desktop: "Desktop MCP when enabled",
+  toolGuide: {
+    figma:
+      "Inspect frames, spacing and styles. You can also attach an exported mockup.",
+    playwright:
+      "Check a live page at different widths and test keyboard navigation.",
+    frontend:
+      "A frontend-design skill can guide typography, layout and interaction details.",
+    github: "Review changes, issues and pull requests in your repository.",
+    linear: "Check issues, owners and dependencies against the team’s plan.",
+    notion:
+      "Use relevant notes, decisions and documentation as source material.",
+    drive: "Work from documents and spreadsheets you have shared.",
+    slack: "Find the original feedback and decisions in team discussions.",
+    mcp: "Set up the connector or MCP server in your CLI. Office Bot uses available integrations during full-access work.",
+    skill: "Install a trusted skill in your CLI for full-access work.",
   },
   specialists: {
     designer: {

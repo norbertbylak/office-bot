@@ -1,3 +1,4 @@
+import { usesProviderTools } from "../../workspace/agent-workspace";
 import type { OperationKind } from "#shared/workspace/locations";
 import { fields } from "../cli/provider-process";
 import type { ProviderTurn } from "../contract";
@@ -64,11 +65,19 @@ export async function answerApproval(
     case "mcpServer/elicitation/request": {
       const approval =
         fields(params._meta).codex_approval_kind === "mcp_tool_call";
+      const server = params.serverName;
+      const permitted =
+        server === "office_desktop"
+          ? Boolean(workspace.desktop)
+          : usesProviderTools(workspace) && workspace.automatic === false;
       const accepted =
         approval &&
-        workspace.desktop &&
-        params.serverName === "office_desktop" &&
-        (await ask("tool", details(params, params.message)));
+        permitted &&
+        typeof server === "string" &&
+        Boolean(server.trim()) &&
+        typeof params.message === "string" &&
+        Boolean(params.message.trim()) &&
+        (await ask("tool", details(params, server, params.message)));
       return {
         action: accepted ? "accept" : "decline",
         content: null,

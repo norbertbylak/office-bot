@@ -1,3 +1,4 @@
+import { usesProviderTools } from "../../workspace/agent-workspace";
 import type { ProviderTurn } from "../contract";
 import { fields } from "../cli/provider-process";
 
@@ -12,7 +13,10 @@ export async function answerApproval(
     typeof tool === "string" &&
     (tool === "Bash" ||
       (tool === "Read" && workspace.readableFiles?.length) ||
-      (workspace.desktop && tool.startsWith("mcp__office_desktop__")));
+      (tool.startsWith("mcp__office_desktop__")
+        ? Boolean(workspace.desktop)
+        : usesProviderTools(workspace) &&
+          (tool === "Skill" || /^mcp__.+__.+$/.test(tool))));
   const allowed =
     request.subtype === "can_use_tool" &&
     known &&

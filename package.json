@@ -13,7 +13,7 @@
   },
   "scripts": {
     "postinstall": "install-electron",
-    "dev": "node scripts/install-computer-use.mjs && electron-vite dev",
+    "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "package": "pnpm build && electron-builder --dir --publish never",

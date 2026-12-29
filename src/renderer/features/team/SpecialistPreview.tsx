@@ -1,28 +1,14 @@
-import {
-  FolderOpen,
-  Image,
-  Monitor,
-  Paperclip,
-  Sparkles,
-  UserRound,
-} from "lucide-react";
+import { Sparkles, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { toolsForSkills } from "#shared/office/skills";
+import { ToolGuide } from "./ToolGuide";
 import { specialists, type SpecialistId } from "#shared/office/specialists";
 import type { AgentProfile } from "#shared/office/team";
 import { Companion } from "../../shared/avatars/Companion";
 import { Studio } from "./Studio";
 
-const icons = {
-  files: Paperclip,
-  images: Image,
-  project: FolderOpen,
-  desktop: Monitor,
-};
-
 export function SpecialistSkills({ id }: { id: SpecialistId }) {
   const { t } = useTranslation();
-  const { skills } = specialists[id];
+  const { skills, recommendedTools } = specialists[id];
 
   return (
     <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-3 text-sm">
@@ -39,17 +25,10 @@ export function SpecialistSkills({ id }: { id: SpecialistId }) {
         ))}
       </dd>
       <dt className="text-muted">{t("hire.tools")}</dt>
-      <dd className="flex flex-wrap gap-x-5 gap-y-2">
-        {toolsForSkills(skills).map((tool) => {
-          const Icon = icons[tool];
-
-          return (
-            <span key={tool} className="inline-flex items-center gap-1.5">
-              <Icon size={15} className="text-muted" />
-              {t(`skillTools.${tool}`)}
-            </span>
-          );
-        })}
+      <dd className="flex flex-wrap gap-2">
+        {recommendedTools.map((tool) => (
+          <ToolGuide key={tool} tool={tool} />
+        ))}
       </dd>
     </dl>
   );

@@ -168,8 +168,10 @@ it("keeps a designer's methods but drops desktop guidance after revocation and i
   await idle();
   expect(provider.mock.calls[0]![0].workspace.desktop).toEqual(server);
   expect(context(0)).toMatchObject({
+    cli: { provider: "codex", providerTools: true },
     instructions: agent.instructions,
     skills: {
+      recommendedTools: ["Figma", "Playwright", "Frontend Design"],
       methods,
       toolGuidance: [expect.stringContaining("office_desktop")],
     },
@@ -212,6 +214,7 @@ it("keeps a designer's methods but drops desktop guidance after revocation and i
   await idle();
   expect(context(2)).not.toHaveProperty("skills");
   expect(context(3)).toMatchObject({ skills: { methods, toolGuidance: [] } });
+  expect(context(3)).not.toHaveProperty("skills.recommendedTools");
   expect(provider.mock.calls[3]![0].workspace.desktop).toBeUndefined();
 });
 

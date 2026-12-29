@@ -28,6 +28,11 @@ export interface RunWorkspace {
   readableFiles?: string[];
 }
 
+// Provider integrations can operate outside the CLI's filesystem sandbox.
+export function usesProviderTools(workspace: RunWorkspace) {
+  return workspace.fullAccess && !workspace.readOnly && !workspace.consultation;
+}
+
 export function privateAgentPath(dataDir: string, agentId: string) {
   const id = createHash("sha256").update(agentId).digest("hex");
   return join(realpathSync(dataDir), "agents", id);

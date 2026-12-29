@@ -3,17 +3,18 @@ import { callCli } from "../cli/cli-command";
 import { fields } from "../cli/provider-process";
 import { ConfigurationFailure, ProviderFailure } from "../contract";
 
-// Check the same isolated CLI configuration used for model discovery and turns.
+// Match the settings scope of the invocation whose subscription we verify.
 export async function checkClaude(
   file: string,
   directory: string,
   signal: AbortSignal,
+  userSettings = false,
 ) {
   const { stdout } = await callCli(
     file,
     [
       "--setting-sources",
-      "",
+      userSettings ? "user" : "",
       "--settings",
       '{"disableAllHooks":true}',
       "auth",

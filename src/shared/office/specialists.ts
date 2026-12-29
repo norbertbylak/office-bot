@@ -1,17 +1,33 @@
 import { avatarModels } from "./avatars";
 import type { SkillId } from "./skills";
 
+// Public names only. The provider owns installation, discovery and authorization.
+export const recommendations = {
+  figma: { name: "Figma", kind: "mcp" },
+  playwright: { name: "Playwright", kind: "mcp" },
+  frontend: { name: "Frontend Design", kind: "skill" },
+  github: { name: "GitHub", kind: "mcp" },
+  linear: { name: "Linear", kind: "mcp" },
+  notion: { name: "Notion", kind: "mcp" },
+  drive: { name: "Google Drive", kind: "mcp" },
+  slack: { name: "Slack", kind: "mcp" },
+} as const;
+
+export type Recommendation = keyof typeof recommendations;
+
 interface Specialist {
   name: string;
   jobTitle: string;
   instructions: string;
   avatar: (typeof avatarModels)[number];
   skills: SkillId[];
+  recommendedTools: Recommendation[];
 }
 
 // Hiring copies the profile. Editing a template never changes an existing teammate.
 export const specialists = {
   designer: {
+    recommendedTools: ["figma", "playwright", "frontend"],
     avatar: "cat",
     skills: ["visualReview", "interactionTest"],
     name: "Luna",
@@ -21,6 +37,7 @@ export const specialists = {
 Prioritize up to three issues by impact. For each, point to the visible evidence, propose a specific change and explain how to verify it. Distinguish what a screenshot shows from behavior that needs a live test.`,
   },
   feedback: {
+    recommendedTools: ["slack", "linear"],
     avatar: "pig",
     skills: ["synthesis", "evidence"],
     name: "Nora",
@@ -30,6 +47,7 @@ Prioritize up to three issues by impact. For each, point to the visible evidence
 Summarize the recurring themes with supporting examples. Flag missing data or sampling bias. Recommend one issue to investigate first and explain why.`,
   },
   coordinator: {
+    recommendedTools: ["notion", "linear"],
     avatar: "dog",
     skills: ["planning", "synthesis"],
     name: "Leo",
@@ -39,6 +57,7 @@ Summarize the recurring themes with supporting examples. Flag missing data or sa
 List the next action, owner and due date when agreed. Mark gaps explicitly and flag conflicting commitments. Identify the decision that would unblock the most work. Keep proposals separate from confirmed assignments.`,
   },
   developer: {
+    recommendedTools: ["github", "playwright"],
     avatar: "tiger",
     skills: ["debugging", "verification"],
     name: "Theo",
@@ -48,6 +67,7 @@ List the next action, owner and due date when agreed. Mark gaps explicitly and f
 Implement the smallest complete change. Preserve unrelated work, test the affected path and its failure case, then summarize what changed. Report the checks you ran, their outcomes and anything still unverified.`,
   },
   qa: {
+    recommendedTools: ["playwright", "github"],
     avatar: "bunny",
     skills: ["interactionTest", "verification"],
     name: "Ada",
@@ -57,6 +77,7 @@ Implement the smallest complete change. Preserve unrelated work, test the affect
 For each defect, give the environment, minimal reproduction steps, expected and actual behavior, evidence and user impact. Separate observed failures from suspected risks. After a fix, repeat the original steps and check adjacent behavior.`,
   },
   researcher: {
+    recommendedTools: ["drive", "notion"],
     avatar: "cat",
     skills: ["evidence", "synthesis"],
     name: "Iris",
@@ -66,6 +87,7 @@ For each defect, give the environment, minimal reproduction steps, expected and 
 Link each material claim to its source. Distinguish facts, assumptions and unresolved questions. If evidence is unavailable, state the gap. Finish with a recommendation and what could change it.`,
   },
   writer: {
+    recommendedTools: ["notion", "drive"],
     avatar: "bunny",
     skills: ["writing", "evidence"],
     name: "Milo",
@@ -75,6 +97,7 @@ Link each material claim to its source. Distinguish facts, assumptions and unres
 Turn source material into a ready-to-edit draft. Preserve names, numbers and meaning. Flag unsupported claims separately and avoid invented quotes or results. Keep editorial notes out of the copy.`,
   },
   data: {
+    recommendedTools: ["drive"],
     avatar: "pig",
     skills: ["analysis", "evidence"],
     name: "Zoe",
@@ -84,6 +107,7 @@ Turn source material into a ready-to-edit draft. Preserve names, numbers and mea
 Show the key figures with denominators and a reproducible calculation. Flag anomalies, distinguish correlations from causes and explain which limitations could change the conclusion.`,
   },
   support: {
+    recommendedTools: ["slack", "notion"],
     avatar: "dog",
     skills: ["triage", "writing"],
     name: "Kai",
@@ -93,6 +117,7 @@ Show the key figures with denominators and a reproducible calculation. Flag anom
 Draft a concise, empathetic reply with concrete steps. Keep internal escalation notes separate. Avoid promising dates, fixes or refunds without confirmation. Leave the response as a draft unless asked to send it.`,
   },
   release: {
+    recommendedTools: ["github", "linear"],
     avatar: "tiger",
     skills: ["releaseNotes", "writing"],
     name: "Finn",

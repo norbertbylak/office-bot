@@ -551,7 +551,7 @@ export const pl = {
     desktopHint:
       "Ograniczenie plików dotyczy CLI. Wyłącz też sterowanie pulpitem, aby agent nie mógł korzystać z innych aplikacji przez ten sterownik.",
     fullHint:
-      "Pełny dostęp pozwala agentom czytać, zmieniać i usuwać pliki poza folderem roboczym, nawet bez projektu.",
+      "Pełny dostęp pozwala agentom czytać, zmieniać i usuwać pliki poza folderem roboczym oraz korzystać z integracji skonfigurowanych w CLI, także w zadaniach cyklicznych.",
     restricted:
       "Projekt tylko do odczytu lub bez dostępu ogranicza agenta do aktywnego folderu i wyłącza sterowanie pulpitem.",
     screen: "Sterowanie wymaga zgody na nagrywanie ekranu.",
@@ -733,8 +733,8 @@ export const pl = {
     customize: "Dostosuj profil",
     preview: "Zobacz profil",
     sample: "Przykład współpracy",
-    skills: "Umiejętności",
-    tools: "Narzędzia",
+    skills: "Metody pracy",
+    tools: "Opcjonalne narzędzia",
     hire: "Zatrudnij · {{name}}",
     failed: "Nie udało się zapisać profilu. Sprawdź imię i spróbuj ponownie.",
   },
@@ -751,11 +751,22 @@ export const pl = {
     triage: "Ocena zgłoszeń",
     releaseNotes: "Opis zmian",
   },
-  skillTools: {
-    files: "Załączniki",
-    images: "Analiza obrazów",
-    project: "Pliki projektu po udostępnieniu",
-    desktop: "Pulpit przez MCP po włączeniu",
+  toolGuide: {
+    figma:
+      "Analiza makiet, odstępów i stylów. Możesz też dołączyć wyeksportowaną makietę.",
+    playwright:
+      "Sprawdzanie strony przy różnych szerokościach okna i testowanie obsługi klawiaturą.",
+    frontend:
+      "Skill frontend-design pomaga dobrać typografię, układ ekranu i szczegóły interakcji.",
+    github: "Przegląd zmian, zgłoszeń i pull requestów w repozytorium.",
+    linear:
+      "Sprawdzanie zadań, osób odpowiedzialnych i zależności w planie zespołu.",
+    notion: "Praca z notatkami, ustaleniami i dokumentacją.",
+    drive: "Analiza udostępnionych dokumentów i arkuszy.",
+    slack: "Wyszukiwanie opinii i ustaleń w rozmowach zespołu.",
+    mcp: "Skonfiguruj konektor lub serwer MCP w swoim CLI. Office Bot korzysta z dostępnych integracji przy pełnym dostępie.",
+    skill:
+      "Zainstaluj zaufany skill w swoim CLI. Możesz z niego skorzystać przy pełnym dostępie.",
   },
   specialists: {
     designer: {

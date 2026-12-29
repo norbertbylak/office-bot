@@ -22,9 +22,18 @@ Open **Team → Add new** and choose **Product Designer**. Review Luna’s skill
 
 You can also ask Mira to “Hire a Product Designer named Luna.” Open the teammate in Mira’s reply to see the same suggested assignment. The suggestion is an editable draft. Attach a mockup and screenshot before sending, or clear the text and ask something else.
 
-Use **Agent settings → Profile** to see assigned skills and change instructions later. Each specialist has built-in methods that Office Bot supplies to both providers. For example, a Product Designer can compare screenshots and plan interaction tests. The designer gets guidance about the desktop MCP server only when it is available for that turn. With screenshots alone, the designer can flag visual issues and suggest checks for behavior.
+Use **Agent settings → Profile** to review methods and change instructions later. Hiring preserves office permissions. A custom agent starts without specialist methods.
 
-Hiring keeps your office’s access defaults. It does not install plugins or connect external accounts. Choose **Custom agent** to start without any specialist skills.
+## Optional CLI tools
+
+Select a suggested tool in a specialist’s profile for a description and setup links. A suggestion is optional and does not indicate a connection. A Product Designer can start from an exported mockup and screenshot even without Figma.
+
+Configure and authorize tools in the CLI you use with that agent. Use the same CLI account and profile that Office Bot starts. For Claude Code, use the user scope. The app excludes project and local settings sources.
+
+- Codex guides for [MCP](https://developers.openai.com/codex/mcp/) and [skills](https://developers.openai.com/codex/skills/).
+- Claude Code guides for [MCP](https://code.claude.com/docs/en/mcp) and [skills](https://code.claude.com/docs/en/skills).
+
+Restart Office Bot after changing CLI setup to discard cached processes. Full-access sessions can use integrations the provider exposes. Review the CLI’s permissions, especially before scheduled work. Automatic mode never approves an explicit third-party tool prompt on your behalf. Use **Ask when needed** for interactive requests. For restricted work, share an export or attach the relevant files instead. Never paste credentials into chat.
 
 ## Try a ticket
 

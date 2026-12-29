@@ -37,6 +37,8 @@ Every new office starts with just **Mira**. We added **Ada** and **Theo** for th
 
 Ask Mira to suggest a specialist for a task or hire one by name, for example “Hire a Feedback Analyst named Nora.” You can also open **Team → Add new** to browse the same specialists, customize their instructions or start from scratch. Open a new specialist’s chat to edit or discard their first suggested assignment before sending it.
 
+Specialists recommend [optional tools and skills](docs/getting-started.md#optional-cli-tools). Configure them in Codex or Claude Code. The CLI controls availability and authentication.
+
 ## Answer when you have time
 
 Mira asks Ada to check the latest build and turns her findings into two tickets for Theo. You start both. On **TASK-1**, Theo needs to know when to discard an unsent draft. He leaves the question in **Needs your answer** and starts **TASK-2**, a keyboard focus fix.
@@ -79,7 +81,7 @@ If `pnpm start` fails with `Error: Electron uninstall`, your npm or pnpm setting
 Open Office Bot, select **Continue** and name your workspace. Review **Agent access** before selecting **Open office**. [Setup and troubleshooting](docs/getting-started.md)
 
 > [!IMPORTANT]
-> Before your first message, expand **Agent access**. The defaults are **Full access**, **Automatic** and **Computer Use On**. An agent can change or delete files outside its folder without asking. For a first trial choose **Workspace**, **Ask when needed** and **Computer Use Off**. The CLI can send content to its provider. [How access and data sharing work](PRIVACY.md)
+> Before your first message, expand **Agent access**. The defaults are **Full access**, **Automatic** and **Computer Use On**. An agent can change or delete files outside its folder and use integrations already authorized in your CLI. For a first trial choose **Workspace**, **Ask when needed** and **Computer Use Off**. The CLI can send content to its provider. [How access and data sharing work](PRIVACY.md)
 
 ## Try a morning brief
 

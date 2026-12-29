@@ -1,3 +1,4 @@
+import { usesProviderTools } from "../../workspace/agent-workspace";
 import { approvalPolicy } from "./permissions";
 import { answerApproval } from "./approvals";
 import type { ProviderTurn } from "../contract";
@@ -11,24 +12,24 @@ export async function attachThread({ request }: Rpc, turn: ProviderTurn) {
   const { workspace, model } = turn;
   const settings = await request("config/read", { cwd: workspace.directory });
   turn.signal.throwIfAborted();
+
+  // Override names only. The CLI keeps its server definitions and credentials.
+  const inherit = usesProviderTools(workspace);
   const servers = Object.keys(fields(fields(settings.config).mcp_servers));
+  const overrides: Record<string, object> = Object.fromEntries(
+    servers
+      .filter((name) => !inherit || name === "office_desktop")
+      .map((name) => [name, { enabled: false }]),
+  );
+  if (workspace.desktop) {
+    overrides.office_desktop = {
+      ...workspace.desktop,
+      enabled: true,
+      default_tools_approval_mode: workspace.automatic ? "approve" : "prompt",
+    };
+  }
   const options = {
-    config: {
-      mcp_servers: {
-        ...Object.fromEntries(
-          servers.map((name) => [name, { enabled: false }]),
-        ),
-        ...(workspace.desktop && {
-          office_desktop: {
-            ...workspace.desktop,
-            enabled: true,
-            default_tools_approval_mode: workspace.automatic
-              ? "approve"
-              : "prompt",
-          },
-        }),
-      },
-    },
+    config: Object.keys(overrides).length ? { mcp_servers: overrides } : {},
     cwd: workspace.directory,
     ...(workspace.fullAccess
       ? { sandbox: "danger-full-access" }

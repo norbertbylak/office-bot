@@ -1,3 +1,4 @@
+import { usesProviderTools } from "../../workspace/agent-workspace";
 import { ProviderFailure, type ProviderTurn } from "../contract";
 import { fields, openStream } from "../cli/provider-process";
 import { RuntimePool } from "../cli/runtime-pool";
@@ -124,10 +125,9 @@ export function codexSession(file: string, turn: ProviderTurn) {
     ...codexPermissions(workspace),
     "-c",
     "features.hooks=false",
-    "-c",
-    "features.plugins=false",
-    "-c",
-    "features.apps=false",
+    ...(usesProviderTools(workspace)
+      ? []
+      : ["-c", "features.plugins=false", "-c", "features.apps=false"]),
     "-c",
     'forced_login_method="chatgpt"',
     "-c",

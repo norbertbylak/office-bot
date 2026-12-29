@@ -2,6 +2,12 @@
 
 Office Bot is an Electron desktop workspace for AI teams. It runs local CLI providers, stores workspace data in SQLite and supports chat, tickets, workflows and a 3D office. Implement changes in this repository's own code.
 
+## Office Bot and provider CLIs
+
+- Office Bot owns the team, role instructions, suggested methods and tools, delegation, workflows, project access and human decisions. A specialist can recommend a tool and explain a fallback. Hiring grants no permissions.
+- The selected CLI owns its native skills, plugins, MCP servers, connectors, authentication and credentials. Direct users to that CLI for setup. Never install or configure provider extensions, edit CLI settings, collect tokens or build a parallel connector manager.
+- Let the CLI expose its available tools within the effective workspace policy. A recommendation is never proof of availability or authorization. Keep restricted runs isolated and preserve provider approval requirements. See [agent execution](docs/agent-execution.md#provider-boundary).
+
 ## Code ownership
 
 - Keep Electron and operating-system access in src/main. Expose a narrow, typed operation from src/preload when a real desktop feature requires it.

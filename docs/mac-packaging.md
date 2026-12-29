@@ -8,7 +8,7 @@ Use the Node version from `.node-version` and the pnpm version from `package.jso
 
 Mount each image read-only and verify the installed copy in Applications on a fresh profile. Check the process architecture independently. Record translated x64 runs separately from native Intel runs. Recompute SHA-256 after any change to an image.
 
-Review `Resources/THIRD_PARTY_NOTICES.md`, the generated bundle inventories in `Resources/licenses/` and the corresponding FFmpeg source and patches before distribution. Refresh them when dependencies change. The optional Cua driver is downloaded for local development by `pnpm dev` and omitted from packaged apps. Computer Use preferences are preserved.
+Review `Resources/THIRD_PARTY_NOTICES.md`, the generated bundle inventories in `Resources/licenses/` and the corresponding FFmpeg source and patches before distribution. Refresh them when dependencies change. The optional Cua desktop driver is omitted from packaged apps. To test Office Bot’s own Computer Use feature on macOS, run `node scripts/install-computer-use.mjs` explicitly before `pnpm dev`. Normal startup leaves the driver untouched. Computer Use preferences are preserved.
 
 ## Distribution materials
 

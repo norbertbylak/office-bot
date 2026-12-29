@@ -1,5 +1,5 @@
 import { skills, toolsForSkills, type SkillTool } from "#shared/office/skills";
-import { specialists } from "#shared/office/specialists";
+import { recommendations, specialists } from "#shared/office/specialists";
 import { canUseFlow } from "../tools/projects";
 import { basename } from "node:path";
 import { defaultProvider, type Provider } from "#shared/chat/providers";
@@ -25,7 +25,10 @@ import {
 } from "#shared/work/tickets";
 import type { WorkspaceStore } from "../db/workspace-store";
 import { previousOutput, type Job, type TicketJob } from "../work/job";
-import type { RunWorkspace } from "../workspace/agent-workspace";
+import {
+  usesProviderTools,
+  type RunWorkspace,
+} from "../workspace/agent-workspace";
 import { imageMediaType } from "../workspace/image-media-type";
 import { storedFilePath } from "../workspace/chat-files";
 import { renderPrompt, type PromptMode } from "./prompts/render";
@@ -83,6 +86,7 @@ function ticketDetails(ticket: Ticket) {
 }
 
 interface SkillInputs {
+  providerTools?: boolean;
   project: boolean;
   files?: boolean;
   images?: boolean;
@@ -103,8 +107,11 @@ const toolGuidance: Record<SkillTool, string> = {
 export function skillContext(agent: Agent, available: SkillInputs) {
   const id = agent.specialist;
   if (!id || !Object.hasOwn(specialists, id)) return;
-  const ids = specialists[id].skills;
+  const { skills: ids, recommendedTools } = specialists[id];
   return {
+    recommendedTools: available.providerTools
+      ? recommendedTools.map((tool) => recommendations[tool].name)
+      : undefined,
     methods: ids.map((name) => ({
       name,
       instructions: skills[name].instructions,
@@ -425,7 +432,10 @@ export function prepareTurn(
         allowed,
       );
       const projectFiles = locations.projects.includes(request.project);
+      const providerTools = usesProviderTools(workspace);
+
       return renderPrompt(mode, {
+        cli: { provider, providerTools },
         name,
         jobTitle,
         instructions: instructions || undefined,
@@ -435,6 +445,7 @@ export function prepareTurn(
         sharedDirectory: workspace.sharedDirectory,
         projectFiles,
         skills: skillContext(agent, {
+          providerTools,
           project: projectFiles,
           files: attachedFiles.length > 0,
           images: images.length > 0,

@@ -783,7 +783,10 @@ async function verify(page) {
   await page.getByRole("option", { name: "Off", exact: true }).click();
   await choice("Computer Use").getByText("Off", { exact: true }).waitFor();
   await capture("12-limited");
-  await button("Close").click();
+  await page
+    .getByRole("tabpanel", { name: "Access" })
+    .getByRole("button", { name: "Close" })
+    .click();
   await send("Approval test");
   await button("Allow once").waitFor();
   assert.equal(await button("Always allow").count(), 0);
@@ -793,6 +796,12 @@ async function verify(page) {
   await send("Approval test");
   await button("Allow once").click();
   await page.getByText("Allowed once", { exact: true }).waitFor();
+  // A command approval cannot authorize a later connector request.
+  await send("Connector test");
+  await button("Allow once").waitFor();
+  assert.equal(await button("Always allow").count(), 0);
+  await button("Deny").press("Enter");
+  await page.getByText("Operation declined", { exact: true }).nth(1).waitFor();
   await button("Tickets").click();
   await button("New ticket").click();
   await choice("Assignee").click();
@@ -1037,6 +1046,13 @@ async function verify(page) {
   const instructions = field("Instructions (optional)");
   assert(await specialist("Product Designer").isChecked());
   assert.equal(await instructions.count(), 0);
+  // Dismissing a setup guide must not close the hiring dialog or hire anyone.
+  await button("Figma").press("Enter");
+  const guide = page.getByRole("dialog", { name: "Figma", exact: true });
+  await guide.getByRole("button", { name: "Codex", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await guide.waitFor({ state: "hidden" });
+  assert(await specialist("Product Designer").isChecked());
   await specialist("Custom agent").click();
   await field("Agent name").fill("  mIRA ");
   assert.equal(await button("Add agent").isDisabled(), true);
@@ -1592,7 +1608,10 @@ async function verify(page) {
     .getByRole("button", { name: "finance", exact: true })
     .waitFor();
   await capture("40-working-folder");
-  await button("Close").click();
+  await page
+    .getByRole("tabpanel", { name: "Access" })
+    .getByRole("button", { name: "Close" })
+    .click();
   const assign = async (name) => {
     await choice("Assignee").click();
     await page.getByRole("option", { name: new RegExp(name) }).click();

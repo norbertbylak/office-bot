@@ -1,5 +1,9 @@
 import { profileLimits } from "#shared/office/team";
-import { specialists, specialistIds } from "#shared/office/specialists";
+import {
+  recommendations,
+  specialists,
+  specialistIds,
+} from "#shared/office/specialists";
 import { chatLimits } from "#shared/chat/conversation";
 import { ticketLimits } from "#shared/work/tickets";
 import { workflowLimits } from "#shared/work/workflows";
@@ -32,8 +36,12 @@ const hiring = [
   manager,
   specialistIds
     .map((id) => {
-      const { jobTitle, name, skills } = specialists[id];
-      return `${id} — ${jobTitle} (${name}) — ${skills.join(", ")}`;
+      const { jobTitle, name, skills, recommendedTools } = specialists[id];
+      const optional = recommendedTools.map(
+        (tool) => recommendations[tool].name,
+      );
+
+      return `${id} — ${jobTitle} (${name}) — ${skills.join(", ")} — ${optional.join(", ")}`;
     })
     .join("\n"),
 ];
