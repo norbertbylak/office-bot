@@ -21,8 +21,14 @@ export function inputIssue(tool: OfficeTool) {
   }
   if (tool.name === "create_agents") {
     for (const [i, agent] of tool.agents.entries()) {
+      const nameError = excess(
+        `agents[${i}].name`,
+        agent.name,
+        profileLimits.agentName,
+      );
+      if (nameError) return nameError;
+      if ("specialist" in agent) continue;
       const error =
-        excess(`agents[${i}].name`, agent.name, profileLimits.agentName) ??
         excess(
           `agents[${i}].jobTitle`,
           agent.jobTitle,

@@ -1,4 +1,5 @@
 import type { WithMentions } from "../office/mentions";
+import type { SpecialistId } from "../office/specialists";
 import type { DesktopAction } from "./desktop";
 import type { ThreadAddress } from "../workspace/locations";
 import type { Provider } from "./providers";
@@ -99,6 +100,7 @@ export interface Conversation extends ThreadAddress {
 }
 
 export interface ChatView {
+  firstTask?: SpecialistId;
   project: string;
   projectUnavailable?: boolean;
   draftFiles: ChatFile[];

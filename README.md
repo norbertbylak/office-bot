@@ -35,7 +35,7 @@ Every new office starts with just **Mira**. We added **Ada** and **Theo** for th
 
 > Add Ada, a QA engineer who reproduces bugs and tests fixes, and Theo, a developer who investigates and fixes bugs.
 
-Need someone to write release notes or analyze customer feedback? Ask Mira to add another agent whenever you need one, or use **Team → Add new** to choose their name, job title and instructions yourself.
+Ask Mira to suggest a specialist for a task or hire one by name, for example “Hire a Feedback Analyst named Nora.” You can also open **Team → Add new** to browse the same specialists, customize their instructions or start from scratch. Open a new specialist’s chat to edit or discard their first suggested assignment before sending it.
 
 ## Answer when you have time
 

@@ -1,4 +1,5 @@
 import type { Mention } from "#shared/office/mentions";
+import { specialistIds, specialists } from "#shared/office/specialists";
 import { MentionText } from "../../shared/mentions/MentionText";
 import {
   useCallback,
@@ -39,6 +40,7 @@ import { ProjectComposer, type DraftHandle } from "./composer/ProjectComposer";
 import { ProjectPicker } from "../../shared/workspace/ProjectPicker";
 
 interface ProjectChatProps extends ModelPickerProps {
+  suggestHires: boolean;
   onOpenFile: (path: string) => void;
   renderAction: (action: DesktopAction, thread: string) => ReactNode;
   Review: ComponentType<ReviewEntryProps>;
@@ -171,6 +173,7 @@ function Exchange({
 }
 
 export function ProjectChat({
+  suggestHires,
   onOpenFile,
   renderAction,
   Review,
@@ -331,6 +334,30 @@ export function ProjectChat({
           <h2 className="font-medium">
             {t("station.chatWith", { name: agent.name })}
           </h2>
+          {view && suggestHires && (
+            <div className="mt-4 max-w-full space-y-1.5 text-left">
+              <p className="mb-2 text-center text-xs text-muted">
+                {t("hire.discover")}
+              </p>
+              {specialistIds.slice(0, 3).map((id) => (
+                <button
+                  type="button"
+                  key={id}
+                  className="block w-full rounded-xl bg-raised px-4 py-2 text-left text-[13px] hover:bg-hover"
+                  onClick={() =>
+                    appendToDraft([
+                      t("hire.ask", { role: specialists[id].jobTitle }),
+                    ])
+                  }
+                >
+                  {t(`specialists.${id}.hint`)}
+                  <span className="block text-xs text-muted">
+                    {specialists[id].jobTitle}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
       {view && last && retryMode(last) && (

@@ -1,4 +1,5 @@
 import { profileLimits } from "#shared/office/team";
+import { specialistIds } from "#shared/office/specialists";
 import { schedules, stepKinds, workflowLimits } from "#shared/work/workflows";
 import { providerIds } from "#shared/chat/providers";
 import { avatarModels } from "#shared/office/avatars";
@@ -44,7 +45,10 @@ export const createAgents = tool(
   `Add the requested profiles in one operation. ${profileHint}`,
   {
     agents: z.array(
-      z.strictObject({ name: text, jobTitle: text, instructions: text }),
+      z.union([
+        z.strictObject({ name: text, specialist: z.enum(specialistIds) }),
+        z.strictObject({ name: text, jobTitle: text, instructions: text }),
+      ]),
     ),
   },
 );

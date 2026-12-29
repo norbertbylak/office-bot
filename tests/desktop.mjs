@@ -1036,6 +1036,23 @@ async function verify(page) {
   assert.equal(await button("Add agent").isDisabled(), true);
   await field("Agent name").fill("Jan");
   assert.equal(await button("Add agent").isEnabled(), true);
+  // Browsing another specialist must preserve both custom and edited instructions.
+  const instructions = field("Instructions (optional)");
+  await instructions.fill("Review the release notes.");
+  const specialist = (name) => page.getByRole("radio", { name, exact: true });
+  await specialist("Product Designer").click();
+  assert.equal(await field("Job title").inputValue(), "Product Designer");
+  await instructions.fill("Keep the original palette.");
+  await specialist("Product Designer").press("ArrowDown");
+  assert.notEqual(
+    await instructions.inputValue(),
+    "Keep the original palette.",
+  );
+  await specialist("Product Designer").click();
+  assert.equal(await instructions.inputValue(), "Keep the original palette.");
+  await specialist("Custom agent").click();
+  assert.equal(await field("Agent name").inputValue(), "Jan");
+  assert.equal(await instructions.inputValue(), "Review the release notes.");
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "Chat", exact: true }).click();
   await button("Tickets").click();

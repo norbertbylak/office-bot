@@ -16,6 +16,14 @@ The temporary profile separates Office Bot records. It still uses your macOS acc
 
 The source also contains an experimental Claude Code adapter. The preview instructions cover Codex. Check [Anthropic’s current authentication rules](https://code.claude.com/docs/en/legal-and-compliance) before considering a distribution that uses Claude subscriptions.
 
+## Hire a specialist
+
+Open **Team → Add new** and choose **Product Designer**. Review the first assignment and example result. Edit the name, avatar or instructions and choose **Hire agent**. Changes you make while comparing roles stay in the dialog until you close it.
+
+You can also ask Mira to “Hire a Product Designer named Luna.” Open the teammate in Mira’s reply to see the same suggested assignment. The suggestion is an editable draft. Attach a mockup and screenshot before sending, or clear the text and ask something else.
+
+Use **Agent settings → Profile** to change instructions later. Hiring uses your office’s existing access defaults. It does not connect external accounts.
+
 ## Try a ticket
 
 1. Open **Tickets → New ticket**. Enter “Suggest three titles for a beginner’s field guide to clouds. Reply without editing files.” Assign it to Mira, select **Backlog** and create it.

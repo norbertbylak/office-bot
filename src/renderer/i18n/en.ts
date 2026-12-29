@@ -706,6 +706,79 @@ export const en = {
     empty: "No conversations yet.",
     draft: "Draft · {{text}}",
   },
+  hire: {
+    discover: "Who could help you?",
+    ask: "Hire a {{role}} and suggest a first assignment.",
+    custom: "Custom agent",
+    customHint: "Start from scratch",
+    specialists: "Specialists",
+    firstTask: "First assignment",
+    example: "Example result",
+    hire: "Hire agent",
+    failed: "Couldn’t save this profile. Check the name and try again.",
+  },
+  specialists: {
+    designer: {
+      hint: "Review screens and mockups",
+      task: "Compare my mockup with the current screen. Which differences matter most and how can I verify them?",
+      example:
+        "Save is visible in the mockup but missing in the build. Check whether it’s reachable at this window width.",
+    },
+    feedback: {
+      hint: "Find patterns in feedback",
+      task: "Group these customer comments by issue. Which problem should we investigate first?",
+      example:
+        "Four comments mention lost drafts. Two describe losing work after switching tabs.",
+    },
+    coordinator: {
+      hint: "Turn meetings into next steps",
+      task: "Turn these meeting notes into decisions, owners, deadlines and open questions.",
+      example:
+        "Alex will share the prototype on Friday. The review still needs an owner.",
+    },
+    developer: {
+      hint: "Build features and fix bugs",
+      task: "Trace the bug in this report, propose the smallest fix and tell me how you would test it.",
+      example:
+        "The form resets after a failed save. Keep the draft until the server confirms the change.",
+    },
+    qa: {
+      hint: "Test flows and reproduce bugs",
+      task: "Prepare a test plan for this feature. Include the main path, edge cases and recovery after failure.",
+      example:
+        "Disconnect during upload, reconnect and retry. Verify that only one copy appears.",
+    },
+    researcher: {
+      hint: "Compare options with evidence",
+      task: "Compare these options against my requirements. Cite the evidence and flag anything still uncertain.",
+      example:
+        "Both plans include exports. Only the second documents scheduled delivery.",
+    },
+    writer: {
+      hint: "Draft articles and announcements",
+      task: "Turn these notes into a short announcement for customers. Lead with the benefit and include a next step.",
+      example:
+        "See what changed at a glance. Open your weekly report and select Compare.",
+    },
+    data: {
+      hint: "Explain changes in your data",
+      task: "Compare the last two periods in this dataset. Show the largest changes and check for missing data.",
+      example:
+        "Signups rose from 80 to 100, up 25%. The second period includes an extra day.",
+    },
+    support: {
+      hint: "Draft helpful customer replies",
+      task: "Draft a reply to this customer. Give one clear next step and flag any missing information separately.",
+      example:
+        "Try reopening the link in the browser you used to sign in. If it still fails, what message appears?",
+    },
+    release: {
+      hint: "Write release notes",
+      task: "Draft release notes from these changes. Separate shipped improvements from items that still need confirmation.",
+      example:
+        "Saved filters now reopen automatically. The export fix still needs release confirmation.",
+    },
+  },
   station: {
     profile: "Profile",
     agentSettings: "Agent settings",

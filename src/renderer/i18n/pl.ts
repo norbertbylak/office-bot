@@ -725,6 +725,79 @@ export const pl = {
     empty: "Brak rozmów.",
     draft: "Szkic · {{text}}",
   },
+  hire: {
+    discover: "Kto może Ci pomóc?",
+    ask: "Zatrudnij osobę na stanowisko {{role}} i zaproponuj pierwsze zlecenie.",
+    custom: "Własny agent",
+    customHint: "Zacznij od zera",
+    specialists: "Specjaliści",
+    firstTask: "Pierwsze zlecenie",
+    example: "Przykładowy wynik",
+    hire: "Zatrudnij agenta",
+    failed: "Nie udało się zapisać profilu. Sprawdź imię i spróbuj ponownie.",
+  },
+  specialists: {
+    designer: {
+      hint: "Oceń ekrany i makiety",
+      task: "Porównaj moją makietę z obecnym ekranem. Które różnice są najważniejsze i jak je sprawdzić?",
+      example:
+        "Na makiecie widać przycisk Zapisz, a w aplikacji go brakuje. Sprawdź, czy jest dostępny przy tej szerokości okna.",
+    },
+    feedback: {
+      hint: "Znajdź powtarzające się uwagi",
+      task: "Pogrupuj komentarze klientów według problemów. Który z nich warto zbadać jako pierwszy?",
+      example:
+        "Cztery osoby piszą o utracie szkiców. Dwie z nich straciły tekst po zmianie karty.",
+    },
+    coordinator: {
+      hint: "Zaplanuj pracę po spotkaniu",
+      task: "Wypisz z notatek ze spotkania decyzje, osoby odpowiedzialne, terminy i otwarte pytania.",
+      example:
+        "Alex udostępni prototyp w piątek. Nadal nie ustalono, kto go sprawdzi.",
+    },
+    developer: {
+      hint: "Twórz funkcje i naprawiaj błędy",
+      task: "Znajdź przyczynę zgłoszonego błędu. Zaproponuj najmniejszą poprawkę i sposób jej przetestowania.",
+      example:
+        "Formularz czyści się po błędzie zapisu. Zachowaj szkic do momentu potwierdzenia przez serwer.",
+    },
+    qa: {
+      hint: "Testuj i odtwarzaj błędy",
+      task: "Przygotuj plan testów tej funkcji. Uwzględnij typowy przebieg, przypadki brzegowe i powrót do pracy po błędzie.",
+      example:
+        "Przerwij połączenie podczas wysyłania pliku. Ponów próbę i sprawdź, czy pojawiła się tylko jedna kopia.",
+    },
+    researcher: {
+      hint: "Porównaj opcje i sprawdź źródła",
+      task: "Porównaj te opcje z moimi wymaganiami. Podaj źródła i wskaż, co pozostaje niepewne.",
+      example:
+        "Oba plany oferują eksport. Tylko w drugim opisano wysyłkę według harmonogramu.",
+    },
+    writer: {
+      hint: "Przygotuj teksty i ogłoszenia",
+      task: "Napisz krótkie ogłoszenie dla klientów na podstawie tych notatek. Zacznij od korzyści i wskaż następny krok.",
+      example:
+        "Sprawdź, co się zmieniło. Otwórz raport tygodniowy i wybierz Porównaj.",
+    },
+    data: {
+      hint: "Wyjaśnij zmiany w danych",
+      task: "Porównaj dwa ostatnie okresy w tych danych. Pokaż największe zmiany i sprawdź, czy są braki.",
+      example:
+        "Liczba rejestracji wzrosła z 80 do 100, czyli o 25%. Drugi okres był o dzień dłuższy.",
+    },
+    support: {
+      hint: "Przygotuj odpowiedzi dla klientów",
+      task: "Przygotuj odpowiedź dla klienta z jednym konkretnym kolejnym krokiem. Osobno zaznacz, jakich informacji brakuje.",
+      example:
+        "Otwórz link w przeglądarce użytej do logowania. Jeśli problem wróci, jaki komunikat się pojawia?",
+    },
+    release: {
+      hint: "Opisz nowości w wydaniu",
+      task: "Napisz opis wydania na podstawie tych zmian. Oddziel wdrożone ulepszenia od tych, które wymagają potwierdzenia.",
+      example:
+        "Zapisane filtry otwierają się automatycznie. Wdrożenie poprawki eksportu wymaga potwierdzenia.",
+    },
+  },
   station: {
     profile: "Profil",
     agentSettings: "Ustawienia agenta",

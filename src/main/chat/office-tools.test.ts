@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { privateSpace } from "#shared/workspace/locations";
+import { specialists } from "#shared/office/specialists";
 import { setup, address } from "../work/work-fixture";
 import { SessionUnavailable, ProviderFailure } from "../providers/contract";
 import { answerFormats } from "../providers/answer";
@@ -83,6 +84,69 @@ it("commits an entire hire once, rejecting duplicate names, permission injection
     }),
   ).toThrow("Manager required");
   expect(store.office().assignments).toHaveLength(3);
+});
+
+it("copies the requested specialist alongside a custom hire and offers its task only on first open", async () => {
+  const { store, provider, chat, idle } = setup();
+  const message = {
+    ...request,
+    ...address,
+    text: "Hire a product designer named Rae and a tester named Ada",
+    thread: store.newChat(address),
+  };
+  provider.mockResolvedValueOnce(
+    answerFormats.manager.parse({
+      reply: "Added Rae and Ada.",
+      memories: [],
+      tickets: [],
+      workflow: null,
+      approvalTitle: null,
+      tool: {
+        name: "create_agents",
+        agents: [{ name: "Rae", specialist: "designer" }, profile],
+      },
+    }),
+  );
+  chat.sendMessage(message);
+  await idle();
+  const [designer, tester] = store.office().assignments.slice(-2);
+  expect(designer?.agent).toMatchObject({
+    ...specialists.designer,
+    name: "Rae",
+    specialist: "designer",
+  });
+  expect(tester?.agent).toMatchObject(profile);
+  const agentId = designer!.agent.id;
+  const peer = { agentId, project: privateSpace(agentId) };
+  const first = store.chat(peer);
+  expect(first).toMatchObject({ firstTask: "designer", turns: [] });
+  expect(store.chat(peer).firstTask).toBeUndefined();
+  expect(store.chat(peer, store.newChat(peer)).firstTask).toBeUndefined();
+  expect(provider).toHaveBeenCalledTimes(1);
+});
+
+it("rejects unknown specialists and attempts to override a template inside a hire batch", () => {
+  const { store } = setup();
+  const message = { ...request, ...address, thread: store.newChat(address) };
+  store.start(message, "codex");
+  for (const invalid of [
+    { name: "Rae", specialist: "missing" },
+    { name: "Rae", specialist: "designer", instructions: "Override" },
+  ]) {
+    const tool = { name: "create_agents", agents: [profile, invalid] };
+    expect(() =>
+      answerFormats.delegated.parse({ reply: "Added", tool }),
+    ).toThrow();
+    expect(() =>
+      store.finish(message, "complete", {
+        tool: {
+          name: "create_agents",
+          agents: [profile, { ...profile, ...invalid }],
+        },
+      }),
+    ).toThrow();
+  }
+  expect(store.office().assignments).toHaveLength(2);
 });
 
 it("routes hiring through the manager without attaching the sender's session or escalating file access", async () => {

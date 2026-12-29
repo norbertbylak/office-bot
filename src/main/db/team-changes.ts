@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { chatLimits } from "#shared/chat/conversation";
+import { specialists, specialistIds } from "#shared/office/specialists";
 import {
   changeOffice,
   profileLimits,
@@ -8,18 +9,22 @@ import {
   type Office,
 } from "#shared/office/team";
 
+const name = z
+  .string()
+  .trim()
+  .min(1)
+  .max(profileLimits.agentName)
+  .regex(/^[^\r\n]+$/);
 const profiles = z
   .array(
-    z.strictObject({
-      name: z
-        .string()
-        .trim()
-        .min(1)
-        .max(profileLimits.agentName)
-        .regex(/^[^\r\n]+$/),
-      jobTitle: z.string().trim().max(profileLimits.jobTitle),
-      instructions: z.string().trim().max(profileLimits.instructions),
-    }),
+    z.union([
+      z.strictObject({ name, specialist: z.enum(specialistIds) }),
+      z.strictObject({
+        name,
+        jobTitle: z.string().trim().max(profileLimits.jobTitle),
+        instructions: z.string().trim().max(profileLimits.instructions),
+      }),
+    ]),
   )
   .min(1)
   .max(chatLimits.agentsPerCall);
@@ -38,7 +43,11 @@ export function addProfiles(office: Office, actorId: string, input: unknown) {
     next = changeOffice(next, {
       type: "addAgent",
       teamId,
-      agent: { ...profile, id: randomUUID() },
+      agent: {
+        ...("specialist" in profile && specialists[profile.specialist]),
+        ...profile,
+        id: randomUUID(),
+      },
     });
   }
   return {

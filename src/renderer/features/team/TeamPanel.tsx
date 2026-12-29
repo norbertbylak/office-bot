@@ -17,7 +17,7 @@ import { Button } from "../../ui/Controls";
 interface TeamPanelProps {
   assignments: readonly Assignment[];
   onRemove: (id: string) => Promise<DeleteResult>;
-  onAdd: (profile: AgentProfile) => void;
+  onAdd: (profile: AgentProfile) => Promise<boolean>;
   filter: string | undefined;
   onFilterAgent: (id: string | undefined) => void;
   onOpenChat: (id: string) => void;
