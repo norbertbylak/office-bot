@@ -1,6 +1,6 @@
 # Office Bot evaluations
 
-Run `pnpm evals --help` from the project root. Help and `pnpm check` work offline. Running a scenario uses the selected local CLI account and its default model. Consultations and reports can increase the number of calls. Native sessions may remain in provider history, including the OfficeBot group in Codex.
+Run `pnpm evals --help` from the project root. Help and `pnpm check` work offline. Running a scenario uses the selected local CLI account and its default model. Consultations and reports can increase the number of calls.
 
 ```sh
 pnpm evals
@@ -13,6 +13,8 @@ pnpm evals workflow --repeat 3
 ```
 
 By default, the runner runs all scenarios once through Codex. Select one or more names and 1 to 10 repetitions. Each trial starts with a separate SQLite database, empty agent folders and new threads. Trials run sequentially. Press Ctrl+C to interrupt the current trial.
+
+Codex keeps regular trial threads resumable while the scenario runs. They may appear briefly in history. After each trial, including failures and graceful interruptions, the runner asks Codex to archive only the persistent threads created during that trial. It skips the OfficeBot sidebar group. One-off consultations use temporary threads. If archiving fails, the runner warns and keeps the original result. A forced shutdown can leave threads in history. Claude Code manages its own history.
 
 ## Pass criteria
 

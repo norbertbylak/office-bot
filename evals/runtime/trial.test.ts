@@ -1,27 +1,36 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { providerFor } from "../../src/main/providers";
 import {
   ProviderFailure,
   type ProviderTurn,
 } from "../../src/main/providers/contract";
-import { options } from "../cli";
+import { options, runLiveTrial } from "../cli";
+import * as history from "./codex";
 import { trialRow } from "./report";
 import { trial } from "./trial";
 
 const signal = new AbortController().signal;
 const provider = "codex";
 
-it("fails a handoff if an agent claims to save a shared document without producing it", async () => {
-  const result = await trial({
-    scenario: "shared",
-    signal,
-    provider,
-    send: () => Promise.resolve({ reply: "Saved in Shared" }),
+it("fails a missing shared document and still archives the trial thread", async () => {
+  const archive = vi.spyOn(history, "archiveCodexThreads").mockResolvedValue();
+  const send = vi
+    .spyOn(providerFor(provider), "sendMessage")
+    .mockImplementation((turn) => {
+      turn.onNewThread?.("trial-thread");
+      return Promise.resolve({ reply: "Saved in Shared" });
+    });
+  onTestFinished(() => {
+    send.mockRestore();
+    archive.mockRestore();
   });
+  const result = await runLiveTrial("shared", provider, signal);
   expect(result.summary).toMatchObject({ status: "fail", calls: 1 });
   expect(result.summary.reason).toContain("specifications/checkout.md");
+  expect(archive).toHaveBeenCalledExactlyOnceWith(new Set(["trial-thread"]));
 });
 
 it("rejects a typo instead of spending a subscription on the full suite", () => {

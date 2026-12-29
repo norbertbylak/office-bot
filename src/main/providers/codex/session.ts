@@ -31,13 +31,14 @@ export async function attachThread({ request }: Rpc, turn: ProviderTurn) {
     modelProvider: "openai",
     model: model?.id,
   };
+  const ephemeral = !turn.sessionId && workspace.consultation === true;
   const opened = turn.sessionId
     ? await request("thread/resume", {
         ...options,
         threadId: turn.sessionId,
         excludeTurns: true,
       })
-    : await request("thread/start", { ...options, ephemeral: false });
+    : await request("thread/start", { ...options, ephemeral });
   const threadId = fields(opened.thread).id;
   if (
     typeof threadId !== "string" ||
@@ -50,7 +51,7 @@ export async function attachThread({ request }: Rpc, turn: ProviderTurn) {
     (turn.sessionId && threadId !== turn.sessionId)
   )
     throw new Error("Unexpected Codex thread");
-  return threadId;
+  return { id: threadId, ephemeral };
 }
 
 export async function runTurn(rpc: Rpc, turn: ProviderTurn, threadId: string) {

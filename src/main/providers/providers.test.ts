@@ -1,6 +1,7 @@
 import type { ProviderTurn } from "./contract";
 import { SessionUnavailable } from "./contract";
 import {
+  existsSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -318,15 +319,53 @@ function fixture(provider: "codex" | "claude") {
 }
 
 cli(
+  "keeps a one-off Codex consultation out of history beside a read-only chat",
+  async () => {
+    const { dir, send } = fixture("codex");
+    const workspace = { directory: dir, fullAccess: false, readOnly: true };
+    const bind = vi.fn<ProviderTurn["bind"]>();
+    const onNewThread = vi.fn();
+    await expect(
+      send("echo advice", {
+        workspace: { ...workspace, consultation: true },
+        bind,
+        onNewThread,
+      }),
+    ).resolves.toMatchObject({ reply: "echo advice" });
+    expect(bind).not.toHaveBeenCalled();
+    expect(onNewThread).not.toHaveBeenCalled();
+    await send("hello", { workspace, bind });
+    expect(bind).toHaveBeenCalledTimes(1);
+    const threadId = bind.mock.calls[0]![0];
+    const threads = readFileSync(join(dir, "threads.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((row): unknown => JSON.parse(row));
+    expect(threads).toMatchObject([
+      { params: { ephemeral: true } },
+      { threadId, params: { ephemeral: false } },
+    ]);
+    expect(JSON.parse(readFileSync(join(dir, "moves.jsonl"), "utf8"))).toEqual({
+      threadId,
+      sectionId: "office",
+    });
+  },
+);
+
+cli(
   "bounds Codex instruction discovery to the selected workspace on start and resume",
   async () => {
     const { dir, send } = fixture("codex");
     const directory = mkdtempSync(join(dir, "project-"));
     const workspace = { directory, fullAccess: false };
     const bind = vi.fn<ProviderTurn["bind"]>();
-    await send("first", { workspace, bind });
+    const onNewThread = vi.fn();
+    await send("first", { workspace, bind, onNewThread });
     shutdownProviders();
-    await send("again", { workspace, sessionId: bind.mock.calls[0]![0] });
+    const sessionId = bind.mock.calls[0]![0];
+    await send("again", { workspace, sessionId, onNewThread });
+    expect(onNewThread).toHaveBeenCalledExactlyOnceWith(sessionId);
+    expect(existsSync(join(directory, "moves.jsonl"))).toBe(false);
 
     const calls = requests(directory);
     expect(calls).toHaveLength(2);

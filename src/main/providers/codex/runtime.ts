@@ -63,35 +63,41 @@ class CodexServer {
 
   private async attach(turn: ProviderTurn) {
     const id = turn.sessionId;
-    if (id && this.threads.has(id)) return id;
+    if (id && this.threads.has(id)) return { id, ephemeral: false };
     if (id) await owners.get(id)?.unload(id);
     turn.signal.throwIfAborted();
-    const threadId = await attachThread(this.rpc, turn);
-    owners.set(threadId, this);
-    return threadId;
+    return attachThread(this.rpc, turn);
   }
 
   async send(turn: ProviderTurn) {
     await this.ready;
     if (this.retiring) throw new Error("Codex is restarting");
     turn.signal.throwIfAborted();
-    const id = await this.attach(turn).catch((error: unknown) => {
-      if (error instanceof UnresponsiveServer) this.retire();
-      throw error;
-    });
+    const { id, ephemeral } = await this.attach(turn).catch(
+      (error: unknown) => {
+        if (error instanceof UnresponsiveServer) this.retire();
+        throw error;
+      },
+    );
     if (this.active.has(id)) throw new Error("Codex thread in use");
     this.active.add(id);
-    this.threads.delete(id);
-    this.threads.add(id);
     try {
+      // Capture durable IDs before cancellation or a failed first turn.
+      if (!ephemeral) {
+        owners.set(id, this);
+        this.threads.delete(id);
+        this.threads.add(id);
+        if (!turn.sessionId) turn.onNewThread?.(id);
+      }
       turn.signal.throwIfAborted();
-      turn.bind(id);
+      if (!ephemeral) turn.bind(id);
       turn.activity({
         kind: turn.sessionId ? "resume" : "session",
         detail: "",
       });
       const result = await runTurn(this.rpc, turn, id);
-      if (!turn.sessionId) await groupNewThread(this.rpc.request, id);
+      if (!ephemeral && !turn.sessionId && !turn.onNewThread)
+        await groupNewThread(this.rpc.request, id);
       return result;
     } catch (error) {
       // The server might still be working on an unacknowledged request.
@@ -100,6 +106,7 @@ class CodexServer {
       throw error;
     } finally {
       this.active.delete(id);
+      if (ephemeral) await this.unload(id);
       if (this.retiring && !this.active.size) this.close();
       if (this.threads.size > 8) {
         const idle = [...this.threads].find((key) => !this.active.has(key));
