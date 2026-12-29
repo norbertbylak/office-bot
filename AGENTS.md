@@ -34,6 +34,10 @@ Office Bot is an Electron desktop workspace for AI teams. It runs local CLI prov
 - Name a specific regression before adding a test. Test observable transitions, stale commands, retries and important process boundaries. Avoid snapshots of component internals and tests of static labels.
 - Use one local commit per verified milestone. Report failed or unexecuted checks precisely.
 
+## Pull requests
+
+- Before opening or updating a PR, check that its title follows Conventional Commits (`type(scope): summary` or `type: summary`). Choose the type that best describes the main change and write a short English summary in the imperative, e.g. `perf(agents): reduce repeated context`.
+
 ## Language and documentation
 
 - Use English for project documentation, code, diagnostics, prompts and sample data. Keep English as the default UI language and Polish as an option in src/renderer/i18n. Preserve saved preferences, identifiers and user content across language changes.

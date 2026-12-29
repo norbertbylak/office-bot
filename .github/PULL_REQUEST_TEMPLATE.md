@@ -1,3 +1,5 @@
+<!-- Use a Conventional Commits title, e.g. `fix(chat): restore interrupted conversations` or `docs: clarify setup`. -->
+
 ## Goal and scope
 
 Describe the user-visible change and the issue it addresses.
