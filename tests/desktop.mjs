@@ -361,7 +361,7 @@ function installCLI() {
       },
       [proposal]: {
         answer: { ...chat, workflow: null, reply: table },
-        delay: 3500,
+        fragments: [table, ""],
       },
       [hire]: {
         answer: {
@@ -639,7 +639,6 @@ async function verify(page) {
   await replies.first().waitFor({ state: "detached" });
   await send(proposal);
   await button("Stop").waitFor();
-  await page.waitForTimeout(1200);
   await capture("01-working");
   await page.getByRole("table").waitFor();
   const narrow = await measure();
@@ -653,14 +652,20 @@ async function verify(page) {
     (width) => document.querySelector("table").clientWidth > width + 120,
     narrow.width,
   );
-  const wide = await measure();
+  // Keep the proposal streaming until the canvas has caught up with the chat.
+  // Otherwise the temporary Finished badge can expire during a slow resize.
+  await page.waitForFunction(() => {
+    const surface = document.querySelector('[role="application"]');
+    const canvas = surface.getBoundingClientRect();
+    const drawing = surface.querySelector("canvas").getBoundingClientRect();
+    return Math.abs(drawing.width - canvas.width) <= 1;
+  });
+  writeFileSync(join(root, "next-fragment"), "");
   // The desk used to disappear off the right edge after resizing the chat.
   await page.waitForFunction(() => {
     const canvas = document
       .querySelector('[role="application"]')
       .getBoundingClientRect();
-    const drawing = document.querySelector("canvas").getBoundingClientRect();
-    if (Math.abs(drawing.width - canvas.width) > 1) return false;
     const label = document
       .querySelector('[aria-label="Mira · Finished"]')
       ?.getBoundingClientRect();
@@ -671,6 +676,7 @@ async function verify(page) {
         canvas.width * 0.2
     );
   });
+  const wide = await measure();
   await capture("03-wide");
   for (const size of [narrow, wide]) {
     assert.deepEqual(size.lines, [1, 1, 1], "A short word split across lines");
@@ -779,11 +785,12 @@ async function verify(page) {
     .getByRole("option", { name: "Ask when needed", exact: true })
     .click();
   await choice("Approvals").getByText("Ask when needed").waitFor();
-  await choice("Computer Use").click();
-  await page.getByRole("option", { name: "Off", exact: true }).click();
-  await choice("Computer Use").getByText("Off", { exact: true }).waitFor();
+  assert.equal(await choice("Computer Use").count(), 0);
   await capture("12-limited");
-  await button("Close").click();
+  await page
+    .getByRole("tabpanel", { name: "Access" })
+    .getByRole("button", { name: "Close" })
+    .click();
   await send("Approval test");
   await button("Allow once").waitFor();
   assert.equal(await button("Always allow").count(), 0);
@@ -793,6 +800,12 @@ async function verify(page) {
   await send("Approval test");
   await button("Allow once").click();
   await page.getByText("Allowed once", { exact: true }).waitFor();
+  // A command approval cannot authorize a later connector request.
+  await send("Connector test");
+  await button("Allow once").waitFor();
+  assert.equal(await button("Always allow").count(), 0);
+  await button("Deny").press("Enter");
+  await page.getByText("Operation declined", { exact: true }).nth(1).waitFor();
   await button("Tickets").click();
   await button("New ticket").click();
   await choice("Assignee").click();
@@ -1032,10 +1045,36 @@ async function verify(page) {
   assert.equal(await message.inputValue(), "Private draft");
   await page.getByRole("tab", { name: "Team" }).click();
   await button("Add new").click();
+  // Browsing another specialist must preserve both custom and edited instructions.
+  const specialist = (name) => page.getByRole("radio", { name, exact: true });
+  const instructions = field("Instructions (optional)");
+  assert(await specialist("Product Designer").isChecked());
+  assert.equal(await instructions.count(), 0);
+  // Dismissing a setup guide must not close the hiring dialog or hire anyone.
+  await button("Figma").press("Enter");
+  const guide = page.getByRole("dialog", { name: "Figma", exact: true });
+  await guide.getByRole("button", { name: "Codex", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await guide.waitFor({ state: "hidden" });
+  assert(await specialist("Product Designer").isChecked());
+  await specialist("Custom agent").click();
   await field("Agent name").fill("  mIRA ");
   assert.equal(await button("Add agent").isDisabled(), true);
   await field("Agent name").fill("Jan");
   assert.equal(await button("Add agent").isEnabled(), true);
+  await instructions.fill("Review the release notes.");
+  await specialist("Product Designer").click();
+  await button("Customize profile").click();
+  assert.equal(await field("Job title").inputValue(), "Product Designer");
+  await instructions.fill("Keep the original palette.");
+  await specialist("Product Designer").press("ArrowDown");
+  assert(await specialist("Feedback Analyst").isChecked());
+  await specialist("Product Designer").click();
+  await button("Customize profile").click();
+  assert.equal(await instructions.inputValue(), "Keep the original palette.");
+  await specialist("Custom agent").click();
+  assert.equal(await field("Agent name").inputValue(), "Jan");
+  assert.equal(await instructions.inputValue(), "Review the release notes.");
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "Chat", exact: true }).click();
   await button("Tickets").click();
@@ -1573,7 +1612,10 @@ async function verify(page) {
     .getByRole("button", { name: "finance", exact: true })
     .waitFor();
   await capture("40-working-folder");
-  await button("Close").click();
+  await page
+    .getByRole("tabpanel", { name: "Access" })
+    .getByRole("button", { name: "Close" })
+    .click();
   const assign = async (name) => {
     await choice("Assignee").click();
     await page.getByRole("option", { name: new RegExp(name) }).click();

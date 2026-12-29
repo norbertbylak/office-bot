@@ -11,10 +11,7 @@ import { chatTopic, type NotifyWorkspace } from "#shared/workspace/bridge";
 import { randomUUID } from "node:crypto";
 import type { ChatAddress, ThreadAddress } from "#shared/workspace/locations";
 import { AccessRequests } from "./access-requests";
-import type {
-  RunWorkspace,
-  ComputerServer,
-} from "../workspace/agent-workspace";
+import type { RunWorkspace } from "../workspace/agent-workspace";
 import type { WorkspaceStore } from "../db/workspace-store";
 import { DuplicateAgentName } from "#shared/office/team";
 import { answerFormats } from "../providers/answer";
@@ -83,7 +80,6 @@ export class ChatService {
     private readonly resolveProvider: (
       provider: Provider,
     ) => Pick<ChatProvider, "sendMessage"> = providerFor,
-    private readonly computerServer?: () => ComputerServer | undefined,
     private readonly directory?: () => Directory,
   ) {
     this.requests = new AccessRequests(store.access, changed);
@@ -96,14 +92,11 @@ export class ChatService {
   }
 
   private workspace(request: SendRequest, job?: Job) {
-    const workspace = this.store.access.workspace(
+    return this.store.access.workspace(
       this.dataDir,
       request,
       job?.kind === "consultation" || job?.kind === "report",
     );
-    const desktop = workspace.computerUse && this.computerServer?.();
-    if (desktop) workspace.desktop = desktop;
-    return workspace;
   }
 
   retryMessage(address: ThreadAddress, turnId: string, confirmed: boolean) {

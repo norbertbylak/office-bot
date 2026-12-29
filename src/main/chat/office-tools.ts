@@ -26,7 +26,7 @@ import {
 } from "../workspace/agent-workspace";
 import { renderPrompt } from "./prompts/render";
 import type { TurnClock } from "./turn-clock";
-import { roster } from "./context";
+import { roster, skillContext } from "./context";
 import type { AccessRequests } from "./access-requests";
 
 interface ContactContext {
@@ -205,6 +205,9 @@ async function contact(
         name,
         jobTitle,
         instructions,
+        skills: skillContext(target, {
+          project: "projectFiles" in context && context.projectFiles,
+        }),
         sharedDirectory: workspace.sharedDirectory,
         ...context,
       }),

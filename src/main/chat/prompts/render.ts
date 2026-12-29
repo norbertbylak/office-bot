@@ -1,4 +1,9 @@
 import { profileLimits } from "#shared/office/team";
+import {
+  recommendations,
+  specialists,
+  specialistIds,
+} from "#shared/office/specialists";
 import { chatLimits } from "#shared/chat/conversation";
 import { ticketLimits } from "#shared/work/tickets";
 import { workflowLimits } from "#shared/work/workflows";
@@ -27,12 +32,26 @@ import approval from "./approval.md?raw";
 export type PromptMode =
   "repair" | "chat" | "manager" | "peer" | "delegated" | Job["kind"];
 
+const hiring = [
+  manager,
+  specialistIds
+    .map((id) => {
+      const { jobTitle, name, skills, recommendedTools } = specialists[id];
+      const optional = recommendedTools.map(
+        (tool) => recommendations[tool].name,
+      );
+
+      return `${id} — ${jobTitle} (${name}) — ${skills.join(", ")} — ${optional.join(", ")}`;
+    })
+    .join("\n"),
+];
+
 const sections = {
   repair: [repair],
   chat: [chat, projects, tools, board, team, tickets, automation],
-  manager: [chat, projects, tools, board, manager, tickets, automation],
+  manager: [chat, projects, tools, board, ...hiring, tickets, automation],
   peer: [peer],
-  delegated: [delegated, manager],
+  delegated: [delegated, ...hiring],
   report: [report, tickets],
   ticket: [automatic, projects, ticket, question, tickets, board],
   consultation: [consultation],

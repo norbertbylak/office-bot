@@ -1,3 +1,4 @@
+import { usesProviderTools } from "../../workspace/agent-workspace";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { readFile, rm, stat } from "node:fs/promises";
@@ -45,8 +46,9 @@ function launch(
       file,
       [
         "--setting-sources",
-        "",
-        "--strict-mcp-config",
+        ...(usesProviderTools(workspace)
+          ? ["user"]
+          : ["", "--strict-mcp-config", "--disable-slash-commands"]),
         "-p",
         "--verbose",
         "--input-format",

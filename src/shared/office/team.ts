@@ -4,6 +4,7 @@ import {
   type ModelSelection,
   type Provider,
 } from "../chat/providers";
+import type { SpecialistId } from "./specialists";
 
 export interface Agent {
   id: string;
@@ -11,6 +12,7 @@ export interface Agent {
   provider?: Provider;
   model?: ModelSelection;
   role?: "manager";
+  specialist?: SpecialistId;
   jobTitle?: string;
   instructions?: string;
 }
@@ -80,6 +82,7 @@ export function officeManager(team: readonly Assignment[]) {
 }
 
 export interface AgentProfile {
+  specialist?: SpecialistId;
   jobTitle?: string;
   instructions?: string;
   name: string;

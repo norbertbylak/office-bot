@@ -8,7 +8,6 @@ import { createOffice } from "#shared/office/team";
 import { readDrafts } from "../db/drafts";
 import type { NotifyWorkspace, Workspace } from "#shared/workspace/bridge";
 import type { WorkspaceChange } from "#shared/workspace/directory";
-import type { ComputerServer } from "./agent-workspace";
 import { ChatService } from "../chat/chat-service";
 import { WorkspaceStore } from "../db/workspace-store";
 import { Dispatcher } from "../work/dispatcher";
@@ -19,7 +18,6 @@ function createRuntime(
   provider: Provider,
   directory: WorkspaceDirectory,
   changed: NotifyWorkspace,
-  computerServer?: () => ComputerServer | undefined,
 ) {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   if (realpathSync(dataDir) !== dataDir)
@@ -28,13 +26,8 @@ function createRuntime(
   const store = new WorkspaceStore(join(dataDir, "workspace.sqlite"), provider);
   try {
     store.open(createOffice());
-    const service = new ChatService(
-      store,
-      dataDir,
-      changed,
-      undefined,
-      computerServer,
-      () => directory.read(),
+    const service = new ChatService(store, dataDir, changed, undefined, () =>
+      directory.read(),
     );
     const dispatcher = new Dispatcher(service, () =>
       changed("board", "progress"),
@@ -81,7 +74,6 @@ export class WorkspaceHost {
     private readonly directory: WorkspaceDirectory,
     private readonly provider: Provider,
     private readonly notify: NotifyWorkspace,
-    private readonly computerServer?: () => ComputerServer | undefined,
   ) {
     this.active = this.directory.read().current.id;
   }
@@ -93,15 +85,9 @@ export class WorkspaceHost {
     const dir = id === "home" ? root : join(root, "workspaces", id);
     this.runtimes.set(
       id,
-      createRuntime(
-        dir,
-        this.provider,
-        this.directory,
-        (...topics) => {
-          if (id === this.active) this.notify(...topics);
-        },
-        this.computerServer,
-      ),
+      createRuntime(dir, this.provider, this.directory, (...topics) => {
+        if (id === this.active) this.notify(...topics);
+      }),
     );
   }
 

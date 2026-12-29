@@ -106,14 +106,22 @@ function WorkspaceView({
     [],
   );
 
-  function dispatchOffice(command: OfficeCommand) {
-    void window.officeBot
-      .changeOffice(command)
-      .then((next) => {
-        setOffice(next);
-        setWorkspaceError(false);
-      })
-      .catch(() => setWorkspaceError(true));
+  async function dispatchOffice(command: OfficeCommand) {
+    try {
+      const next = await window.officeBot.changeOffice(command);
+      setOffice(next);
+      setWorkspaceError(false);
+      if (command.type === "addAgent" && command.agent.specialist) {
+        setRecipientId(command.agent.id);
+        setSection("chat");
+      }
+
+      return true;
+    } catch {
+      setWorkspaceError(true);
+
+      return false;
+    }
   }
 
   const [page, setPage] = useState<WorkspacePage>("office");
@@ -315,6 +323,9 @@ function WorkspaceView({
           }
           initial={{
             name: recipient.agent.name,
+            ...(recipient.agent.specialist && {
+              specialist: recipient.agent.specialist,
+            }),
             avatarIndex: recipient.avatarIndex,
             jobTitle: recipient.agent.jobTitle ?? "",
             instructions: recipient.agent.instructions ?? "",
@@ -336,6 +347,7 @@ function WorkspaceView({
       chat={
         <ProjectChat
           onOpenFile={openSharedFile}
+          suggestHires={office.assignments.length === 1 && !chat.canCreate}
           Review={ReviewButton}
           renderAction={(action, thread) => (
             <DesktopActionCard
@@ -368,7 +380,7 @@ function WorkspaceView({
           onLocationChange={setLocations}
           providers={providers}
           onSelectModel={(provider, model) =>
-            dispatchOffice({
+            void dispatchOffice({
               type: "selectModel",
               agentId: recipientId,
               provider,
@@ -386,7 +398,13 @@ function WorkspaceView({
             assignments={office.assignments}
             onOpenChat={openChat}
             onOpenConversation={showChat}
-            onAdd={({ name, avatarIndex, jobTitle, instructions }) =>
+            onAdd={({
+              name,
+              avatarIndex,
+              jobTitle,
+              instructions,
+              specialist,
+            }) =>
               dispatchOffice({
                 type: "addAgent",
                 teamId: recipient.teamId,
@@ -394,6 +412,7 @@ function WorkspaceView({
                 agent: {
                   id: crypto.randomUUID(),
                   name,
+                  ...(specialist && { specialist }),
                   ...(jobTitle && { jobTitle }),
                   ...(instructions && { instructions }),
                 },

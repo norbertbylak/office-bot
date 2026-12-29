@@ -32,7 +32,6 @@ const bridge = {
   resetSetup: "human",
   changeOffice: "edit_agent",
   signIn: "human",
-  desktopStatus: "human",
   accessRequests: "human",
   decideAccess: "human",
   changeAccess: "projectAccess",
@@ -62,7 +61,6 @@ const bridge = {
 const execution = {
   fullAccess: "fullAccess",
   automatic: "automatic",
-  computerUse: "computerUse",
 } satisfies Record<Capability, DesktopAction["action"]>;
 const work = {
   ticket: "update_tickets",

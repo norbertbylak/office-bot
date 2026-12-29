@@ -11,7 +11,6 @@ export const desktopOperations = [
   "language",
   "projectAccess",
   "fullAccess",
-  "computerUse",
   "automatic",
 ] as const;
 

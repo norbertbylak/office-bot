@@ -58,12 +58,24 @@ if (args.includes("status")) {
   for await (const line of createInterface({ input: stdin })) {
     const { id, method, params, result } = JSON.parse(line);
     if (approvals.has(id)) {
-      approvals.get(id)(result?.decision);
+      approvals.get(id)(result?.decision ?? result?.action);
       approvals.delete(id);
       continue;
     }
     if (!id) continue;
-    if (method === "model/list") {
+    if (method === "config/read") {
+      send({
+        id,
+        result: {
+          config: {
+            mcp_servers: {
+              studio: { enabled: true, command: "fixture-command" },
+              paused: { enabled: false },
+            },
+          },
+        },
+      });
+    } else if (method === "model/list") {
       const data = ["Standard", "Compact"].map((size, index) => ({
         model: "fixture-" + size.toLowerCase(),
         displayName: "GPT · " + size,
@@ -329,7 +341,13 @@ if (args.includes("status")) {
           params: { threadId, turn: { id: turnId, status: "completed" } },
         });
       };
-      if (prompt === "approval probe" || context?.user === "Approval test") {
+      const mcp =
+        prompt === "connector probe" || context?.user === "Connector test";
+      if (
+        mcp ||
+        prompt === "approval probe" ||
+        context?.user === "Approval test"
+      ) {
         const requestId = randomUUID();
         approvals.set(requestId, (decision) => {
           reply.reply =
@@ -337,16 +355,30 @@ if (args.includes("status")) {
           finish();
           reply.reply = "Session reply";
         });
-        send({
-          method: "item/commandExecution/requestApproval",
-          id: requestId,
-          params: {
-            threadId,
-            turnId,
-            command: "node verify.cjs",
-            reason: "Run the desktop test",
-          },
-        });
+        send(
+          mcp
+            ? {
+                method: "mcpServer/elicitation/request",
+                id: requestId,
+                params: {
+                  threadId,
+                  turnId,
+                  serverName: "studio",
+                  message: "Read a design frame",
+                  _meta: { codex_approval_kind: "mcp_tool_call" },
+                },
+              }
+            : {
+                method: "item/commandExecution/requestApproval",
+                id: requestId,
+                params: {
+                  threadId,
+                  turnId,
+                  command: "node verify.cjs",
+                  reason: "Run the desktop test",
+                },
+              },
+        );
       } else if (scripted?.fragments) {
         send({
           method: "item/started",
@@ -420,7 +452,8 @@ if (args.includes("status")) {
       if (response.request_id !== "approval-1") process.exit(3);
       const accepted =
         response.response.behavior === "allow" &&
-        response.response.updatedInput?.command === "node verify.cjs";
+        (response.response.updatedInput?.command === "node verify.cjs" ||
+          response.response.updatedInput?.frame === "mockup");
       send({
         type: "result",
         subtype: "success",
@@ -450,14 +483,15 @@ if (args.includes("status")) {
         ],
       },
     });
-    if (input.message.content[0].text === "approval probe") {
+    const mcp = input.message.content[0].text === "connector probe";
+    if (mcp || input.message.content[0].text === "approval probe") {
       send({
         type: "control_request",
         request_id: "approval-1",
         request: {
           subtype: "can_use_tool",
-          tool_name: "Bash",
-          input: { command: "node verify.cjs" },
+          tool_name: mcp ? "mcp__studio__read_frame" : "Bash",
+          input: mcp ? { frame: "mockup" } : { command: "node verify.cjs" },
         },
       });
       continue;

@@ -1,12 +1,9 @@
-import { ComputerStatus } from "../../shared/workspace/ComputerStatus";
 import {
   Check,
   FolderLock,
   HardDrive,
-  MousePointer2,
   ShieldCheck,
   UsersRound,
-  X,
   Zap,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -33,7 +30,6 @@ const rows = [
     off: FolderLock,
   },
   { key: "automatic", icon: Zap, yes: "auto", no: "ask", off: ShieldCheck },
-  { key: "computerUse", icon: MousePointer2, yes: "on", no: "off", off: X },
 ] as const;
 
 export function ExecutionSettings({
@@ -57,7 +53,7 @@ export function ExecutionSettings({
       <div className="space-y-2">
         {rows.map(({ key, icon: Icon, yes, no, off: Off }) => {
           const selection = agentId ? overrides[agentId]?.[key] : defaults[key];
-          const limited = restricted && key !== "automatic";
+          const limited = restricted && key === "fullAccess";
           const choices: Choice[] = [
             {
               value: "on",
@@ -122,11 +118,6 @@ export function ExecutionSettings({
           {t("execution.fullHint")}
         </p>
       )}
-      {!restricted && !configured.fullAccess && configured.computerUse && (
-        <p className="mt-2 text-xs leading-relaxed text-muted">
-          {t("execution.desktopHint")}
-        </p>
-      )}
       {configured.automatic && (
         <p className="mt-2 text-xs leading-relaxed text-muted">
           {t("execution.autoHint")}
@@ -137,7 +128,6 @@ export function ExecutionSettings({
           {t("execution.askHint")}
         </p>
       )}
-      {!restricted && configured.computerUse && <ComputerStatus />}
     </section>
   );
 }

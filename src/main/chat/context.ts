@@ -1,3 +1,5 @@
+import { skills, toolsForSkills, type SkillTool } from "#shared/office/skills";
+import { recommendations, specialists } from "#shared/office/specialists";
 import { canUseFlow } from "../tools/projects";
 import { basename } from "node:path";
 import { defaultProvider, type Provider } from "#shared/chat/providers";
@@ -23,7 +25,10 @@ import {
 } from "#shared/work/tickets";
 import type { WorkspaceStore } from "../db/workspace-store";
 import { previousOutput, type Job, type TicketJob } from "../work/job";
-import type { RunWorkspace } from "../workspace/agent-workspace";
+import {
+  usesProviderTools,
+  type RunWorkspace,
+} from "../workspace/agent-workspace";
 import { imageMediaType } from "../workspace/image-media-type";
 import { storedFilePath } from "../workspace/chat-files";
 import { renderPrompt, type PromptMode } from "./prompts/render";
@@ -77,6 +82,40 @@ function ticketDetails(ticket: Ticket) {
     activity: ticket.activity,
     questions: ticket.questions ?? [],
     locked: ticketLocked(ticket),
+  };
+}
+
+interface SkillInputs {
+  providerTools?: boolean;
+  project: boolean;
+  files?: boolean;
+  images?: boolean;
+}
+
+const toolGuidance: Record<SkillTool, string> = {
+  files:
+    "Read the supplied attachments by their listed paths. Cite file names and locations.",
+  images:
+    "Inspect the attached images directly. Match screen states before comparing.",
+  project:
+    "Inspect the selected project with the provider's file or shell tools within the current permissions.",
+};
+
+export function skillContext(agent: Agent, available: SkillInputs) {
+  const id = agent.specialist;
+  if (!id || !Object.hasOwn(specialists, id)) return;
+  const { skills: ids, recommendedTools } = specialists[id];
+  return {
+    recommendedTools: available.providerTools
+      ? recommendedTools.map((tool) => recommendations[tool].name)
+      : undefined,
+    methods: ids.map((name) => ({
+      name,
+      instructions: skills[name].instructions,
+    })),
+    toolGuidance: toolsForSkills(ids)
+      .filter((tool) => available[tool])
+      .map((tool) => toolGuidance[tool]),
   };
 }
 
@@ -389,7 +428,11 @@ export function prepareTurn(
         after,
         allowed,
       );
+      const projectFiles = locations.projects.includes(request.project);
+      const providerTools = usesProviderTools(workspace);
+
       return renderPrompt(mode, {
+        cli: { provider, providerTools },
         name,
         jobTitle,
         instructions: instructions || undefined,
@@ -397,7 +440,13 @@ export function prepareTurn(
         toolResults,
         retry,
         sharedDirectory: workspace.sharedDirectory,
-        projectFiles: locations.projects.includes(request.project),
+        projectFiles,
+        skills: skillContext(agent, {
+          providerTools,
+          project: projectFiles,
+          files: attachedFiles.length > 0,
+          images: images.length > 0,
+        }),
         worktree: workspace.worktree?.branch,
         readOnly: Boolean(workspace.readOnly),
         previousActions: !job

@@ -106,6 +106,6 @@ export function executionPolicy(
 ): ExecutionPolicy {
   const policy = agentPolicy(locations.execution, agentId);
   return hasRestrictedFolders(locations, agentId)
-    ? { ...policy, fullAccess: false, computerUse: false }
+    ? { ...policy, fullAccess: false }
     : policy;
 }

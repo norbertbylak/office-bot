@@ -68,12 +68,11 @@ export class EvalOffice {
       })),
     });
     // Evals operate exclusively on disposable files even when product defaults are unrestricted.
-    for (const capability of ["fullAccess", "computerUse"] as const)
-      this.store.access.change({
-        kind: "execution",
-        capability,
-        enabled: false,
-      });
+    this.store.access.change({
+      kind: "execution",
+      capability: "fullAccess",
+      enabled: false,
+    });
     for (const { id } of initial) this.newProject(id, id);
   }
 

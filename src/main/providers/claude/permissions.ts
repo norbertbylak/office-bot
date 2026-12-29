@@ -1,5 +1,8 @@
 import { dirname } from "node:path";
-import type { RunWorkspace } from "../../workspace/agent-workspace";
+import {
+  usesProviderTools,
+  type RunWorkspace,
+} from "../../workspace/agent-workspace";
 
 export function claudePermissions(
   workspace: RunWorkspace,
@@ -21,6 +24,10 @@ export function claudePermissions(
       : [];
   const readPaths = metadata ? [...files, metadata] : files;
   const readOnly = workspace.readOnly || workspace.consultation;
+  const inherit = usesProviderTools(workspace);
+  const tools = ["Bash"];
+  if (files.length) tools.push("Read");
+  if (inherit) tools.push("Skill");
   const interactive = workspace.automatic === false && !readOnly;
   const sandbox = {
     enabled: !workspace.fullAccess,
@@ -87,24 +94,9 @@ export function claudePermissions(
     "--permission-mode",
     interactive ? "default" : "dontAsk",
     ...(interactive ? ["--permission-prompt-tool", "stdio"] : []),
-    ...(workspace.desktop
-      ? [
-          "--mcp-config",
-          JSON.stringify({ mcpServers: { office_desktop: workspace.desktop } }),
-        ]
-      : []),
     "--tools",
     ...(workspace.consultation && !workspace.readOnly
       ? [""]
-      : [
-          files.length ? "Bash,Read" : "Bash",
-          ...(interactive
-            ? []
-            : [
-                "--allowedTools",
-                "Bash",
-                ...(workspace.desktop ? ["mcp__office_desktop__*"] : []),
-              ]),
-        ]),
+      : [tools.join(","), ...(interactive ? [] : ["--allowedTools", "Bash"])]),
   ];
 }

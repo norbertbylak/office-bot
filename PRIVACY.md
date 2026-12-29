@@ -8,7 +8,7 @@ An office is a workspace with its own team and records. An agent starts in its o
 
 - **Full access** is the default for chats, tickets and workflows. The CLI can read, change or delete files available to your macOS account, including other offices and files outside the selected folder. This also applies without a connected project.
 - **Workspace** requests a CLI sandbox around the active folder, Shared, accessible attachment copies and necessary runtime files. Restricting writes does not prevent information from being sent to a provider. For sensitive work use a separate OS account and a disposable copy.
-- In **Settings → Projects**, assign **Read & write**, **Read only** or **No access**. Agent overrides take precedence. One restricted project limits that agent’s CLI and disables desktop control across the office. An accessible project can be selected for one turn without changing the saved working folder. Removing access cannot recall data already sent.
+- In **Settings → Projects**, assign **Read & write**, **Read only** or **No access**. Agent overrides take precedence. One restricted project limits that agent’s CLI and restricts provider integrations across the office. An accessible project can be selected for one turn without changing the saved working folder. Removing access cannot recall data already sent.
 - **Automatic** is on by default. The CLI can act within its permissions without prompts. **Ask when needed** allows prompts for some actions. Routine commands may still run. Inspect the exact operation and path.
 - **Shared** is available to every agent in that office, even during individual chats. Read-only runs and consultations cannot write there. **Files → Add files** copies a file. **Add to chat** references a Shared path whose contents can change before it is read. Share only material meant for the whole team.
 
@@ -20,13 +20,15 @@ Only the human owner can approve a pending decision. A comment, an advisor’s a
 
 Switching offices or closing a window can leave jobs and schedules running. **Stop** interrupts work but cannot undo a write or an external action. Check for partial results before retrying. A retry can resend earlier input and attachments.
 
-## Computer Use
+## Browser and desktop access
 
-The preference defaults to **On**. The private beta DMGs omit Cua, so desktop control is unavailable. A development installation with the driver and macOS Accessibility and Screen Recording permissions can control other apps and expose screen contents to the model. That channel can reach beyond a CLI folder. Turn it off under **Agent settings → Access**, close private windows and review system permissions before using a driver-enabled build.
+Office Bot has no desktop driver. The selected CLI can offer tools that control a browser or other applications. Review tool permissions in that CLI and your operating system before running agents. Those tools can act outside a project folder, access signed-in accounts and expose screen contents. Close private windows before authorizing a visual check. An older office’s desktop preference has no effect on provider tools.
 
 ## What can leave your Mac?
 
-Office Bot starts local CLI processes for account checks, model discovery and agent work. The CLI can contact its service under your account. Codex uses a local app server. Office Bot requires ChatGPT or a first-party Claude subscription. It omits API keys and cloud credentials from the CLI environment and disables Claude user and project settings. Sign in through the relevant client. Review its settings, data policy, account limits and any organization rules.
+Office Bot starts local CLI processes for account checks, model discovery and agent work. The CLI can contact its service under your account. Codex uses a local app server. Office Bot requires ChatGPT or a first-party Claude subscription. Office Bot filters API keys and cloud credentials out of the parent environment. During full-access work, Codex can load its configured integrations and Claude Code can load user settings, including credentials and permissions provided by those settings. Office Bot excludes Claude project and local settings sources. It disables CLI hooks. Sign in through the relevant client. Review its settings, data policy, account limits and any organization rules.
+
+**Full access** also applies to existing agents, including scheduled work. Native skills, plugins, connectors and MCP servers may read data or perform actions on external accounts under their own permissions. Review them in the CLI before running work. A specialist’s recommendations neither connect those services nor limit the CLI to the listed tools. Workspace-limited and read-only sessions restrict provider integrations.
 
 A request can include your message, profile instructions, roster, project names and access levels, local paths, selected conversation history, saved memories, ticket summaries, referenced ticket text, answers, activity, prior workflow output, images, file contents and tool results. The CLI can read additional files allowed by its permissions. Other commands or integrations can contact their own services. For example, review monitoring uses the GitHub CLI to query a linked repository and pull request.
 

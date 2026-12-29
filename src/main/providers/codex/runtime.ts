@@ -1,3 +1,4 @@
+import { usesProviderTools } from "../../workspace/agent-workspace";
 import { ProviderFailure, type ProviderTurn } from "../contract";
 import { fields, openStream } from "../cli/provider-process";
 import { RuntimePool } from "../cli/runtime-pool";
@@ -121,25 +122,18 @@ export function codexSession(file: string, turn: ProviderTurn) {
     "app-server",
     "--listen",
     "stdio://",
-    ...codexPermissions(workspace),
+    ...codexPermissions(workspace, file),
     "-c",
     "features.hooks=false",
-    "-c",
-    "features.plugins=false",
-    "-c",
-    "features.apps=false",
+    ...(usesProviderTools(workspace)
+      ? []
+      : ["-c", "features.plugins=false", "-c", "features.apps=false"]),
     "-c",
     'forced_login_method="chatgpt"',
     "-c",
     'model_provider="openai"',
   ];
-  const key = JSON.stringify([
-    file,
-    workspace.directory,
-    args,
-    workspace.desktop,
-    turn.model,
-  ]);
+  const key = JSON.stringify([file, workspace.directory, args, turn.model]);
   return codexServers.use(
     key,
     () => new CodexServer(file, workspace.directory, args),

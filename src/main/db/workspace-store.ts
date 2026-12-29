@@ -189,7 +189,7 @@ export class WorkspaceStore {
   }
 
   chat(address: ChatAddress, thread?: string): ChatView {
-    this.checkAddress(address);
+    const { specialist } = this.checkAddress(address);
     const latest =
       thread ??
       this.db
@@ -199,6 +199,7 @@ export class WorkspaceStore {
         .get(address.agentId)?.id;
     const id = typeof latest === "string" ? latest : this.newChat(address);
     return {
+      ...(!latest && specialist && { firstTask: specialist }),
       ...this.conversations.transcript({ ...address, thread: id }),
       ...this.access.threadProject(address.agentId, id),
     };

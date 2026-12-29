@@ -1,6 +1,12 @@
 import type { ProviderTurn } from "./contract";
 import { SessionUnavailable } from "./contract";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { onTestFinished, afterEach, expect, it, vi } from "vitest";
@@ -322,8 +328,12 @@ cli(
     expect(calls).toHaveLength(2);
     for (const { args } of calls) {
       expect(args).toContain("project_root_markers=[]");
+      const binary =
+        process.platform === "linux"
+          ? JSON.stringify(realpathSync(join(dir, "codex"))) + '="read",'
+          : "";
       expect(args).toContain(
-        `permissions.office.filesystem={":minimal"="read",${JSON.stringify(directory)}="write"}`,
+        `permissions.office.filesystem={":minimal"="read",${binary}${JSON.stringify(directory)}="write"}`,
       );
     }
   },
@@ -534,12 +544,6 @@ cli.each(["codex", "claude"] as const)(
       directory: dir,
       fullAccess: true,
       automatic: false,
-      computerUse: true,
-      desktop: {
-        command: "/test/cua-driver",
-        args: ["mcp", "--direct", "--embedded"],
-        env: {},
-      },
     };
     const options = { workspace, approve, bind };
     await expect(send("approval probe", options)).resolves.toMatchObject({
@@ -559,9 +563,7 @@ cli.each(["codex", "claude"] as const)(
       const args = requests(dir)[0]!.args;
       expect(args).toContain("--permission-prompt-tool");
       expect(args).not.toContain("--allowedTools");
-      expect(JSON.parse(args[args.indexOf("--mcp-config") + 1]!)).toEqual({
-        mcpServers: { office_desktop: workspace.desktop },
-      });
+      expect(args).not.toContain("--mcp-config");
     } else {
       const first = readFileSync(join(dir, "threads.jsonl"), "utf8").split(
         "\n",
@@ -571,16 +573,78 @@ cli.each(["codex", "claude"] as const)(
           approvalPolicy: "on-request",
           approvalsReviewer: "user",
           sandbox: "danger-full-access",
-          config: {
-            mcp_servers: {
-              office_desktop: {
-                command: "/test/cua-driver",
-                default_tools_approval_mode: "prompt",
-              },
-            },
-          },
+          config: {},
         },
       });
+    }
+  },
+);
+
+cli.each(["codex", "claude"] as const)(
+  "inherits native %s tools in full access, then isolates the same thread after a downgrade",
+  async (provider) => {
+    const { dir, send } = fixture(provider);
+    const bind = vi.fn<ProviderTurn["bind"]>();
+    const approve = vi
+      .fn<NonNullable<ProviderTurn["approve"]>>()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    const workspace = { directory: dir, fullAccess: true, automatic: false };
+    const options = { workspace, bind, approve };
+    const probe = (overrides: Partial<ProviderTurn> = {}) =>
+      send("connector probe", { ...options, ...overrides });
+
+    await expect(probe()).resolves.toMatchObject({
+      reply: "Operation declined",
+    });
+    const sessionId = bind.mock.calls[0]![0];
+    await expect(probe({ sessionId })).resolves.toMatchObject({
+      reply: "Allowed once",
+    });
+    expect(approve).toHaveBeenCalledWith(
+      "tool",
+      expect.stringContaining("studio"),
+      expect.any(AbortSignal),
+    );
+    await expect(
+      probe({ sessionId, workspace: { ...workspace, fullAccess: false } }),
+    ).resolves.toMatchObject({ reply: "Operation declined" });
+    await expect(
+      probe({ workspace: { ...workspace, automatic: true } }),
+    ).resolves.toMatchObject({ reply: "Operation declined" });
+    expect(approve).toHaveBeenCalledTimes(2);
+
+    const calls = requests(dir);
+    expect(calls[0]!.pid).not.toBe(calls[2]!.pid);
+    const full = calls[0]!.args;
+    const restricted = calls[2]!.args;
+    if (provider === "claude") {
+      expect(full[full.indexOf("--setting-sources") + 1]).toBe("user");
+      expect(full).not.toContain("--strict-mcp-config");
+      expect(full).not.toContain("--mcp-config");
+      expect(full[full.indexOf("--tools") + 1]).toContain("Skill");
+      expect(restricted).toContain("--strict-mcp-config");
+      expect(restricted).toContain("--disable-slash-commands");
+      expect(restricted[restricted.indexOf("--setting-sources") + 1]).toBe("");
+    } else {
+      for (const flag of ["features.apps=false", "features.plugins=false"]) {
+        expect(full).not.toContain(flag);
+        expect(restricted).toContain(flag);
+      }
+      const threads = readFileSync(join(dir, "threads.jsonl"), "utf8")
+        .trim()
+        .split("\n");
+      expect(JSON.parse(threads[0]!)).not.toHaveProperty(
+        "params.config.mcp_servers",
+      );
+      expect(JSON.parse(threads[1]!)).toHaveProperty(
+        "params.config.mcp_servers",
+        {
+          studio: { enabled: false },
+          paused: { enabled: false },
+        },
+      );
+      expect(threads.join("")).not.toContain("fixture-command");
     }
   },
 );
@@ -605,13 +669,12 @@ cli("does not grant requests beyond an automatic Codex workspace", async () => {
 });
 
 cli(
-  "restarts Claude without desktop tools and reinstates the sandbox after a downgrade",
+  "restarts Claude and reinstates the sandbox after a downgrade",
   async () => {
     const { dir, send } = fixture("claude");
     const bind = vi.fn<ProviderTurn["bind"]>();
-    const desktop = { command: "/test/cua-driver", args: ["mcp"], env: {} };
     await send("first", {
-      workspace: { directory: dir, fullAccess: true, automatic: true, desktop },
+      workspace: { directory: dir, fullAccess: true, automatic: true },
       bind,
     });
     await send("second", {
@@ -623,16 +686,18 @@ cli(
     const limited = calls[1]!.args;
     expect(calls[0]!.pid).not.toBe(calls[1]!.pid);
     expect(full[full.indexOf("--permission-mode") + 1]).toBe("dontAsk");
-    expect(full).toContain("mcp__office_desktop__*");
+    expect(
+      full.slice(
+        full.indexOf("--allowedTools") + 1,
+        full.indexOf("--json-schema"),
+      ),
+    ).toEqual(["Bash"]);
     expect(full).not.toContain("--permission-prompt-tool");
-    expect(JSON.parse(full[full.indexOf("--mcp-config") + 1]!)).toEqual({
-      mcpServers: { office_desktop: desktop },
-    });
+    expect(full).not.toContain("--mcp-config");
     expect(JSON.parse(full[full.indexOf("--settings") + 1]!)).toMatchObject({
       sandbox: { enabled: false },
     });
     expect(limited).not.toContain("--mcp-config");
-    expect(limited).not.toContain("mcp__office_desktop__*");
     expect(
       JSON.parse(limited[limited.indexOf("--settings") + 1]!),
     ).toMatchObject({ sandbox: { enabled: true, failIfUnavailable: true } });

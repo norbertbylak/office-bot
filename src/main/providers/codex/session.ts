@@ -1,3 +1,4 @@
+import { usesProviderTools } from "../../workspace/agent-workspace";
 import { approvalPolicy } from "./permissions";
 import { answerApproval } from "./approvals";
 import type { ProviderTurn } from "../contract";
@@ -9,26 +10,18 @@ type Rpc = ReturnType<typeof codexRpc>;
 
 export async function attachThread({ request }: Rpc, turn: ProviderTurn) {
   const { workspace, model } = turn;
-  const settings = await request("config/read", { cwd: workspace.directory });
-  turn.signal.throwIfAborted();
-  const servers = Object.keys(fields(fields(settings.config).mcp_servers));
+  // External tools can reach beyond the folder sandbox. Restrict only these sessions.
+  const config: Record<string, unknown> = {};
+  if (!usesProviderTools(workspace)) {
+    const settings = await request("config/read", { cwd: workspace.directory });
+    turn.signal.throwIfAborted();
+    const servers = Object.keys(fields(fields(settings.config).mcp_servers));
+    config.mcp_servers = Object.fromEntries(
+      servers.map((name) => [name, { enabled: false }]),
+    );
+  }
   const options = {
-    config: {
-      mcp_servers: {
-        ...Object.fromEntries(
-          servers.map((name) => [name, { enabled: false }]),
-        ),
-        ...(workspace.desktop && {
-          office_desktop: {
-            ...workspace.desktop,
-            enabled: true,
-            default_tools_approval_mode: workspace.automatic
-              ? "approve"
-              : "prompt",
-          },
-        }),
-      },
-    },
+    config,
     cwd: workspace.directory,
     ...(workspace.fullAccess
       ? { sandbox: "danger-full-access" }

@@ -1,5 +1,4 @@
 import type { TicketFile } from "../work/tickets";
-import type { DesktopStatus } from "./execution";
 import type { OfficeActivity } from "../office/activity";
 import type { Office, OfficeCommand } from "../office/team";
 import type { Progress, ProgressCommand } from "../office/progress";
@@ -78,7 +77,6 @@ export interface WorkspaceBridge {
   resetSetup(): Promise<void>;
   changeOffice(command: OfficeCommand): Promise<Office>;
   signIn(address: ChatAddress): Promise<void>;
-  desktopStatus(openSettings?: boolean): Promise<DesktopStatus>;
   accessRequests(): Promise<AccessRequest[]>;
   decideAccess(id: string, decision: AccessDecision): Promise<Locations>;
   changeAccess(command: AccessChange): Promise<Locations>;

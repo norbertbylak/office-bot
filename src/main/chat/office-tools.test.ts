@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { privateSpace } from "#shared/workspace/locations";
+import { specialists } from "#shared/office/specialists";
 import { setup, address } from "../work/work-fixture";
 import { SessionUnavailable, ProviderFailure } from "../providers/contract";
 import { answerFormats } from "../providers/answer";
@@ -83,6 +84,153 @@ it("commits an entire hire once, rejecting duplicate names, permission injection
     }),
   ).toThrow("Manager required");
   expect(store.office().assignments).toHaveLength(3);
+});
+
+it("copies the requested specialist alongside a custom hire and offers its task only on first open", async () => {
+  const { store, provider, chat, idle } = setup();
+  const message = {
+    ...request,
+    ...address,
+    text: "Hire a product designer named Rae and a tester named Ada",
+    thread: store.newChat(address),
+  };
+  provider.mockResolvedValueOnce(
+    answerFormats.manager.parse({
+      reply: "Added Rae and Ada.",
+      memories: [],
+      tickets: [],
+      workflow: null,
+      approvalTitle: null,
+      tool: {
+        name: "create_agents",
+        agents: [{ name: "Rae", specialist: "designer" }, profile],
+      },
+    }),
+  );
+  chat.sendMessage(message);
+  await idle();
+  const [designer, tester] = store.office().assignments.slice(-2);
+  expect(designer?.agent).toMatchObject({
+    jobTitle: specialists.designer.jobTitle,
+    instructions: specialists.designer.instructions,
+    name: "Rae",
+    specialist: "designer",
+  });
+  expect(designer?.agent).not.toHaveProperty("skills");
+  expect(tester?.agent).toMatchObject(profile);
+  const agentId = designer!.agent.id;
+  const peer = { agentId, project: privateSpace(agentId) };
+  const first = store.chat(peer);
+  expect(first).toMatchObject({ firstTask: "designer", turns: [] });
+  expect(store.chat(peer).firstTask).toBeUndefined();
+  expect(store.chat(peer, store.newChat(peer)).firstTask).toBeUndefined();
+  expect(provider).toHaveBeenCalledTimes(1);
+});
+
+it("keeps designer methods but drops CLI recommendations after revocation and in peer advice", async () => {
+  const { store, chat, provider, idle } = setup();
+  const agentId = "luna";
+  const agent = {
+    id: agentId,
+    name: "Luna",
+    specialist: "designer",
+    instructions: "Review keyboard access first.",
+  } as const;
+  store.change({ type: "addAgent", teamId: "one", agent });
+  const target = { agentId, project: privateSpace(agentId) };
+  const thread = store.newChat(target);
+  const allow = (enabled: boolean) =>
+    store.access.change({
+      kind: "execution",
+      capability: "fullAccess",
+      agentId,
+      enabled,
+    });
+  const context = (index: number): unknown =>
+    JSON.parse(provider.mock.calls[index]![0].prompt.split("\n").at(-1)!);
+  const methods = [{ name: "visualReview" }, { name: "interactionTest" }];
+
+  allow(true);
+  chat.sendMessage({ ...target, thread, id: "live", text: "Check the form." });
+  await idle();
+  expect(context(0)).toMatchObject({
+    cli: { provider: "codex", providerTools: true },
+    instructions: agent.instructions,
+    skills: {
+      recommendedTools: [
+        "Figma",
+        "Playwright",
+        "Frontend Design",
+        "Desktop automation",
+      ],
+      methods,
+      toolGuidance: [],
+    },
+  });
+
+  allow(false);
+  store.addDraftFiles({ ...target, thread }, [
+    { id: "mockup", name: "form.png" },
+  ]);
+  chat.sendMessage({
+    ...target,
+    thread,
+    id: "offline",
+    text: "Check the mockup.",
+    fileIds: ["mockup"],
+  });
+  await idle();
+  expect(provider.mock.calls[1]![0].images).toMatchObject([
+    { mediaType: "image/png" },
+  ]);
+  expect(context(1)).not.toHaveProperty("skills.recommendedTools");
+  expect(context(1)).toMatchObject({
+    cli: { provider: "codex", providerTools: false },
+    skills: {
+      methods,
+      toolGuidance: [expect.stringContaining("attached images")],
+    },
+  });
+
+  allow(true);
+  provider.mockResolvedValueOnce({
+    reply: "Checking",
+    tool: { ...question, agentId },
+  });
+  chat.sendMessage({
+    ...dev,
+    thread: store.newChat(dev),
+    id: "peer",
+    text: "Ask Luna.",
+  });
+  await idle();
+  expect(context(2)).not.toHaveProperty("skills");
+  expect(context(3)).toMatchObject({ skills: { methods, toolGuidance: [] } });
+  expect(context(3)).not.toHaveProperty("skills.recommendedTools");
+});
+
+it("rejects unknown specialists and attempts to override a template inside a hire batch", () => {
+  const { store } = setup();
+  const message = { ...request, ...address, thread: store.newChat(address) };
+  store.start(message, "codex");
+  for (const invalid of [
+    { name: "Rae", specialist: "missing" },
+    { name: "Rae", specialist: "designer", instructions: "Override" },
+  ]) {
+    const tool = { name: "create_agents", agents: [profile, invalid] };
+    expect(() =>
+      answerFormats.delegated.parse({ reply: "Added", tool }),
+    ).toThrow();
+    expect(() =>
+      store.finish(message, "complete", {
+        tool: {
+          name: "create_agents",
+          agents: [profile, { ...profile, ...invalid }],
+        },
+      }),
+    ).toThrow();
+  }
+  expect(store.office().assignments).toHaveLength(2);
 });
 
 it("routes hiring through the manager without attaching the sender's session or escalating file access", async () => {
