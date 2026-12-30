@@ -12,6 +12,7 @@
 </p>
 <p align="center">
   <a href="#run-on-macos">Run on macOS</a> ·
+  <a href="docs/self-hosting.md">Linux and mobile preview</a> ·
   <a href="#answer-when-you-have-time">Explore tickets</a> ·
   <a href="#try-a-morning-brief">Try a morning brief</a> ·
   <a href="CONTRIBUTING.md">Contribute</a> ·
@@ -60,6 +61,10 @@ In our demo office, Ada groups duplicate reports. Theo checks the likely causes.
 **Run workflows around the clock.** Choose an interval, a daily time or weekdays. You can close the window and leave Office Bot running. For 24/7 schedules, keep your Mac awake, the app running and your CLI connected. Provider limits still apply. Missed intervals collapse into one run.
 
 <sub>Recorded in Office Bot with a furnished demo office, sample tickets and simulated CLI replies. [See the approval screen](docs/media/decision.png).</sub>
+
+## Connect another computer or a phone
+
+Run a private office on Linux and connect the desktop, or pair your phone to an existing desktop office. The React Native app focuses on **Chats** and **Tickets**. A development build and a private HTTPS route are required. [Set up the source preview](docs/self-hosting.md) · [Architecture and release checks](docs/remote-workspaces.md)
 
 ## Run on macOS
 

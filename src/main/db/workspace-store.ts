@@ -144,14 +144,25 @@ export class WorkspaceStore {
     return id;
   }
 
-  addDraftFiles(address: ThreadAddress, files: ChatFile[]) {
+  ownsUpload(file: string, device: string) {
+    return !!this.db
+      .prepare("SELECT 1 FROM upload_devices WHERE file=? AND device=?")
+      .get(file, device);
+  }
+  addDraftFiles(address: ThreadAddress, files: ChatFile[], device?: string) {
     this.checkAddress(address);
     this.conversations.checkThread(address);
     transaction(this.db, () => {
       const insert = this.db.prepare(
         "INSERT INTO chat_files(id,thread,name) VALUES(?,?,?)",
       );
-      for (const file of files) insert.run(file.id, address.thread, file.name);
+      for (const file of files) {
+        insert.run(file.id, address.thread, file.name);
+        if (device)
+          this.db
+            .prepare("INSERT INTO upload_devices VALUES(?,?)")
+            .run(file.id, device);
+      }
     });
   }
 
@@ -209,7 +220,7 @@ export class WorkspaceStore {
     this.checkAddress(address);
     return this.memory.memories(address);
   }
-  start(request: SendRequest, provider: Provider, job?: Job) {
+  start(request: SendRequest, provider: Provider, job?: Job, digest?: string) {
     const { id, thread, text } = request;
     if (job) this.access.require(request);
     else {
@@ -259,6 +270,10 @@ export class WorkspaceStore {
         this.db
           .prepare("INSERT INTO threads(id,project,agent) VALUES (?,?,?)")
           .run(thread, request.project, request.agentId);
+      if (digest)
+        this.db
+          .prepare("INSERT INTO accepted_commands VALUES(?,?)")
+          .run("turn/" + id, digest);
       this.access.bindFolder(request);
       this.db
         .prepare(

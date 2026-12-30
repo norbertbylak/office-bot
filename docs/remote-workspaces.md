@@ -1,6 +1,10 @@
 # Remote workspaces and native mobile
 
-**Proposed delivery plan** · One owner, several devices, any number of local or self-hosted offices. This document describes planned behavior. The current release runs locally.
+**Architecture and release checklist** · One owner, several devices, any number of local or self-hosted offices. [Run the source preview](self-hosting.md).
+
+The desktop and Linux entry points import the same runtime from `src/main`. The portable protocol, connection and network listener live under `packages/`. Existing domain modules stay in `src/shared` and are reused directly. The table below describes the target boundaries as the code moves. The delivery stages describe acceptance criteria, including work that still needs a physical device or a signed build.
+
+The preview supports desktop administration on Linux and phone access to a Linux or embedded office. Embedded hosts issue phone grants only. Mobile shows recent conversations, ticket pages and recent activity. Remote administration is for the trusted owner. The first release still needs physical phone testing across networks, signed artifacts, push delivery verification and restore drills.
 
 **First useful release.** From desktop, create a workspace on Linux. Pair a phone, send Mira a message over cellular and close both apps. The agent finishes on the server. Reopen either app and see the same conversation. Repeat in an existing local office while the Mac stays awake.
 
@@ -52,7 +56,7 @@ flowchart LR
     Server --> Linux[Server workspace data and CLIs]
 ```
 
-The diagram shows two copies of the same client package. The desktop can also connect to another Mac using the same API. Local calls go directly to the host without opening a port. One process owns the SQLite files, queue and provider sessions for a data directory. Each workspace has one authoritative store and dispatcher. Guard against starting a second owner. Keep projects, worktrees, skills, credentials and provider approval checks on the executing machine. Follow the [provider boundary](agent-execution.md#provider-boundary).
+The diagram shows two copies of the same client package. The desktop connects to a standalone host. Local phone sharing uses the same API. Local calls go directly to the host without opening a port. One process owns the SQLite files, queue and provider sessions for a data directory. Each workspace has one authoritative store and dispatcher. Guard against starting a second owner. Keep projects, worktrees, skills, credentials and provider approval checks on the executing machine. Follow the [provider boundary](agent-execution.md#provider-boundary).
 
 ### Monorepo boundaries
 

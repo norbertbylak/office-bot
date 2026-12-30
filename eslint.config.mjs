@@ -8,7 +8,8 @@ import a11y from "eslint-plugin-jsx-a11y";
 export default ts.config(
   {
     ignores: [
-      "node_modules/**",
+      "**/node_modules/**",
+      "apps/mobile/{ios,android,.expo}/**",
       "out/**",
       "release/**",
       ".cache/**",
@@ -20,6 +21,9 @@ export default ts.config(
   { files: ["**/*.{mjs,cjs,js}"], extends: [js.configs.recommended] },
   {
     files: [
+      "apps/mobile/*.{ts,tsx}",
+      "packages/**/*.ts",
+      "apps/server/**/*.ts",
       "src/**/*.{ts,tsx}",
       "evals/**/*.ts",
       "electron.vite.config.ts",
@@ -28,7 +32,11 @@ export default ts.config(
     extends: [js.configs.recommended, ...ts.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: {
-        project: ["./tsconfig.renderer.json", "./tsconfig.host.json"],
+        project: [
+          "./apps/mobile/tsconfig.json",
+          "./tsconfig.renderer.json",
+          "./tsconfig.host.json",
+        ],
         tsconfigRootDir: import.meta.dirname,
       },
     },

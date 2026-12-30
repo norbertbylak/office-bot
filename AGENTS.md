@@ -12,7 +12,8 @@ Office Bot is an Electron desktop workspace for AI teams. It runs local CLI prov
 
 ## Code ownership
 
-- Keep Electron and operating-system access in src/main. Expose a narrow, typed operation from src/preload when a real desktop feature requires it.
+- Maintain one office runtime for the embedded desktop and headless Linux hosts. Keep Electron out of the services imported by apps/server. Share protocol schemas in packages/shared, request and subscription behavior in packages/client and the network listener and device grants in packages/host. Keep apps/mobile native and limited to chats and tickets. Reuse domain rules and check permissions on the host.
+- Keep Electron and desktop operating-system access in src/main. Expose a narrow, typed operation from src/preload when a real desktop feature requires it.
 - Keep src/shared platform-independent. The decision module owns the rules for answering questions and approving work.
 - Compose features in src/renderer/app. Keep Three.js objects in features/office and change review in features/review. Use disposable profiles and simulated providers for deterministic tests.
 - Read the feature and its callers before adding an abstraction. Use local React state for local interactions.
@@ -31,6 +32,7 @@ Office Bot is an Electron desktop workspace for AI teams. It runs local CLI prov
 - Reuse the running Office Bot window when it contains the current build. For packaged desktop tests, use the product name, app ID and release directory from package.json to target the same application across runs.
 - Install the pinned toolchain from package.json and .node-version. Use pnpm install --frozen-lockfile on an existing checkout.
 - Run pnpm check and pnpm build before completing a change. For packaging, main-process or preload changes also run pnpm package and launch the unpacked application when graphical access is available.
+- After remote transport changes, run pnpm test:server against the built bundle. For mobile changes also run pnpm --filter @office-bot/mobile export. Report device, network and push checks independently from compilation.
 - Name a specific regression before adding a test. Test observable transitions, stale commands, retries and important process boundaries. Avoid snapshots of component internals and tests of static labels.
 - Use one local commit per verified milestone. Report failed or unexecuted checks precisely.
 

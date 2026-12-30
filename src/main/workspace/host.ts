@@ -1,4 +1,5 @@
 import { mkdirSync, realpathSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import type { Provider } from "#shared/chat/providers";
 import { sharedDirectory } from "./shared-files";
@@ -17,6 +18,8 @@ function createRuntime(
   dataDir: string,
   provider: Provider,
   directory: WorkspaceDirectory,
+  workspaceId: string,
+  restricted: boolean,
   changed: NotifyWorkspace,
 ) {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -25,10 +28,31 @@ function createRuntime(
   sharedDirectory(dataDir);
   const store = new WorkspaceStore(join(dataDir, "workspace.sqlite"), provider);
   try {
+    const first =
+      restricted &&
+      !store.db.prepare("SELECT 1 FROM settings WHERE key='office'").get();
     store.open(createOffice());
-    const service = new ChatService(store, dataDir, changed, undefined, () =>
-      directory.read(),
-    );
+    if (first) {
+      store.access.change({
+        kind: "execution",
+        capability: "fullAccess",
+        enabled: false,
+      });
+      store.access.change({
+        kind: "execution",
+        capability: "automatic",
+        enabled: false,
+      });
+    }
+    const service = new ChatService(store, dataDir, changed, undefined, () => {
+      const data = directory.read();
+      return {
+        ...data,
+        current:
+          data.entries.find((entry) => entry.id === workspaceId) ??
+          data.current,
+      };
+    });
     const dispatcher = new Dispatcher(service, () =>
       changed("board", "progress"),
     );
@@ -69,13 +93,26 @@ export function removeAgent(
 export class WorkspaceHost {
   private readonly runtimes = new Map<string, WorkspaceRuntime>();
   private active: string;
+  private readonly owner: DatabaseSync;
+  private readonly listeners = new Set<
+    (id: string, ...topics: Parameters<NotifyWorkspace>) => void
+  >();
 
   constructor(
-    private readonly directory: WorkspaceDirectory,
+    readonly directory: WorkspaceDirectory,
     private readonly provider: Provider,
     private readonly notify: NotifyWorkspace,
+    private readonly restricted = false,
   ) {
     this.active = this.directory.read().current.id;
+    // The lock is released by SQLite even on a crash. Acquire before recovering running turns.
+    this.owner = new DatabaseSync(join(directory.root, "runtime-lock.sqlite"));
+    try {
+      this.owner.exec("BEGIN EXCLUSIVE");
+    } catch {
+      this.owner.close();
+      throw new Error("Office data already in use");
+    }
   }
 
   private prepare(id: string) {
@@ -85,9 +122,17 @@ export class WorkspaceHost {
     const dir = id === "home" ? root : join(root, "workspaces", id);
     this.runtimes.set(
       id,
-      createRuntime(dir, this.provider, this.directory, (...topics) => {
-        if (id === this.active) this.notify(...topics);
-      }),
+      createRuntime(
+        dir,
+        this.provider,
+        this.directory,
+        id,
+        this.restricted,
+        (...topics) => {
+          for (const listener of this.listeners) listener(id, ...topics);
+          if (id === this.active) this.notify(...topics);
+        },
+      ),
     );
   }
 
@@ -118,7 +163,26 @@ export class WorkspaceHost {
     };
   }
 
-  private runtime(id: string) {
+  subscribe(
+    listener: (id: string, ...topics: Parameters<NotifyWorkspace>) => void,
+  ) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  create(name: string) {
+    const { current } = this.directory.change(
+      { type: "create", name },
+      (id) => this.prepare(id),
+      false,
+    );
+    this.runtime(current.id).dispatcher.start();
+    return current;
+  }
+
+  runtime(id: string) {
     const runtime = this.runtimes.get(id);
     if (!runtime) throw new Error("Unknown workspace");
     return runtime;
@@ -175,5 +239,7 @@ export class WorkspaceHost {
       dispatcher.shutdown();
       service.shutdown();
     }
+    this.listeners.clear();
+    if (this.owner.isOpen) this.owner.close();
   }
 }

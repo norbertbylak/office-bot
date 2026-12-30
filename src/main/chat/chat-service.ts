@@ -28,7 +28,12 @@ import { LinkedTicket, TicketConflict } from "../work/tickets/ticket-changes";
 import { namedProject } from "../tools/projects";
 import { ToolExecutor } from "../tools/executor";
 import { createExchange } from "./provider-exchange";
-import { officeTools, terminal, supportsToolLoop } from "../tools/registry";
+import {
+  officeTools,
+  terminal,
+  supportsToolLoop,
+  type OfficeTool,
+} from "../tools/registry";
 import type { Directory } from "#shared/workspace/directory";
 import { materialSources } from "../db/ticket-files";
 import { importFiles } from "../workspace/chat-files";
@@ -36,7 +41,28 @@ import { prepareTurn } from "./context";
 import { InvalidPlan } from "../work/tickets/dependencies";
 import { repairPlan } from "./repair-plan";
 
+// Enforce the device grant before intermediate writes and manager delegation.
+const mobileTools = new Set<string>([
+  "ask_agent",
+  "search_tickets",
+  "read_tickets",
+  "attach_files",
+  "comment_ticket",
+  "plan_ticket",
+  "update_tickets",
+  "control_ticket",
+  "search_guidance",
+  "search_memory",
+  "list_shared",
+  "read_shared",
+  "read_agent",
+  "search_history",
+  "read_chat",
+  "read_review",
+] satisfies OfficeTool["name"][]);
+
 interface ActiveTurn {
+  mobile?: boolean;
   request: SendRequest;
   agent: Agent;
   workspace: RunWorkspace;
@@ -120,14 +146,27 @@ export class ChatService {
     );
   }
 
-  sendMessage(request: SendRequest, job?: Job, retry?: ActiveTurn["retry"]) {
+  sendMessage(
+    request: SendRequest,
+    job?: Job,
+    retry?: ActiveTurn["retry"],
+    mobile?: { digest: string },
+  ) {
     validateMessage(request);
     const agent = this.store.access.agent(request.agentId);
     const workspace = this.workspace(request, job);
-    if (!this.store.start(request, agent.provider ?? defaultProvider, job))
+    if (
+      !this.store.start(
+        request,
+        agent.provider ?? defaultProvider,
+        job,
+        mobile?.digest,
+      )
+    )
       return;
     const turn = {
       request: { ...request },
+      mobile: !!mobile,
       retry,
       agent,
       job,
@@ -477,6 +516,8 @@ export class ChatService {
 
     let result = await send();
     while (result.tool) {
+      if (turn.mobile && !mobileTools.has(result.tool.name))
+        throw new ProviderFailure("denied");
       signal.throwIfAborted();
       this.store.access.require(request);
       const mode = context.mode;
@@ -528,6 +569,7 @@ export class ChatService {
       result = { ...result, memories: [] };
     if (result.workflow && this.store.access.require(request) !== "write")
       throw new ProviderFailure("denied");
+    if (turn.mobile && result.workflow) throw new ProviderFailure("denied");
     return { result, selection: context.selection };
   }
 
@@ -535,6 +577,7 @@ export class ChatService {
     const turn = this.running.get(id);
     if (
       turn?.request.project === address.project &&
+      (!address.thread || address.thread === turn.request.thread) &&
       turn.request.agentId === address.agentId
     )
       turn.controller.abort();

@@ -7,3 +7,7 @@ coverage/
 .DS_Store
 *.tsbuildinfo
 pnpm-lock.yaml
+
+.expo/
+apps/mobile/android/
+apps/mobile/ios/

@@ -40,6 +40,7 @@ export function openVersionedDatabase(
 
 function migrate(db: DatabaseSync, version: number) {
   db.exec(`
+      CREATE TABLE IF NOT EXISTS accepted_commands(id TEXT PRIMARY KEY, digest TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS threads(
         id TEXT PRIMARY KEY, project TEXT NOT NULL, agent TEXT NOT NULL, title TEXT NOT NULL DEFAULT ''
@@ -58,6 +59,7 @@ function migrate(db: DatabaseSync, version: number) {
       CREATE INDEX IF NOT EXISTS turns_thread ON turns(thread);
       CREATE UNIQUE INDEX IF NOT EXISTS one_active_turn ON turns(thread) WHERE status='running';
       CREATE TABLE IF NOT EXISTS chat_files(id TEXT PRIMARY KEY,thread TEXT NOT NULL REFERENCES threads(id),name TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS upload_devices(file TEXT PRIMARY KEY REFERENCES chat_files(id) ON DELETE CASCADE,device TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS files_thread ON chat_files(thread);
       CREATE TABLE IF NOT EXISTS turn_files(turn TEXT NOT NULL REFERENCES turns(id),file TEXT NOT NULL REFERENCES chat_files(id),PRIMARY KEY(turn,file));
       CREATE INDEX IF NOT EXISTS file_turns ON turn_files(file);

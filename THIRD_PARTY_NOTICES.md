@@ -10,6 +10,10 @@ Office Bot uses FFmpeg through Electron’s dynamically linked `libffmpeg.dylib`
 
 Obtain `Office-Bot-0.1.0-FFmpeg-source.tar.gz` alongside either DMG from the same distributor. The archive includes the [Chromium fork at ad41607](https://chromium.googlesource.com/chromium/third_party/ffmpeg/+/ad41607c61898cf7150e0fb20fe4bbabd44922a3/), [all five Electron patches](https://github.com/electron/electron/tree/v43.9.2/patches/ffmpeg), their order, build settings and instructions in README.md. Office Bot makes no further source changes. The LGPL grant does not establish rights to use patented codecs in every jurisdiction.
 
+## Self-hosted and mobile source previews
+
+The Node server build produces `out/server/licenses.json`, including notices for the bundled WebSocket and QR code libraries. Keep the inventory with the server. The React Native source uses Expo, React Native and Feather icons from Expo Vector Icons. Preserve the upstream packages' license files and generate a complete native dependency inventory before distributing signed mobile builds.
+
 ## JavaScript and CSS
 
 The build produces `licenses/main.json`, `licenses/preload.json` and `licenses/renderer.json`. Look up a module by name and version. The `identifier` field gives the declared license and `text` gives its terms where included upstream. These inventories describe bundled modules. An empty inventory means the bundler identified no packages in that output.

@@ -1,5 +1,10 @@
+import { ConnectionDialog } from "./Connections";
+import { useWorkspaceQuery } from "../../shared/workspace/useWorkspaceQuery";
 import {
   Check,
+  Cable,
+  Cloud,
+  CloudOff,
   ChevronsUpDown,
   LoaderCircle,
   Pencil,
@@ -56,7 +61,9 @@ function NameForm({
         </h2>
       </div>
       {!editing && (
-        <p className="text-[13px] leading-5 text-muted">{t("spaces.intro")}</p>
+        <p className="text-[13px] leading-5 text-muted">
+          {directory.remote ?? t("spaces.intro")}
+        </p>
       )}
       <label className="block text-xs text-muted">
         {t("spaces.name")}
@@ -106,11 +113,33 @@ interface WorkspaceSwitcherProps {
   setDirectory: (directory: Directory) => void;
 }
 
+function readConnection() {
+  return window.officeBot.connections({ type: "status" });
+}
+function RemoteIndicator() {
+  const { t } = useTranslation();
+  const { data } = useWorkspaceQuery("desktop", readConnection);
+  if (!data || data.state === "online") {
+    return <Cloud size={13} className="text-mint" />;
+  }
+
+  return (
+    <span
+      role="status"
+      title={t(data.state === "denied" ? "remote.denied" : "remote.offline")}
+      className="text-coral"
+    >
+      <CloudOff size={13} />
+    </span>
+  );
+}
+
 export function WorkspaceSwitcher({
   directory,
   setDirectory,
 }: WorkspaceSwitcherProps) {
   const { t } = useTranslation();
+  const [connections, setConnections] = useState(false);
   const [mode, setMode] = useState<"list" | "create" | "rename">("list");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -148,17 +177,29 @@ export function WorkspaceSwitcher({
   return (
     <>
       <title>{directory.current.name + " · Office Bot"}</title>
+      <ConnectionDialog
+        open={connections}
+        onOpenChange={setConnections}
+        office={directory.current.name}
+        remote={!!directory.remote}
+      />
       <Popover.Root open={open} onOpenChange={toggle}>
         <Popover.Trigger asChild>
           <button
             type="button"
             className="relative mb-1 size-9 rounded-xl transition-transform hover:scale-105 active:scale-95"
-            title={directory.current.name}
+            title={[directory.current.name, directory.remote]
+              .filter(Boolean)
+              .join(" · ")}
             aria-label={t("spaces.switch", { name: directory.current.name })}
           >
             <img alt="" src="./icon.png" className="size-full" />
             <span className="absolute -right-1 -bottom-0.5 rounded-full bg-raised p-0.5 text-ink ring-2 ring-rail">
-              <ChevronsUpDown size={11} />
+              {directory.remote ? (
+                <RemoteIndicator />
+              ) : (
+                <ChevronsUpDown size={11} />
+              )}
             </span>
           </button>
         </Popover.Trigger>
@@ -177,31 +218,42 @@ export function WorkspaceSwitcher({
                   <h2 className="text-xs font-medium text-muted">
                     {t("spaces.title")}
                   </h2>
-                  <button
-                    type="button"
-                    className="ml-auto grid size-8 place-items-center rounded-lg text-muted hover:bg-hover hover:text-ink"
-                    title={t("spaces.rename")}
-                    aria-label={t("spaces.rename")}
-                    disabled={busy}
-                    onClick={() => setMode("rename")}
-                  >
-                    <Pencil size={15} />
-                  </button>
-                  <DeleteButton
-                    name={directory.current.name}
-                    label={t("removal.workspace")}
-                    disabled={busy}
-                    description={[
-                      t("removal.officeDetail"),
-                      directory.entries.length === 1 && t("removal.last"),
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    onConfirm={() =>
-                      window.officeBot.removeWorkspace(directory.current.id)
-                    }
-                  />
+                  {!directory.remote && (
+                    <>
+                      <button
+                        type="button"
+                        className="ml-auto grid size-8 place-items-center rounded-lg text-muted hover:bg-hover hover:text-ink"
+                        title={t("spaces.rename")}
+                        aria-label={t("spaces.rename")}
+                        disabled={busy}
+                        onClick={() => setMode("rename")}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <DeleteButton
+                        name={directory.current.name}
+                        label={t("removal.workspace")}
+                        disabled={busy}
+                        description={[
+                          t("removal.officeDetail"),
+                          directory.entries.length === 1 && t("removal.last"),
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        onConfirm={() =>
+                          window.officeBot.removeWorkspace(directory.current.id)
+                        }
+                      />
+                    </>
+                  )}
                 </div>
+                {directory.remote && (
+                  <p className="px-2 py-1 text-xs text-mint break-all">
+                    {[directory.remote, directory.timeZone]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                )}
                 <div className="my-1 max-h-[50vh] overflow-auto">
                   {directory.entries.map(({ id, name }, index) => {
                     const active = id === directory.current.id;
@@ -247,6 +299,19 @@ export function WorkspaceSwitcher({
                       <Plus size={16} />
                     </span>
                     {t("spaces.create")}
+                  </button>
+                  <button
+                    type="button"
+                    className={row}
+                    onClick={() => {
+                      toggle(false);
+                      setConnections(true);
+                    }}
+                  >
+                    <span className="grid size-7 place-items-center rounded-lg bg-mint/10 text-mint">
+                      <Cable size={16} />
+                    </span>
+                    {t("remote.title")}
                   </button>
                 </div>
               </>

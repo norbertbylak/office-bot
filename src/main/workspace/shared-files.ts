@@ -1,5 +1,12 @@
 import { constants, mkdirSync, realpathSync, statSync } from "node:fs";
-import { copyFile, lstat, open, opendir, realpath } from "node:fs/promises";
+import {
+  writeFile,
+  copyFile,
+  lstat,
+  open,
+  opendir,
+  realpath,
+} from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { isUtf8 } from "node:buffer";
 import { imageMediaType } from "./image-media-type";
@@ -139,17 +146,29 @@ export async function previewSharedFile(
   return bytes ? filePreview(key, bytes) : { kind: "large" };
 }
 
-export async function importSharedFiles(dataDir: string, sources: string[]) {
+export async function importSharedFiles(
+  dataDir: string,
+  sources: (string | { name: string; content: Buffer })[],
+) {
   const root = sharedDirectory(dataDir);
   let skipped = 0;
   for (const source of sources) {
-    const name = basename(source);
-    if (!visible(name) || !(await lstat(source)).isFile()) {
+    const name = typeof source === "string" ? basename(source) : source.name;
+    if (
+      !visible(name) ||
+      (typeof source === "string" && !(await lstat(source)).isFile())
+    ) {
       skipped++;
       continue;
     }
     try {
-      await copyFile(source, join(root, name), constants.COPYFILE_EXCL);
+      if (typeof source === "string")
+        await copyFile(source, join(root, name), constants.COPYFILE_EXCL);
+      else
+        await writeFile(join(root, name), source.content, {
+          flag: "wx",
+          mode: 0o600,
+        });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       skipped++;

@@ -3,6 +3,37 @@ type Translated<T> = {
   [K in keyof T]: T[K] extends string ? string : Translated<T[K]>;
 };
 export const pl = {
+  remote: {
+    title: "Połączenia",
+    hosts: "Serwery",
+    phones: "Urządzenia",
+    local: "Wróć do tego komputera",
+    forget: "Zapomnij serwer",
+    verify: "Porównaj kod w terminalu serwera i zaakceptuj połączenie.",
+    inviteHelp:
+      "Na serwerze wpisz „invite desktop”. Wklej jednorazowe zaproszenie i potwierdź kod na serwerze.",
+    invite: "Wklej zaproszenie dla komputera",
+    connect: "Połącz z serwerem",
+    temporary:
+      "Brak bezpiecznego magazynu. Połączenie zostanie zapamiętane do zamknięcia aplikacji.",
+    failure: "Sprawdź połączenie z siecią prywatną i użyj nowego zaproszenia.",
+    scope:
+      "Telefon uzyska dostęp do rozmów i ticketów oraz uruchamiania agentów z uprawnieniami tego biura.",
+    compare:
+      "Potwierdź tylko wtedy, gdy oba urządzenia wyświetlają ten sam kod.",
+    approve: "Zezwól na dostęp",
+    qr: "Jednorazowy kod QR do parowania",
+    scan: "Zeskanuj w Office Bot w ciągu dwóch minut.",
+    copy: "Kopiuj zaproszenie",
+    network:
+      "Przekieruj prywatny adres HTTPS na 127.0.0.1:4781. Możesz użyć „tailscale serve 4781” i wpisać otrzymany adres.",
+    origin: "Prywatny adres HTTPS",
+    newPhone: "Sparuj telefon",
+    revoke: "Cofnij dostęp",
+    disable: "Przestań udostępniać komputer",
+    offline: "Serwer niedostępny. Ponawiam połączenie…",
+    denied: "Cofnięto dostęp urządzenia",
+  },
   languages: { en: "English", pl: "Polski" },
   ticketStages: {
     backlog: "Backlog",

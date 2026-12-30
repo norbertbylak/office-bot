@@ -1,6 +1,36 @@
 import { defaultStages } from "#shared/work/tickets";
 
 export const en = {
+  remote: {
+    title: "Connections",
+    hosts: "Servers",
+    phones: "Devices",
+    local: "Return to this computer",
+    forget: "Forget this server",
+    verify:
+      "Match this code in the server terminal and approve the connection.",
+    inviteHelp:
+      "On the server, run “invite desktop”. Paste the one-time invitation below and confirm the code on the server.",
+    invite: "Paste a desktop invitation",
+    connect: "Connect to a server",
+    temporary: "Secure storage unavailable. Pairing lasts until you quit.",
+    failure: "Check your private network and use a fresh invitation.",
+    scope:
+      "A paired phone can read chats, manage tickets and run agents with this office’s access.",
+    compare: "Confirm only if both devices show the same code.",
+    approve: "Allow this device",
+    qr: "One-time pairing QR code",
+    scan: "Scan in Office Bot within two minutes.",
+    copy: "Copy invitation",
+    network:
+      "Forward a private HTTPS address to 127.0.0.1:4781. For example, run “tailscale serve 4781” and enter the address it shows.",
+    origin: "Private HTTPS address",
+    newPhone: "Pair a phone",
+    revoke: "Revoke",
+    disable: "Stop sharing this computer",
+    offline: "Server offline. Reconnecting…",
+    denied: "Device access revoked",
+  },
   languages: { en: "English", pl: "Polski" },
   ticketStages: defaultStages,
   files: {

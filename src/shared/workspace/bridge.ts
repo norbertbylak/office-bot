@@ -1,3 +1,15 @@
+import type { Control, PairingState } from "@office-bot/shared";
+export type ConnectionCommand =
+  | { type: "status" | "local" | "cancel" | "poll" }
+  | { type: "join"; value: string }
+  | { type: "open" | "forget"; host: string };
+export type Connections = {
+  hosts: { host: string; endpoint: string }[];
+  active: string | null;
+  code: string | null;
+  persistent: boolean;
+  state: "connecting" | "online" | "offline" | "denied";
+};
 import type { TicketFile } from "../work/tickets";
 import type { OfficeActivity } from "../office/activity";
 import type { Office, OfficeCommand } from "../office/team";
@@ -27,6 +39,7 @@ import type {
 import type { DraftKey, Drafts, FileDraftKey } from "./drafts";
 
 export interface Workspace {
+  scope?: string;
   drafts: Drafts;
   directory: Directory;
   office: Office;
@@ -57,6 +70,8 @@ export function chatTopic(agentId: string): WorkspaceTopic {
 export type NotifyWorkspace = (...topics: WorkspaceTopic[]) => void;
 
 export interface WorkspaceBridge {
+  connections(command: ConnectionCommand): Promise<Connections>;
+  devices(command: Control): Promise<PairingState>;
   saveDraft(key: DraftKey, value: Drafts[DraftKey] | null): Promise<void>;
   office(): Promise<Office>;
   officeActivity(): Promise<OfficeActivity[]>;

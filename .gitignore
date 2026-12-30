@@ -49,3 +49,8 @@ id_ed25519
 *.log
 *.log.*
 logs/
+
+# Local Expo builds
+.expo/
+apps/mobile/android/
+apps/mobile/ios/

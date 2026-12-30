@@ -4,6 +4,8 @@ export interface WorkspaceEntry {
 }
 
 export interface Directory {
+  remote?: string;
+  timeZone?: string;
   current: WorkspaceEntry;
   entries: WorkspaceEntry[];
 }
