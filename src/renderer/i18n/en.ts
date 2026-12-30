@@ -2,25 +2,37 @@ import { defaultStages } from "#shared/work/tickets";
 
 export const en = {
   remote: {
+    connecting: "Connecting…",
+    online: "Connected",
+    paired: "Paired devices",
+    expires: "Expires in {{time}}",
+    match: "Match this code",
+    oneTime: "One-time invitation",
+    add: "Add a server",
+    switchHelp: "Switch between offices on this computer and your own servers.",
+    switchHost: "Choose a server",
+    computer: "This computer",
+    description: "Switch servers or pair a phone with an office.",
     title: "Connections",
     hosts: "Servers",
     phones: "Devices",
     local: "Return to this computer",
     forget: "Forget this server",
     verify:
-      "Match this code in the server terminal and approve the connection.",
+      "Approve the connection in the server terminal only if the codes match.",
     inviteHelp:
-      "On the server, run “invite desktop”. Paste the one-time invitation below and confirm the code on the server.",
+      "Run this command in the Office Bot server terminal to get an invitation.",
     invite: "Paste a desktop invitation",
     connect: "Connect to a server",
     temporary: "Secure storage unavailable. Pairing lasts until you quit.",
     failure: "Check your private network and use a fresh invitation.",
     scope:
-      "A paired phone can read chats, manage tickets and run agents with this office’s access.",
-    compare: "Confirm only if both devices show the same code.",
+      "A paired phone can chat, manage tickets and run agents with this office’s access.",
+    compare:
+      "Only allow access to {{office}} if the code on the phone matches.",
     approve: "Allow this device",
     qr: "One-time pairing QR code",
-    scan: "Scan in Office Bot within two minutes.",
+    scan: "Open Office Bot on your phone and tap Scan QR code. Keep both devices on your private network.",
     copy: "Copy invitation",
     network:
       "Forward a private HTTPS address to 127.0.0.1:4781. For example, run “tailscale serve 4781” and enter the address it shows.",

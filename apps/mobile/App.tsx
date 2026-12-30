@@ -141,10 +141,21 @@ function Office({ item, offices, choose, forget, notification }: Props) {
         accessibilityLabel={t.offices}
         onPress={() => setPage("offices")}
       >
-        <Feather name="box" color={c.mint} size={22} />
-        <Text style={[s.text, s.flex]} numberOfLines={1}>
-          {data?.office.name ?? item.name}
-        </Text>
+        <Feather name="box" color={c.peach} size={21} />
+        <View style={[s.row, s.flex]}>
+          <Text style={[s.name, { flexShrink: 1 }]} numberOfLines={1}>
+            {data?.office.name ?? item.name}
+          </Text>
+          <Feather name="chevron-down" size={16} color={c.muted} />
+        </View>
+        <View
+          style={{
+            width: 7,
+            height: 7,
+            borderRadius: 4,
+            backgroundColor: live.status === "online" ? c.mint : c.peach,
+          }}
+        />
         <Text
           style={[
             s.sub,
@@ -157,7 +168,6 @@ function Office({ item, offices, choose, forget, notification }: Props) {
               ? t.reconnect
               : t.connecting}
         </Text>
-        <Feather name="chevron-down" size={18} color={c.muted} />
       </Pressable>
       {!!error && (
         <Text style={s.err} onPress={() => live.refresh()}>
@@ -201,18 +211,29 @@ function Office({ item, offices, choose, forget, notification }: Props) {
           </View>
           <View style={s.tabs}>
             {(["chats", "tickets"] as const).map((tab) => {
-              const color = page === tab ? c.mint : c.muted;
+              const color = page === tab ? c.peach : c.muted;
               return (
                 <Pressable
                   key={tab}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: page === tab }}
                   onPress={() => setPage(tab)}
-                  style={[s.center, s.flex, { gap: 4, minHeight: 52 }]}
+                  style={({ pressed }) => [
+                    s.center,
+                    s.row,
+                    s.flex,
+                    {
+                      minHeight: 48,
+                      borderRadius: 18,
+                      opacity: pressed ? 0.7 : 1,
+                      backgroundColor:
+                        page === tab ? c.peach + "16" : "transparent",
+                    },
+                  ]}
                 >
                   <Feather
                     name={tab === "chats" ? "message-circle" : "check-square"}
-                    size={22}
+                    size={19}
                     color={color}
                   />
                   <Text style={{ fontWeight: "600", color }}>{t[tab]}</Text>

@@ -34,14 +34,15 @@ export const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   body: { padding: 20, gap: 16 },
-  title: { color: c.ink, fontSize: 32, letterSpacing: -1, fontWeight: "700" },
+  centredText: { textAlign: "center" },
+  title: { color: c.ink, fontSize: 31, letterSpacing: -1, fontWeight: "700" },
   h2: { color: c.ink, fontSize: 19, letterSpacing: -0.35, fontWeight: "600" },
   text: { fontSize: 16, lineHeight: 23, color: c.ink },
+  name: { color: c.ink, fontSize: 16, lineHeight: 22, fontWeight: "600" },
   sub: { color: c.muted, fontSize: 14, lineHeight: 20 },
   label: {
-    fontSize: 12,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
+    fontSize: 15,
+    letterSpacing: -0.2,
     fontWeight: "600",
     color: c.muted,
     marginTop: 8,
@@ -49,12 +50,13 @@ export const s = StyleSheet.create({
   err: { color: c.coral, paddingHorizontal: 18, paddingVertical: 8 },
   panel: { padding: 16, borderRadius: 20, gap: 10, backgroundColor: c.panel },
   card: {
-    paddingVertical: 16,
+    paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: c.line,
     gap: 6,
   },
   head: {
+    minHeight: 50,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -71,6 +73,8 @@ export const s = StyleSheet.create({
     minHeight: 48,
   },
   tabs: {
+    paddingHorizontal: 16,
+    gap: 6,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: c.line,
     flexDirection: "row",
@@ -100,6 +104,7 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={title}
+      accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -110,14 +115,16 @@ export function Button({
           minHeight: 46,
           minWidth: 46,
           paddingHorizontal: compact ? 10 : 16,
-          backgroundColor: primary ? c.mint : c.panel,
+          backgroundColor: primary ? c.peach : c.panel,
           borderRadius: 16,
         },
       ]}
     >
       {icon && <Feather name={icon} size={19} color={color} />}
       {!compact && (
-        <Text style={{ color, fontSize: 15, fontWeight: "600" }}>{title}</Text>
+        <Text style={{ color, flexShrink: 1, fontSize: 15, fontWeight: "600" }}>
+          {title}
+        </Text>
       )}
     </Pressable>
   );
@@ -135,9 +142,10 @@ export function Field(props: TextInputProps) {
 interface AvatarProps {
   name: string;
   index?: number;
+  size?: number;
 }
 
-export function Avatar({ name, index = 0 }: AvatarProps) {
+export function Avatar({ name, index = 0, size = 48 }: AvatarProps) {
   const model = avatarModels[index % avatarModels.length];
   const color = [c.peach, c.lilac, c.mint, c.coral][index % 4] ?? c.peach;
   return (
@@ -145,10 +153,12 @@ export function Avatar({ name, index = 0 }: AvatarProps) {
       style={[
         s.center,
         {
-          width: 48,
-          height: 48,
-          borderRadius: 18,
-          backgroundColor: color + "22",
+          width: size,
+          height: size,
+          borderRadius: size * 0.32,
+          borderWidth: 1,
+          borderColor: color + "26",
+          backgroundColor: color + "20",
         },
       ]}
     >
@@ -156,7 +166,7 @@ export function Avatar({ name, index = 0 }: AvatarProps) {
         <Image
           accessible={false}
           source={portraits[model]}
-          style={{ height: 44, width: 44 }}
+          style={{ height: size * 0.88, width: size * 0.88 }}
           resizeMode="contain"
         />
       ) : (
@@ -169,17 +179,33 @@ export function Avatar({ name, index = 0 }: AvatarProps) {
 }
 interface HeaderProps {
   title: string;
+  avatar?: number;
+  subtitle?: string;
   back: () => void;
   children?: React.ReactNode;
 }
 
-export function Header({ title, back, children }: HeaderProps) {
+export function Header({
+  title,
+  avatar,
+  subtitle,
+  back,
+  children,
+}: HeaderProps) {
   return (
     <View style={[s.row, s.head]}>
       <Button icon="chevron-left" title={t.back} compact onPress={back} />
-      <Text numberOfLines={1} style={[s.h2, s.flex]}>
-        {title}
-      </Text>
+      {avatar !== undefined && <Avatar name={title} index={avatar} size={38} />}
+      <View style={s.flex}>
+        <Text numberOfLines={1} style={s.h2}>
+          {title}
+        </Text>
+        {!!subtitle && (
+          <Text numberOfLines={1} style={s.sub}>
+            {subtitle}
+          </Text>
+        )}
+      </View>
       {children}
     </View>
   );

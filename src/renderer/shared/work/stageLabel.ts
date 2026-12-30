@@ -1,9 +1,6 @@
 import type { TFunction } from "i18next";
-import { defaultStages, isBuiltInStage } from "#shared/work/tickets";
+import { stageLabel as formatStage } from "#shared/work/stageLabels";
 
-// Only translate built-in names. Custom labels belong to the workspace.
 export function stageLabel(t: TFunction, id: string, label: string) {
-  return isBuiltInStage(id) && label === defaultStages[id]
-    ? t(`ticketStages.${id}`)
-    : label;
+  return formatStage(id, label, (stage) => t(`ticketStages.${stage}`));
 }

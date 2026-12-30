@@ -1,29 +1,43 @@
+import { polishStages } from "#shared/work/stageLabels";
 import type { en } from "./en";
 type Translated<T> = {
   [K in keyof T]: T[K] extends string ? string : Translated<T[K]>;
 };
 export const pl = {
   remote: {
+    connecting: "Łączenie…",
+    online: "Połączono",
+    paired: "Sparowane urządzenia",
+    expires: "Wygaśnie za {{time}}",
+    match: "Porównaj kod",
+    oneTime: "Jednorazowe zaproszenie",
+    add: "Dodaj serwer",
+    switchHelp:
+      "Przełączaj się między biurami na tym komputerze i własnych serwerach.",
+    switchHost: "Wybierz serwer",
+    computer: "Ten komputer",
+    description: "Zmień serwer lub sparuj telefon z biurem.",
     title: "Połączenia",
     hosts: "Serwery",
     phones: "Urządzenia",
     local: "Wróć do tego komputera",
     forget: "Zapomnij serwer",
-    verify: "Porównaj kod w terminalu serwera i zaakceptuj połączenie.",
+    verify:
+      "Zatwierdź połączenie w terminalu serwera tylko wtedy, gdy kody się zgadzają.",
     inviteHelp:
-      "Na serwerze wpisz „invite desktop”. Wklej jednorazowe zaproszenie i potwierdź kod na serwerze.",
+      "Aby otrzymać zaproszenie, wpisz polecenie w terminalu serwera Office Bot.",
     invite: "Wklej zaproszenie dla komputera",
     connect: "Połącz z serwerem",
     temporary:
       "Brak bezpiecznego magazynu. Połączenie zostanie zapamiętane do zamknięcia aplikacji.",
     failure: "Sprawdź połączenie z siecią prywatną i użyj nowego zaproszenia.",
     scope:
-      "Telefon uzyska dostęp do rozmów i ticketów oraz uruchamiania agentów z uprawnieniami tego biura.",
+      "Telefon zyska dostęp do rozmów i ticketów. Może uruchamiać agentów z uprawnieniami tego biura.",
     compare:
-      "Potwierdź tylko wtedy, gdy oba urządzenia wyświetlają ten sam kod.",
+      "Zezwól na dostęp do biura „{{office}}” tylko wtedy, gdy kod na telefonie jest taki sam.",
     approve: "Zezwól na dostęp",
     qr: "Jednorazowy kod QR do parowania",
-    scan: "Zeskanuj w Office Bot w ciągu dwóch minut.",
+    scan: "Otwórz Office Bot na telefonie i wybierz Zeskanuj kod QR. Oba urządzenia muszą być w Twojej sieci prywatnej.",
     copy: "Kopiuj zaproszenie",
     network:
       "Przekieruj prywatny adres HTTPS na 127.0.0.1:4781. Możesz użyć „tailscale serve 4781” i wpisać otrzymany adres.",
@@ -35,18 +49,7 @@ export const pl = {
     denied: "Cofnięto dostęp urządzenia",
   },
   languages: { en: "English", pl: "Polski" },
-  ticketStages: {
-    backlog: "Backlog",
-    todo: "Do zrobienia",
-    waiting: "Oczekuje",
-    running: "W trakcie",
-    question: "Wymaga odpowiedzi",
-    consulting: "Konsultacja z agentem",
-    review: "W przeglądzie",
-    merge: "Do scalenia",
-    blocked: "Zablokowane",
-    done: "Gotowe",
-  },
+  ticketStages: polishStages,
   files: {
     title: "Pliki",
     intro: "Z plików w Shared może korzystać każdy w tym biurze.",

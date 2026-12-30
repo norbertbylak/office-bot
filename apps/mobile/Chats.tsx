@@ -161,17 +161,30 @@ function Chat({ client, live, selected, back, start, drafts }: ChatProps) {
   }
   return (
     <View style={s.flex}>
-      <Header back={back} title={agent.name}>
+      <Header
+        back={back}
+        title={agent.name}
+        avatar={agent.avatar}
+        subtitle={
+          location.kind === "project" ? (location.name ?? "") : t[location.kind]
+        }
+      >
         <Button title={t.fresh} icon="edit" compact onPress={start} />
       </Header>
-      <Text style={[s.sub, { paddingHorizontal: 16 }]} numberOfLines={1}>
-        {location.kind === "project" ? location.name : t[location.kind]}
-      </Text>
       {!data && !error && <ActivityIndicator color={c.mint} />}
       <FlatList
         inverted
         data={history.rows}
         ListFooterComponent={history.button ?? undefined}
+        ListEmptyComponent={
+          data ? (
+            <View style={[s.center, { gap: 10, paddingVertical: 30 }]}>
+              <Avatar index={agent.avatar} name={agent.name} size={74} />
+              <Text style={s.h2}>{agent.name}</Text>
+              {!!agent.jobTitle && <Text style={s.sub}>{agent.jobTitle}</Text>}
+            </View>
+          ) : undefined
+        }
         keyExtractor={(turn) => turn.id}
         contentContainerStyle={s.body}
         renderItem={({ item }) => (
@@ -184,7 +197,7 @@ function Chat({ client, live, selected, back, start, drafts }: ChatProps) {
                     alignSelf: "flex-end",
                     maxWidth: "90%",
                     borderBottomRightRadius: 4,
-                    backgroundColor: "#244036",
+                    backgroundColor: c.peach + "1c",
                   },
                 ]}
               >
@@ -201,9 +214,10 @@ function Chat({ client, live, selected, back, start, drafts }: ChatProps) {
               </View>
             )}
             <View style={{ gap: 5 }}>
-              <Text style={{ color: c.peach, fontWeight: "600" }}>
-                {agent.name}
-              </Text>
+              <View style={s.row}>
+                <Avatar name={agent.name} index={agent.avatar} size={28} />
+                <Text style={s.name}>{agent.name}</Text>
+              </View>
               {!!item.reply && (
                 <Text selectable style={s.text}>
                   {item.reply}
@@ -242,7 +256,21 @@ function Chat({ client, live, selected, back, start, drafts }: ChatProps) {
           onPress={() => change(draft.text)}
         />
       )}
-      <View style={[s.row, { padding: 12 }]}>
+      <View
+        style={[
+          s.row,
+          {
+            gap: 0,
+            padding: 4,
+            marginHorizontal: 12,
+            marginVertical: 10,
+            backgroundColor: c.panel,
+            borderWidth: 1,
+            borderColor: c.line,
+            borderRadius: 22,
+          },
+        ]}
+      >
         <Button
           title={t.attach}
           icon="paperclip"
@@ -251,7 +279,14 @@ function Chat({ client, live, selected, back, start, drafts }: ChatProps) {
           onPress={() => void attach()}
         />
         <Field
-          style={[s.flex, { maxHeight: 156 }]}
+          style={[
+            s.flex,
+            {
+              maxHeight: 156,
+              paddingHorizontal: 6,
+              textAlignVertical: "center",
+            },
+          ]}
           multiline
           placeholder={t.reply}
           value={draft.text}
@@ -313,25 +348,42 @@ export function Chats({ client, live, summary, drafts }: Props) {
   return (
     <ScrollView contentContainerStyle={s.body}>
       <Text style={s.title}>{t.chats}</Text>
-      <Text style={s.label}>{t.team}</Text>
       <ScrollView
         horizontal
+        accessibilityLabel={t.team}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 10 }}
+        contentContainerStyle={{ gap: 6, paddingHorizontal: 14 }}
+        style={{ marginHorizontal: -20 }}
       >
         {summary.agents.map((agent) => (
           <Pressable
             accessibilityRole="button"
             key={agent.id}
-            style={[s.panel, s.center, { width: 114 }]}
+            style={({ pressed }) => [
+              {
+                alignItems: "center",
+                width: 84,
+                gap: 5,
+                opacity: pressed ? 0.65 : 1,
+              },
+            ]}
             onPress={() => void open(agent)}
           >
-            <Avatar name={agent.name} index={agent.avatar} />
-            <Text numberOfLines={1} style={s.text}>
+            <Avatar name={agent.name} index={agent.avatar} size={64} />
+            <Text
+              numberOfLines={1}
+              style={[s.name, { fontSize: 14, maxWidth: "100%" }]}
+            >
               {agent.name}
             </Text>
             {!!agent.jobTitle && (
-              <Text style={s.sub} numberOfLines={1}>
+              <Text
+                numberOfLines={1}
+                style={[
+                  s.sub,
+                  { fontSize: 12, maxWidth: "100%", marginTop: -4 },
+                ]}
+              >
                 {agent.jobTitle}
               </Text>
             )}
@@ -340,7 +392,7 @@ export function Chats({ client, live, summary, drafts }: Props) {
       </ScrollView>
       {opening && <ActivityIndicator color={c.mint} />}
       {!!error && <Text style={s.err}>{error}</Text>}
-      <Text style={s.label}>{t.recent}</Text>
+      <Text style={[s.label, { marginBottom: -8 }]}>{t.recent}</Text>
       {!summary.threads.length && <Text style={s.sub}>{t.empty}</Text>}
       <View>
         {history.rows.map((row) => {
@@ -350,16 +402,30 @@ export function Chats({ client, live, summary, drafts }: Props) {
               <Pressable
                 accessibilityRole="button"
                 key={row.id}
-                style={[s.card, s.row]}
+                style={({ pressed }) => [
+                  s.card,
+                  s.row,
+                  { gap: 12, opacity: pressed ? 0.65 : 1 },
+                ]}
                 onPress={() => void open(agent, row.id)}
               >
                 <Avatar name={agent.name} index={agent.avatar} />
-                <View style={s.flex}>
-                  <Text numberOfLines={1} style={s.text}>
-                    {row.title || agent.name}
-                  </Text>
+                <View style={[s.flex, { gap: 3 }]}>
+                  <View style={s.row}>
+                    <Text numberOfLines={1} style={[s.name, s.flex]}>
+                      {row.title || agent.name}
+                    </Text>
+                    {!!row.title && (
+                      <Text
+                        numberOfLines={1}
+                        style={[s.sub, { maxWidth: "35%", fontSize: 13 }]}
+                      >
+                        {agent.name}
+                      </Text>
+                    )}
+                  </View>
                   <Text style={s.sub} numberOfLines={2}>
-                    {agent.name} · {row.preview || t.typing}
+                    {row.preview || t.typing}
                   </Text>
                 </View>
               </Pressable>

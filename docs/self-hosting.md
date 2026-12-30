@@ -34,7 +34,7 @@ In a second terminal under the same account, request a desktop invitation.
 node out/server/index.cjs invite desktop
 ```
 
-1. On a new desktop choose **Connect to a server**. In an open office choose the workspace icon → **Connections → Servers**. Paste only the invitation JSON.
+1. On a new desktop choose **Connect to a server**. In an open office choose the workspace icon → **Connections → Servers**. If you already have a saved server, select **Add a server**. Paste only the invitation JSON.
 2. Run `node out/server/index.cjs pending`. Compare the six digits on both screens. Check the role, office and device. Run `node out/server/index.cjs approve CODE` with the matching code. For a mismatch run `node out/server/index.cjs cancel`.
 3. Check the server address and time zone in the workspace menu. **New workspace** creates an office on the selected server. Use **Connections → Servers** to switch machines or return to this computer.
 
@@ -49,7 +49,7 @@ Open the local office. Choose the workspace icon → **Connections → Devices**
 Build the [Expo development client](https://docs.expo.dev/develop/development-builds/introduction/) from this checkout. After installing workspace dependencies, use `pnpm --filter @office-bot/mobile ios --device` on a Mac with Xcode or `pnpm --filter @office-bot/mobile android --device` with the Android toolchain. Start Metro with `pnpm mobile` for subsequent development sessions. Keep Metro on a trusted development network. A development client needs to reach Metro separately from the office. The repository does not ship a signed mobile app.
 
 1. In the desired office choose **Connections → Devices → Pair a phone**. Alternatively use `node out/server/index.cjs offices` and `node out/server/index.cjs invite mobile WORKSPACE_ID` on Linux.
-2. Scan the QR code in Office Bot or paste the invitation JSON. A host has one current invitation. It expires after two minutes. Compare the code, then approve on desktop or in the host terminal. Never share the invitation or a screenshot of the code.
+2. On the phone, tap **Scan QR code** or **Paste an invitation** and enter the invitation JSON. A host has one current invitation. It expires after two minutes. Compare the code, then approve on desktop or in the host terminal. Never share the invitation or a screenshot of the code.
 3. **Chats** lets you select an agent, send a message or file, follow a reply and stop it. **Tickets** prioritizes pending questions. Create, edit, assign, start, pause, comment and respond to a specific result. Check the destination below the agent’s name. If the desktop moves the conversation while you type, review the new destination before sending. A provider permission request still requires desktop. A phone can trigger real changes through the office's agents.
 4. Tap the office header to add or switch offices. A phone grant applies to a single office. Each upload is limited to 6 MiB over the remote connection. Draft text is kept in memory during editing. Do not rely on unsent edits surviving navigation or restart. Commands are never queued for automatic delivery while offline.
 

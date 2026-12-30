@@ -1,19 +1,29 @@
 import {
+  ArrowRight,
   Check,
+  ChevronRight,
+  Clock3,
   Cloud,
-  Link2,
+  Copy,
+  KeyRound,
   Laptop,
+  LoaderCircle,
+  Plus,
+  QrCode,
+  Server,
   ShieldCheck,
   Smartphone,
   Unplug,
   X,
 } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Control, PairingState } from "@office-bot/shared";
-import type { Connections, ConnectionCommand } from "#shared/workspace/bridge";
+import type { ConnectionCommand } from "#shared/workspace/bridge";
+import { useWorkspaceQuery } from "../../shared/workspace/useWorkspaceQuery";
 import { Button, IconButton } from "../../ui/Controls";
+import { Introduction } from "./ConnectionArt";
 
 interface ConnectionProps {
   open: boolean;
@@ -23,11 +33,61 @@ interface ConnectionProps {
 }
 
 const field =
-  "w-full rounded-xl border border-line bg-rail p-3 text-sm text-ink outline-none focus:border-accent";
+  "h-11 min-w-0 flex-1 rounded-xl border border-line bg-rail px-3 text-sm text-ink outline-none focus:border-accent";
+const primary =
+  "inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[13px] font-semibold text-stage transition hover:brightness-110 disabled:opacity-50";
+const caption = "text-[13px] leading-5 text-muted";
+const heading = "text-sm font-semibold text-ink";
+const group =
+  "divide-y divide-line overflow-hidden rounded-2xl border border-line bg-rail/60";
+
+function ConnectionError() {
+  const { t } = useTranslation();
+
+  return (
+    <p role="alert" className="text-[13px] text-coral">
+      {t("remote.failure")}
+    </p>
+  );
+}
+
+interface VerifyProps {
+  name: string;
+  code: string;
+  hint: string;
+  children: ReactNode;
+}
+
+function Verify({ name, code, hint, children }: VerifyProps) {
+  return (
+    <div className="flex flex-col items-center gap-3 py-3 text-center">
+      <ShieldCheck className="size-8 text-mint" />
+      <h3 className="max-w-full text-lg font-semibold wrap-anywhere">{name}</h3>
+      <p className={caption + " max-w-full wrap-anywhere"}>{hint}</p>
+      <strong className="rounded-2xl border border-line bg-stage py-4 pr-5 pl-7 text-3xl tracking-[.28em] text-mint tabular-nums">
+        {code}
+      </strong>
+      <div className="mt-2 flex items-center gap-3">{children}</div>
+    </div>
+  );
+}
+
+export function readConnection() {
+  return window.officeBot.connections({ type: "status" });
+}
+
+function focusInvite(input: HTMLInputElement | null) {
+  input?.focus();
+}
 
 function Hosts() {
   const { t } = useTranslation();
-  const [state, setState] = useState<Connections>();
+  const {
+    data: state,
+    failed,
+    refresh,
+  } = useWorkspaceQuery("desktop", readConnection);
+  const [adding, setAdding] = useState(false);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -35,28 +95,17 @@ function Hosts() {
     setBusy(true);
     setError(false);
     try {
-      setState(await window.officeBot.connections(command));
+      await window.officeBot.connections(command);
+      if (command.type === "join") {
+        setValue("");
+      }
+      refresh();
     } catch {
       setError(true);
     } finally {
       setBusy(false);
     }
   }
-  useEffect(() => {
-    let live = true;
-    void window.officeBot.connections({ type: "status" }).then(
-      (data) => {
-        if (live) {
-          setState(data);
-        }
-      },
-      () => setError(true),
-    );
-
-    return () => {
-      live = false;
-    };
-  }, []);
   useEffect(() => {
     if (!state?.code) {
       return;
@@ -83,85 +132,241 @@ function Hosts() {
     };
   }, [state?.code]);
 
-  return (
-    <div className="space-y-4">
-      {state?.active && (
-        <Button
-          className="w-full"
-          onClick={() => void apply({ type: "local" })}
-        >
-          <Laptop />
-          {t("remote.local")}
+  if (!state) {
+    return failed ? (
+      <ConnectionError />
+    ) : (
+      <p className={caption}>{t("live.loading")}</p>
+    );
+  }
+  const saved = state.hosts.length > 0;
+
+  let content: ReactNode;
+  if (state.code) {
+    content = (
+      <Verify
+        code={state.code}
+        name={t("remote.match")}
+        hint={t("remote.verify")}
+      >
+        <Button disabled={busy} onClick={() => void apply({ type: "cancel" })}>
+          {t("station.cancel")}
         </Button>
-      )}
-      {state?.hosts.map((host) => (
-        <div key={host.host} className="flex items-center gap-2">
+      </Verify>
+    );
+  } else if (adding || !saved) {
+    content = (
+      <>
+        <Introduction title={t("remote.add")}>
+          <p>{t("remote.inviteHelp")}</p>
+          <code className="mt-3 inline-block rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[13px] text-accent">
+            invite desktop
+          </code>
+        </Introduction>
+        <form
+          className="space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (value.trim() && !busy) {
+              void apply({ type: "join", value: value.trim() });
+            }
+          }}
+        >
+          <label htmlFor="desktop-invite" className={heading}>
+            {t("remote.invite")}
+          </label>
+          <div className="mt-2 flex gap-2.5">
+            <input
+              id="desktop-invite"
+              ref={focusInvite}
+              className={field + " [-webkit-text-security:disc]"}
+              autoComplete="off"
+              placeholder={t("remote.oneTime")}
+              spellCheck={false}
+              value={value}
+              onChange={(event) => {
+                setValue(event.target.value);
+                setError(false);
+              }}
+            />
+            <button
+              className={primary}
+              type="submit"
+              disabled={!value.trim() || busy}
+            >
+              {t("remote.connect")}
+              {busy ? (
+                <LoaderCircle size={16} className="motion-safe:animate-spin" />
+              ) : (
+                <ArrowRight size={16} />
+              )}
+            </button>
+          </div>
+        </form>
+        {saved && (
           <Button
-            className="min-w-0 flex-1 justify-start"
-            disabled={busy || state.active === host.host}
-            onClick={() => void apply({ type: "open", host: host.host })}
+            tone="ghost"
+            disabled={busy}
+            onClick={() => {
+              setValue("");
+              setAdding(false);
+              setError(false);
+            }}
           >
-            <Cloud />
-            <span className="truncate">{host.endpoint}</span>
+            {t("station.cancel")}
           </Button>
-          <IconButton
-            label={t("remote.forget")}
-            onClick={() => void apply({ type: "forget", host: host.host })}
+        )}
+      </>
+    );
+  } else {
+    content = (
+      <>
+        <Introduction title={t("remote.switchHost")}>
+          <p>{t("remote.switchHelp")}</p>
+          <button
+            type="button"
+            className={primary + " mt-4"}
+            disabled={busy}
+            onClick={() => {
+              setError(false);
+              setAdding(true);
+            }}
           >
-            <Unplug />
-          </IconButton>
+            <Plus size={16} />
+            {t("remote.add")}
+          </button>
+        </Introduction>
+        <div className={group}>
+          <button
+            type="button"
+            disabled={busy || !state.active}
+            onClick={() => void apply({ type: "local" })}
+            className="flex min-h-16 w-full items-center gap-3 px-4 text-sm enabled:hover:bg-raised"
+          >
+            <Laptop size={19} className="text-accent" />
+            {t(state.active ? "remote.local" : "remote.computer")}
+            {state.active ? (
+              <ChevronRight className="ml-auto text-muted" size={16} />
+            ) : (
+              <Check className="ml-auto text-mint" size={16} />
+            )}
+          </button>
+          {state.hosts.map(({ host, endpoint }) => {
+            const current = host === state.active;
+
+            return (
+              <div key={host} className="flex min-h-16 items-center gap-2 pr-3">
+                <button
+                  type="button"
+                  disabled={busy || current}
+                  onClick={() => void apply({ type: "open", host })}
+                  className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-2 text-left text-sm enabled:hover:bg-raised"
+                >
+                  <Server size={19} className="shrink-0 text-lilac" />
+                  <span className="min-w-0 wrap-anywhere">{endpoint}</span>
+                  {current ? (
+                    <span
+                      className={
+                        "ml-auto max-w-40 shrink-0 text-right text-xs " +
+                        (state.state === "online" ? "text-mint" : "text-coral")
+                      }
+                    >
+                      {t(`remote.${state.state}`)}
+                    </span>
+                  ) : (
+                    <ChevronRight
+                      className="ml-auto shrink-0 text-muted"
+                      size={16}
+                    />
+                  )}
+                </button>
+                <IconButton
+                  label={t("remote.forget")}
+                  disabled={busy}
+                  onClick={() => void apply({ type: "forget", host })}
+                >
+                  <Unplug />
+                </IconButton>
+              </div>
+            );
+          })}
         </div>
-      ))}
-      {state?.code ? (
-        <div className="space-y-3 rounded-2xl bg-raised p-5 text-center">
-          <ShieldCheck className="mx-auto text-mint" />
-          <p className="text-sm">{t("remote.verify")}</p>
-          <strong className="block text-3xl tracking-[.24em] text-mint tabular-nums">
-            {state.code}
-          </strong>
-          <Button onClick={() => void apply({ type: "cancel" })}>
+      </>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {content}
+      {(error || failed) && <ConnectionError />}
+      {!state.persistent && (
+        <p className="flex items-start gap-2 text-xs leading-4 text-muted">
+          <KeyRound size={14} className="shrink-0" />
+          {t("remote.temporary")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const copyLabels = {
+  ready: "remote.copy",
+  copied: "markdown.copied",
+  failed: "markdown.copyFailed",
+} as const;
+
+interface ScanProps {
+  offer: NonNullable<PairingState["invitation"]>;
+  office: string;
+  cancel: () => void;
+}
+
+function Scan({ offer, office, cancel }: ScanProps) {
+  const { t } = useTranslation();
+  const [now, setNow] = useState(Date.now);
+  const [copy, setCopy] = useState<keyof typeof copyLabels>("ready");
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+
+    return () => clearInterval(timer);
+  }, []);
+  const left = Math.max(0, Math.ceil((offer.expires - now) / 1000));
+
+  return (
+    <div className="flex items-center gap-7">
+      <img
+        src={offer.qr}
+        alt={t("remote.qr")}
+        className="size-60 shrink-0 rounded-2xl"
+      />
+      <div className="min-w-0">
+        <h3 className="text-lg font-semibold wrap-anywhere">{office}</h3>
+        <p className={caption + " mt-1.5"}>{t("remote.scan")}</p>
+        <p className="my-4 flex items-center gap-1.5 text-[13px] font-medium text-accent tabular-nums">
+          <Clock3 size={15} />
+          {t("remote.expires", {
+            time:
+              Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0"),
+          })}
+        </p>
+        <div className="flex flex-wrap gap-1">
+          <Button
+            disabled={!left}
+            onClick={() =>
+              void navigator.clipboard.writeText(offer.value).then(
+                () => setCopy("copied"),
+                () => setCopy("failed"),
+              )
+            }
+          >
+            {copy === "copied" ? <Check /> : <Copy />}
+            {t(copyLabels[copy])}
+          </Button>
+          <Button tone="ghost" onClick={cancel}>
             {t("station.cancel")}
           </Button>
         </div>
-      ) : (
-        <form
-          className="space-y-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void apply({ type: "join", value: value.trim() });
-          }}
-        >
-          <p className="text-[13px] leading-5 text-muted">
-            {t("remote.inviteHelp")}
-          </p>
-          <textarea
-            className={field}
-            rows={3}
-            aria-label={t("remote.invite")}
-            placeholder={t("remote.invite")}
-            spellCheck={false}
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-          />
-          <Button
-            className="w-full"
-            type="submit"
-            tone="primary"
-            disabled={!value.trim() || busy}
-          >
-            <Link2 />
-            {t("remote.connect")}
-          </Button>
-        </form>
-      )}
-      {state && !state.persistent && (
-        <p className="text-xs text-muted">{t("remote.temporary")}</p>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-coral">
-          {t("remote.failure")}
-        </p>
-      )}
+      </div>
     </div>
   );
 }
@@ -170,6 +375,7 @@ interface DevicesProps {
   office: string;
   remote: boolean;
 }
+
 function Devices({ office, remote }: DevicesProps) {
   const { t } = useTranslation();
   const [state, setState] = useState<PairingState>();
@@ -187,12 +393,12 @@ function Devices({ office, remote }: DevicesProps) {
       setBusy(false);
     }
   }
-  const offer = state?.invitation;
   useEffect(() => {
     if (busy) {
       return;
     }
     let live = true;
+    let timer: number;
     async function refresh() {
       try {
         const next = await window.officeBot.devices({ type: "status" });
@@ -204,132 +410,165 @@ function Devices({ office, remote }: DevicesProps) {
           setError(true);
         }
       }
+      if (live) {
+        timer = window.setTimeout(() => void refresh(), 2000);
+      }
     }
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 2000);
 
     return () => {
       live = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, [busy]);
 
-  return (
-    <div className="space-y-4">
-      <div className="flex items-start gap-3 text-sm">
-        <span className="rounded-xl bg-mint/10 p-2 text-mint">
-          <ShieldCheck size={18} />
-        </span>
-        <div>
-          <h3 className="font-medium">{office}</h3>
-          <p className="mt-1 text-[13px] leading-5 text-muted">
-            {t("remote.scope")}
-          </p>
-        </div>
-      </div>
-      {offer ? (
-        <div className="space-y-3 text-center">
-          {offer.pending ? (
-            <div className="space-y-3 rounded-xl bg-raised p-4">
-              <p>{offer.pending.device}</p>
-              <p className="text-xs text-muted">{t("remote.compare")}</p>
-              <strong className="block text-3xl tracking-[.24em] text-mint">
-                {offer.pending.code}
-              </strong>
-              <Button
-                tone="primary"
-                disabled={busy}
-                onClick={() =>
-                  void apply({ type: "approve", code: offer.pending!.code })
-                }
-              >
-                <Check />
-                {t("remote.approve")}
-              </Button>
-            </div>
-          ) : (
-            <>
-              <img
-                src={offer.qr}
-                alt={t("remote.qr")}
-                className="mx-auto size-56 rounded-2xl"
-              />
-              <p className="text-xs text-muted">{t("remote.scan")}</p>
-              <Button
-                onClick={() => void navigator.clipboard.writeText(offer.value)}
-              >
-                {t("remote.copy")}
-              </Button>
-            </>
-          )}
-          <Button tone="ghost" onClick={() => void apply({ type: "cancel" })}>
-            {t("station.cancel")}
-          </Button>
-        </div>
-      ) : (
+  if (!state) {
+    return error ? (
+      <ConnectionError />
+    ) : (
+      <p className={caption}>{t("live.loading")}</p>
+    );
+  }
+  const offer = state.invitation;
+  const pending = offer?.pending;
+  const cancel = () => void apply({ type: "cancel" });
+  const start = (
+    <button
+      className={primary}
+      disabled={busy || (!state.origin && !origin.trim())}
+      type="submit"
+    >
+      <QrCode size={17} />
+      {t("remote.newPhone")}
+    </button>
+  );
+
+  let content: ReactNode;
+  if (pending) {
+    content = (
+      <Verify
+        code={pending.code}
+        name={pending.device}
+        hint={t("remote.compare", { office })}
+      >
+        <Button tone="ghost" disabled={busy} onClick={cancel}>
+          {t("station.cancel")}
+        </Button>
+        <button
+          type="button"
+          className={primary}
+          disabled={busy}
+          onClick={() => void apply({ type: "approve", code: pending.code })}
+        >
+          <Check size={16} />
+          {t("remote.approve")}
+        </button>
+      </Verify>
+    );
+  } else if (offer) {
+    content = (
+      <Scan offer={offer} key={offer.expires} office={office} cancel={cancel} />
+    );
+  } else {
+    content = (
+      <>
         <form
-          className="space-y-3"
+          className="space-y-5"
           onSubmit={(event) => {
             event.preventDefault();
             void apply({
               type: "invite",
-              origin: state?.origin || origin.trim(),
+              origin: state.origin || origin.trim(),
             });
           }}
         >
-          {!state?.origin && (
-            <>
-              <p className="text-[13px] leading-5 text-muted">
-                {t("remote.network")}
-              </p>
-              <input
-                type="url"
-                required
-                className={field}
-                value={origin}
-                onChange={(event) => setOrigin(event.target.value)}
-                aria-label={t("remote.origin")}
-                placeholder="https://my-mac.example.ts.net"
-              />
-            </>
+          <Introduction title={office} phone>
+            <p>{t("remote.scope")}</p>
+            {state.origin && <div className="mt-4">{start}</div>}
+          </Introduction>
+          {!state.origin && (
+            <div>
+              <label htmlFor="private-origin" className={heading}>
+                {t("remote.origin")}
+              </label>
+              <div className="my-2 flex gap-2.5">
+                <input
+                  id="private-origin"
+                  type="url"
+                  required
+                  className={field}
+                  value={origin}
+                  onChange={(event) => {
+                    setOrigin(event.target.value);
+                    setError(false);
+                  }}
+                  placeholder="https://my-mac.example.ts.net"
+                />
+                {start}
+              </div>
+              <p className={caption}>{t("remote.network")}</p>
+            </div>
           )}
-          <Button
-            className="w-full"
-            tone="primary"
-            disabled={!state || busy}
-            type="submit"
-          >
-            <Smartphone />
-            {t("remote.newPhone")}
-          </Button>
         </form>
-      )}
-      {state?.devices.map((device) => (
-        <div
-          key={device.id}
-          className="flex items-center justify-between gap-2 rounded-xl bg-raised p-2 pl-3 text-sm"
-        >
-          {device.name}
-          <Button onClick={() => void apply({ type: "revoke", id: device.id })}>
-            {t("remote.revoke")}
-          </Button>
-        </div>
-      ))}
-      {state?.origin && (
-        <p className="break-all text-center text-xs text-muted">
-          {state.origin}
-        </p>
-      )}
-      {state?.origin && !remote && (
-        <Button tone="ghost" onClick={() => void apply({ type: "disable" })}>
-          {t("remote.disable")}
-        </Button>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-coral">
-          {t("remote.failure")}
-        </p>
-      )}
+        {state.devices.length > 0 && (
+          <section>
+            <h3 className={heading + " mb-2.5"}>
+              {t("remote.paired")}{" "}
+              <span className="ml-1 text-muted">{state.devices.length}</span>
+            </h3>
+            <div className={group}>
+              {state.devices.map((device) => (
+                <div
+                  key={device.id}
+                  className="flex items-center gap-3 px-4 py-3"
+                >
+                  <span className="rounded-xl bg-lilac/10 p-2 text-lilac">
+                    <Smartphone size={20} />
+                  </span>
+                  <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">
+                    {device.name}
+                  </span>
+                  <Button
+                    disabled={busy}
+                    tone="ghost"
+                    className="hover:text-coral"
+                    onClick={() =>
+                      void apply({ type: "revoke", id: device.id })
+                    }
+                  >
+                    {t("remote.revoke")}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+        {state.origin && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            <span className="flex min-w-0 items-center gap-2 wrap-anywhere">
+              {remote ? <Cloud size={16} /> : <Laptop size={16} />}
+              {state.origin}
+            </span>
+            {!remote && (
+              <button
+                type="button"
+                className="py-2 hover:text-coral"
+                disabled={busy}
+                onClick={() => void apply({ type: "disable" })}
+              >
+                {t("remote.disable")}
+              </button>
+            )}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {content}
+      {error && <ConnectionError />}
     </div>
   );
 }
@@ -341,51 +580,54 @@ export function ConnectionDialog({
   remote = false,
 }: ConnectionProps) {
   const { t } = useTranslation();
-  const [phone, setPhone] = useState(false);
+  const [tab, setTab] = useState<"hosts" | "phones">("hosts");
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[92vh] w-[430px] -translate-1/2 overflow-auto rounded-3xl border border-line bg-panel p-6 text-ink shadow-2xl">
-          <div className="mb-4 flex items-center justify-between">
-            <Dialog.Title className="text-lg font-semibold">
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm" />
+        <Dialog.Content className="motion-safe:animate-space-in fixed top-1/2 left-1/2 z-50 max-h-[92vh] w-[min(608px,94vw)] -translate-1/2 overflow-auto rounded-3xl border border-line bg-panel text-ink shadow-2xl">
+          <div className="flex items-center justify-between px-6 pt-5">
+            <Dialog.Title className="text-[21px] font-semibold tracking-tight">
               {t("remote.title")}
             </Dialog.Title>
-            <Dialog.Close asChild>
-              <IconButton label={t("station.cancel")}>
-                <X />
-              </IconButton>
+            <Dialog.Close
+              aria-label={t("live.close")}
+              className="grid size-8 place-items-center rounded-lg text-muted hover:bg-hover hover:text-ink"
+            >
+              <X size={17} />
             </Dialog.Close>
           </div>
           <Dialog.Description className="sr-only">
-            {t("remote.scope")}
+            {t("remote.description")}
           </Dialog.Description>
           {office && (
-            <div className="mb-5 flex gap-1 rounded-xl bg-rail p-1">
-              <Button
-                className="flex-1"
-                tone={phone ? "ghost" : "neutral"}
-                onClick={() => setPhone(false)}
-              >
-                <Cloud />
-                {t("remote.hosts")}
-              </Button>
-              <Button
-                className="flex-1"
-                tone={phone ? "neutral" : "ghost"}
-                onClick={() => setPhone(true)}
-              >
-                <Smartphone />
-                {t("remote.phones")}
-              </Button>
+            <div className="mt-3 flex gap-5 border-b border-line px-6">
+              {(["hosts", "phones"] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={tab === key}
+                  className="flex items-center gap-2 border-b-2 border-transparent py-3 text-sm font-medium text-muted transition hover:text-ink aria-pressed:border-accent aria-pressed:text-accent"
+                  onClick={() => setTab(key)}
+                >
+                  {key === "hosts" ? (
+                    <Cloud size={17} />
+                  ) : (
+                    <Smartphone size={17} />
+                  )}
+                  {t(`remote.${key}`)}
+                </button>
+              ))}
             </div>
           )}
-          {phone && office ? (
-            <Devices office={office} remote={remote} />
-          ) : (
-            <Hosts />
-          )}
+          <div className="p-6">
+            {office && tab === "phones" ? (
+              <Devices office={office} remote={remote} />
+            ) : (
+              <Hosts />
+            )}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

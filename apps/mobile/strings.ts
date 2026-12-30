@@ -1,10 +1,14 @@
 import { getLocales } from "expo-localization";
 import { RemoteError } from "@office-bot/shared";
+import { defaultStages } from "../../src/shared/work/tickets";
+import { polishStages } from "../../src/shared/work/stageLabels";
 
 const english = {
-  pair: "Connect an office",
+  pair: "Connect your office",
+  manual:
+    "Copy the invitation from Office Bot on your computer. Use the same private network on both devices.",
   intro:
-    "Open Connections on your computer, choose Devices and pair a phone. Keep both devices on your private network.",
+    "In Office Bot on your computer, open Connections → Devices → Pair a phone.",
   scan: "Scan QR code",
   paste: "Paste an invitation",
   connect: "Continue",
@@ -90,9 +94,11 @@ const polish: Strings = {
     "Projekt się zmienił. Sprawdź miejsce docelowe u góry przed wysłaniem wiadomości.",
   useLocation: "Użyj nowego miejsca",
   older: "Wczytaj wcześniejsze",
-  pair: "Połącz biuro",
+  pair: "Połącz się z biurem",
+  manual:
+    "Skopiuj zaproszenie z Office Bota na komputerze. Połącz oba urządzenia z tą samą siecią prywatną.",
   intro:
-    "Otwórz Połączenia na komputerze. Wybierz Urządzenia i sparuj telefon. Połącz oba urządzenia z siecią prywatną.",
+    "W Office Bot na komputerze wybierz Połączenia → Urządzenia → Sparuj telefon.",
   scan: "Zeskanuj kod QR",
   paste: "Wklej zaproszenie",
   connect: "Kontynuuj",
@@ -164,6 +170,8 @@ const polish: Strings = {
   failedReply: "Agent przerwał pracę. Sprawdź szczegóły na komputerze.",
   retry: "Spróbuj ponownie",
 };
-export const t = getLocales()[0]?.languageCode === "pl" ? polish : english;
+const isPolish = getLocales()[0]?.languageCode === "pl";
+export const t = isPolish ? polish : english;
+export const ticketStages = isPolish ? polishStages : defaultStages;
 export const explain = (e: unknown) =>
   e instanceof RemoteError ? t[e.reason] : t.fail;

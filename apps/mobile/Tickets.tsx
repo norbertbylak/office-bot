@@ -1,14 +1,16 @@
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import Feather from "@expo/vector-icons/Feather";
 import { randomUUID } from "expo-crypto";
 import { pendingCommand, type OfficeClient } from "@office-bot/client";
 import type { Action, Board, Summary, Ticket } from "@office-bot/shared";
 import { canAnswer } from "../../src/shared/work/decision";
 import { revisionOf } from "../../src/shared/work/revision";
+import { stageLabel } from "../../src/shared/work/stageLabels";
 import { ticketLimits } from "../../src/shared/work/tickets";
 import { useLive, type Live } from "./data";
-import { Button, Field, Header, c, s } from "./ui";
-import { explain, t } from "./strings";
+import { Avatar, Button, Field, Header, c, s } from "./ui";
+import { explain, t, ticketStages } from "./strings";
 
 interface Props {
   client: OfficeClient;
@@ -17,6 +19,49 @@ interface Props {
   initialTicket?: number;
 }
 type Save = (action: Action) => void;
+
+function statusName(id: string, label?: string) {
+  return stageLabel(id, label, (stage) => ticketStages[stage]);
+}
+
+interface ChoiceProps {
+  title: string;
+  selected: boolean;
+  onPress: () => void;
+}
+
+function Choice({ title, selected, onPress }: ChoiceProps) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        s.row,
+        {
+          gap: 6,
+          minHeight: 44,
+          maxWidth: "100%",
+          paddingHorizontal: selected ? 9 : 20,
+          borderRadius: 22,
+          borderWidth: 1,
+          borderColor: selected ? c.peach : c.line,
+          backgroundColor: selected ? c.peach + "18" : "transparent",
+          opacity: pressed ? 0.65 : 1,
+        },
+      ]}
+    >
+      {selected && <Feather name="check" size={16} color={c.peach} />}
+      <Text
+        style={[s.sub, { flexShrink: 1, color: selected ? c.peach : c.ink }]}
+      >
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
 interface EditorProps {
   ticket?: Ticket;
   summary: Summary;
@@ -60,10 +105,10 @@ function Editor({ ticket, summary, board, back, save, busy }: EditorProps) {
         <Text style={s.label}>{t.assignee}</Text>
         <View style={s.wrap}>
           {agents.map((item) => (
-            <Button
+            <Choice
               key={item.id ?? "none"}
               title={item.name}
-              primary={agentId === item.id}
+              selected={agentId === item.id}
               onPress={() => setAgent(item.id)}
             />
           ))}
@@ -71,10 +116,10 @@ function Editor({ ticket, summary, board, back, save, busy }: EditorProps) {
         <Text style={s.label}>{t.status}</Text>
         <View style={s.wrap}>
           {board.statuses.map((item) => (
-            <Button
+            <Choice
               key={item.id}
-              title={item.label}
-              primary={item.id === status}
+              title={statusName(item.id, item.label)}
+              selected={item.id === status}
               onPress={() => setStatus(item.id)}
             />
           ))}
@@ -99,6 +144,7 @@ function Editor({ ticket, summary, board, back, save, busy }: EditorProps) {
 
 interface DetailsProps {
   ticket: Ticket;
+  status: string;
   summary: Summary;
   back: () => void;
   edit: () => void;
@@ -106,7 +152,31 @@ interface DetailsProps {
   busy: boolean;
 }
 
-function Details({ ticket, summary, back, edit, save, busy }: DetailsProps) {
+function Owner({ ticket, summary }: Pick<DetailsProps, "ticket" | "summary">) {
+  const agent = summary.agents.find((item) => item.id === ticket.agentId);
+  return (
+    <View style={[s.row, { gap: 6 }]}>
+      {agent ? (
+        <Avatar index={agent.avatar} name={agent.name} size={25} />
+      ) : (
+        <Feather name="user" color={c.muted} size={15} />
+      )}
+      <Text numberOfLines={1} style={[s.sub, s.flex]}>
+        {agent?.name ?? (ticket.agentId === "me" ? t.me : t.unassigned)}
+      </Text>
+    </View>
+  );
+}
+
+function Details({
+  ticket,
+  status,
+  summary,
+  back,
+  edit,
+  save,
+  busy,
+}: DetailsProps) {
   const [comment, setComment] = useState("");
   const [choice, choose] = useState<string | null>(null);
   const current = revisionOf(ticket);
@@ -124,11 +194,8 @@ function Details({ ticket, summary, back, edit, save, busy }: DetailsProps) {
         keyboardShouldPersistTaps="handled"
       >
         <Text style={s.h2}>{ticket.title}</Text>
-        <Text style={s.sub}>
-          {ticket.status} ·{" "}
-          {summary.agents.find((a) => a.id === ticket.agentId)?.name ??
-            (ticket.agentId === "me" ? t.me : t.unassigned)}
-        </Text>
+        <Owner ticket={ticket} summary={summary} />
+        {!question && <Text style={s.sub}>{status}</Text>}
         {!!ticket.description && (
           <Text selectable style={s.text}>
             {ticket.description}
@@ -161,13 +228,13 @@ function Details({ ticket, summary, back, edit, save, busy }: DetailsProps) {
         )}
         {question && (
           <View style={s.panel}>
-            <Text style={[s.label, { color: c.peach }]}>{t.needs}</Text>
+            <Text style={[s.name, { color: c.peach }]}>{status}</Text>
             <Text selectable style={s.text}>
               {question.text}
             </Text>
             <View style={s.wrap}>
               {question.suggestions.map((item) => (
-                <Button
+                <Choice
                   key={item}
                   title={
                     (question.isOutput ||
@@ -176,7 +243,7 @@ function Details({ ticket, summary, back, edit, save, busy }: DetailsProps) {
                       ? t[item as "approve" | "reject" | "changes"]
                       : item
                   }
-                  primary={choice === item}
+                  selected={choice === item}
                   onPress={() => choose(choice === item ? null : item)}
                 />
               ))}
@@ -226,6 +293,64 @@ function Details({ ticket, summary, back, edit, save, busy }: DetailsProps) {
   );
 }
 
+interface TicketRowProps {
+  ticket: Ticket;
+  summary: Summary;
+  label: string;
+  open: () => void;
+}
+
+function TicketRow({ ticket, summary, label, open }: TicketRowProps) {
+  const attention = !!ticket.question;
+  const done = ticket.status === "done";
+  const tint = attention
+    ? c.peach
+    : done
+      ? c.mint
+      : ticket.status === "backlog"
+        ? c.muted
+        : c.lilac;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={open}
+      style={({ pressed }) => [
+        attention ? s.panel : s.card,
+        { gap: 8, opacity: pressed ? 0.65 : 1 },
+        attention && {
+          marginTop: 12,
+          backgroundColor: c.peach + "10",
+          borderWidth: 1,
+          borderColor: c.peach + "32",
+        },
+      ]}
+    >
+      <View style={s.row}>
+        <Text style={[s.sub, { fontSize: 13 }]}>TASK-{ticket.id}</Text>
+        <View style={s.flex} />
+        <Feather
+          size={15}
+          name={attention ? "help-circle" : done ? "check-circle" : "circle"}
+          color={tint}
+        />
+        <Text numberOfLines={1} style={[s.sub, { color: tint, flexShrink: 1 }]}>
+          {attention ? t.respond : label}
+        </Text>
+      </View>
+      <Text numberOfLines={3} style={s.name}>
+        {ticket.title}
+      </Text>
+      {ticket.question ? (
+        <Text numberOfLines={2} style={s.sub}>
+          {ticket.question.text}
+        </Text>
+      ) : (
+        <Owner ticket={ticket} summary={summary} />
+      )}
+    </Pressable>
+  );
+}
+
 export function Tickets({ client, live, summary, initialTicket }: Props) {
   const [offset, setOffset] = useState(0);
   const [selected, select] = useState(initialTicket);
@@ -261,6 +386,11 @@ export function Tickets({ client, live, summary, initialTicket }: Props) {
     }
   }
   const ticket = board?.tickets.find((item) => item.id === selected);
+  const statusOf = (item: Ticket) =>
+    statusName(
+      item.status,
+      board?.statuses.find((s) => s.id === item.status)?.label,
+    );
   const tickets =
     board?.tickets.filter((item) =>
       (item.title + " TASK-" + item.id)
@@ -286,6 +416,7 @@ export function Tickets({ client, live, summary, initialTicket }: Props) {
         <Details
           key={[ticket.id, ticket.version, ticket.position].join("-")}
           ticket={ticket}
+          status={statusOf(ticket)}
           summary={summary}
           busy={busy}
           save={saveAction}
@@ -307,11 +438,25 @@ export function Tickets({ client, live, summary, initialTicket }: Props) {
               onPress={() => setEdit({})}
             />
           </View>
-          <Field
-            placeholder={t.search}
-            value={filter}
-            onChangeText={setFilter}
-          />
+          <View
+            style={[
+              s.row,
+              {
+                backgroundColor: c.panel,
+                paddingHorizontal: 14,
+                borderRadius: 16,
+              },
+            ]}
+          >
+            <Feather name="search" size={18} color={c.muted} />
+            <Field
+              style={[s.flex, { paddingHorizontal: 0 }]}
+              placeholder={t.search}
+              value={filter}
+              onChangeText={setFilter}
+              returnKeyType="search"
+            />
+          </View>
           <View>
             {tickets.map((item, index) => (
               <View key={item.id}>
@@ -327,26 +472,12 @@ export function Tickets({ client, live, summary, initialTicket }: Props) {
                     {item.question ? t.needs : t.all}
                   </Text>
                 )}
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => select(item.id)}
-                  style={s.card}
-                >
-                  <View style={s.row}>
-                    <Text style={[s.sub, s.flex]}>TASK-{item.id}</Text>
-                    <Text style={{ color: item.question ? c.peach : c.mint }}>
-                      {board?.statuses.find(
-                        (status) => status.id === item.status,
-                      )?.label ?? item.status}
-                    </Text>
-                  </View>
-                  <Text style={s.text}>{item.title}</Text>
-                  <Text numberOfLines={1} style={s.sub}>
-                    {item.question?.text ??
-                      summary.agents.find((a) => a.id === item.agentId)?.name ??
-                      (item.agentId === "me" ? t.me : t.unassigned)}
-                  </Text>
-                </Pressable>
+                <TicketRow
+                  ticket={item}
+                  summary={summary}
+                  label={statusOf(item)}
+                  open={() => select(item.id)}
+                />
               </View>
             ))}
           </View>
