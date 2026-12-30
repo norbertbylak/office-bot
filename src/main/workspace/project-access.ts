@@ -16,6 +16,7 @@ import {
 } from "#shared/workspace/locations";
 import {
   executionDefaults,
+  type ExecutionPolicy,
   type ExecutionSettings,
   type ExecutionChange,
 } from "#shared/workspace/execution";
@@ -222,6 +223,15 @@ export class ProjectAccessService {
       this.db
         .prepare("INSERT OR REPLACE INTO project_grants VALUES(?,?,?)")
         .run(project, agentId, value);
+  }
+
+  initializeExecution(defaults: ExecutionPolicy) {
+    for (const capability of ["fullAccess", "automatic"] as const)
+      this.setExecution({
+        kind: "execution",
+        capability,
+        enabled: defaults[capability],
+      });
   }
 
   private setExecution({ agentId, capability, enabled }: ExecutionChange) {

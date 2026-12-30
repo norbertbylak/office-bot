@@ -92,6 +92,22 @@ export async function beginPairing(invite: Invitation, device: string) {
 }
 
 export type ConnectionState = "connecting" | "online" | "offline" | "denied";
+
+// A retry in the same editor keeps its ID. An edited or confirmed action starts a new intent.
+export function pendingCommand(newId: () => string) {
+  let pending: { payload: string; id: string } | undefined;
+  return {
+    idFor(command: unknown) {
+      const payload = JSON.stringify(command);
+      if (pending?.payload !== payload) pending = { payload, id: newId() };
+      return pending.id;
+    },
+    clear() {
+      pending = undefined;
+    },
+  };
+}
+
 export class OfficeClient {
   constructor(readonly grant: Session) {}
   call(name: string, args: unknown[] = [], workspace = this.grant.workspace) {

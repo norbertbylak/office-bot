@@ -4,11 +4,12 @@ interface Snapshot<T> {
   error?: unknown;
 }
 
-// One read at a time per subscription. A burst of activity invalidates
-// the in-flight response and asks for a single fresh snapshot.
+// Coalesce bursts into one follow-up read. A streaming reply can stay dirty
+// for the entire turn, so only skip one consecutive chat update.
 export function liveQuery<T>(
   listen: (refresh: () => void) => () => void,
   read: () => Promise<T>,
+  topic: string,
 ) {
   let snapshot: Snapshot<T> = { failed: false };
   let refresh: (() => void) | undefined;
@@ -19,6 +20,7 @@ export function liveQuery<T>(
       let active = true;
       let pending = false;
       let dirty = false;
+      let skipped = false;
 
       async function load() {
         pending = true;
@@ -32,9 +34,11 @@ export function liveQuery<T>(
         pending = false;
         if (!active) return;
         if (dirty) {
+          const progress = skipped && topic.startsWith("chat:") && !next.failed;
+          skipped = !progress;
           void load();
-          return;
-        }
+          if (!progress) return;
+        } else skipped = false;
         snapshot = next;
         notify();
       }

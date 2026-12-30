@@ -28,22 +28,10 @@ function createRuntime(
   sharedDirectory(dataDir);
   const store = new WorkspaceStore(join(dataDir, "workspace.sqlite"), provider);
   try {
-    const first =
-      restricted &&
-      !store.db.prepare("SELECT 1 FROM settings WHERE key='office'").get();
-    store.open(createOffice());
-    if (first) {
-      store.access.change({
-        kind: "execution",
-        capability: "fullAccess",
-        enabled: false,
-      });
-      store.access.change({
-        kind: "execution",
-        capability: "automatic",
-        enabled: false,
-      });
-    }
+    store.open(
+      createOffice(),
+      restricted ? { fullAccess: false, automatic: false } : undefined,
+    );
     const service = new ChatService(store, dataDir, changed, undefined, () => {
       const data = directory.read();
       return {

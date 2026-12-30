@@ -3,7 +3,12 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { OfficeClient, beginPairing, readInvitation } from "@office-bot/client";
+import {
+  OfficeClient,
+  beginPairing,
+  pendingCommand,
+  readInvitation,
+} from "@office-bot/client";
 import { providerFor } from "../providers";
 import { WorkspaceDirectory } from "./directory";
 import { WorkspaceHost } from "./host";
@@ -95,8 +100,14 @@ it("resolves repeated sends against durable history and blocks phone-initiated a
       },
     });
   const client = await pair();
-  const { thread } = await client.chat("mira");
-  const request = { agentId: "mira", thread, text: "Status?", id: "turn-one" };
+  const { thread, location } = await client.chat("mira");
+  const request = {
+    agentId: "mira",
+    thread,
+    locationId: location.id,
+    text: "Status?",
+    id: "turn-one",
+  };
   await client.send(request);
   const resumed = new OfficeClient(client.grant);
   await resumed.send(request);
@@ -113,6 +124,78 @@ it("resolves repeated sends against durable history and blocks phone-initiated a
     ),
   );
   expect(host.runtime("home").store.office().assignments).toHaveLength(1);
+});
+
+it("refuses a phone draft when the desktop has redirected the thread to a different project", async () => {
+  const { host, pair } = await start();
+  const desktop = await pair("desktop");
+  const phone = await pair();
+  const provider = vi
+    .spyOn(providerFor("codex"), "sendMessage")
+    .mockResolvedValue({ reply: "Ready" });
+  const agentId = "mira";
+  const { thread, location } = await phone.chat(agentId);
+  const draft = {
+    agentId,
+    thread,
+    text: "Update the design",
+    id: "old",
+    locationId: location.id,
+  };
+  const project = mkdtempSync(join(tmpdir(), "studio-"));
+  onTestFinished(() => rmSync(project, { recursive: true, force: true }));
+  const address = { agentId, thread, project: "private:mira" };
+  host.runtime("home").store.addProject(address, project, "write", false);
+  await desktop.call("selectLocation", [address, project]);
+  await expect(phone.send(draft)).rejects.toThrow("conflict");
+  expect(provider).not.toHaveBeenCalled();
+  const current = await phone.chat(agentId, thread);
+  expect(current.location.kind).toBe("project");
+  expect(current.location.id).not.toBe(location.id);
+  await phone.send({ ...draft, locationId: current.location.id, id: "new" });
+  await vi.waitFor(() => expect(provider).toHaveBeenCalledOnce());
+});
+
+it("retries a lost desktop acknowledgement once and allows a second intentional run", async () => {
+  const { host, pair } = await start();
+  const desktop = await pair("desktop");
+  const provider = vi
+    .spyOn(providerFor("codex"), "sendMessage")
+    .mockResolvedValue({ reply: "Ready", outcome: "done" });
+  const draft = {
+    name: "Report",
+    schedule: "interval",
+    minutes: 5,
+    time: "09:00",
+    steps: [{ agentId: "mira", prompt: "Write", approval: false }],
+  };
+  await desktop.call("changeWork", [
+    { type: "workflow", draft, enabled: false },
+    "create",
+  ]);
+  const action = { type: "run", current: { id: 1, version: 1 } };
+  const submission = pendingCommand(() => crypto.randomUUID());
+  const submit = () =>
+    desktop.call("changeWork", [action, submission.idFor(action)]);
+  const fetch = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (...args) => {
+    const response = await fetch(...args);
+    await response.text();
+    throw new Error("Lost response");
+  });
+  await expect(submit()).rejects.toThrow("offline");
+  const { store } = host.runtime("home");
+  await vi.waitFor(() =>
+    expect(store.work.runs.get(1).status).toBe("complete"),
+  );
+  await submit();
+  expect(store.work.board().runs).toHaveLength(1);
+  submission.clear();
+  await submit();
+  await vi.waitFor(() =>
+    expect(store.work.runs.get(2).status).toBe("complete"),
+  );
+  expect(provider).toHaveBeenCalledTimes(2);
 });
 
 it("commits one ticket per operation and rejects changed payloads and stale edits", async () => {
@@ -172,13 +255,20 @@ it("commits an attachment once on lost acknowledgements and restricts project an
   const phone = await pair();
   const desktop = await pair("desktop");
   const agentId = "mira";
-  const { thread } = await phone.chat(agentId);
+  const { thread, location } = await phone.chat(agentId);
   const address = { agentId, thread, project: "private:mira" };
   const file = {
     name: "brief.txt",
     data: Buffer.from("Review").toString("base64"),
   };
-  const request = { agentId, thread, file, id: "file-turn", text: "Read this" };
+  const request = {
+    agentId,
+    thread,
+    locationId: location.id,
+    file,
+    id: "file-turn",
+    text: "Read this",
+  };
   await Promise.all([phone.send(request), phone.send(request)]);
   await phone.send(request);
   await expect(
@@ -261,8 +351,12 @@ it("keeps staged uploads private to a desktop until its ticket is submitted", as
     "invalid",
   );
   const command = { type: "ticket", draft, uploads: { key, ids: [file] } };
-  await expect(right.call("changeWork", [command])).rejects.toThrow("invalid");
-  await left.call("changeWork", [command]);
+  await expect(right.call("changeWork", [command, "save"])).rejects.toThrow(
+    "invalid",
+  );
+  await left.call("changeWork", [command, "save"]);
+  await left.call("changeWork", [command, "save"]);
+  expect((await left.tickets()).tickets).toHaveLength(1);
   expect(await right.call("previewTicketFile", [1, file])).toMatchObject({
     content: "a",
   });
@@ -275,6 +369,8 @@ it("keeps staged uploads private to a desktop until its ticket is submitted", as
   expect(await left.call("chat", ["mira", thread])).toMatchObject({
     draftFiles: [{ name: "notes.txt" }],
   });
+  expect(await right.call("history")).not.toHaveProperty("0.draftFile");
+  expect(await left.call("history")).toHaveProperty("0.draftFile", "notes.txt");
 });
 
 it("keeps earlier turns reachable after a live reply moves the page boundary", async () => {
@@ -329,6 +425,7 @@ it("keeps a scheduled workflow running after the desktop disconnects and routes 
   };
   await desktop.call("changeWork", [
     { type: "workflow", draft, enabled: true },
+    "schedule",
   ]);
   await desktop.call("disconnect");
   dispatcher.tick(store.work.flows.get(1).next!);

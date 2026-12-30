@@ -1,7 +1,7 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import type { OfficeClient } from "@office-bot/client";
+import { pendingCommand, type OfficeClient } from "@office-bot/client";
 import type { Action, Board, Summary, Ticket } from "@office-bot/shared";
 import { canAnswer } from "../../src/shared/work/decision";
 import { revisionOf } from "../../src/shared/work/revision";
@@ -239,22 +239,19 @@ export function Tickets({ client, live, summary, initialTicket }: Props) {
   const [edit, setEdit] = useState<{ ticket?: Ticket }>();
   const [failure, setFailure] = useState("");
   const [sending, setSending] = useState(false);
-  const last = useRef<{ action: string; id: string }>(undefined);
+  const [submission] = useState(() => pendingCommand(randomUUID));
   const busy = sending || live.status !== "online";
   function back() {
     select(undefined);
     setEdit(undefined);
     setFailure("");
-    last.current = undefined;
+    submission.clear();
   }
   async function save(action: Action) {
     if (busy) return;
-    const value = JSON.stringify(action);
-    if (last.current?.action !== value)
-      last.current = { action: value, id: randomUUID() };
     setSending(true);
     try {
-      await client.change(last.current.id, action);
+      await client.change(submission.idFor(action), action);
       back();
     } catch (e) {
       setFailure(explain(e));

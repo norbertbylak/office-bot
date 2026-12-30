@@ -32,6 +32,7 @@ import type { Job } from "../work/job";
 import { WorkService } from "../work/work-service";
 import type { AgentAnswer } from "../providers/contract";
 import { openDatabase, transaction } from "./database";
+import type { ExecutionPolicy } from "#shared/workspace/execution";
 import { MemoryRepository } from "../memory/memory-repository";
 
 export class WorkspaceStore {
@@ -69,13 +70,18 @@ export class WorkspaceStore {
       .run(key, value);
   }
 
-  open(seed: Office) {
+  open(seed: Office, defaults?: ExecutionPolicy) {
     this.progress.initialize();
     const saved = this.setting("office");
     const previous = saved ? (JSON.parse(saved) as Office) : seed;
     const office = restoreManager(previous);
-    if (!saved || previous !== office)
-      this.set("office", JSON.stringify(office));
+    if (!saved || previous !== office) {
+      // The first office and its execution policy must survive a crash together.
+      transaction(this.db, () => {
+        this.set("office", JSON.stringify(office));
+        if (!saved && defaults) this.access.initializeExecution(defaults);
+      });
+    }
     return { office: this.office(), locations: this.locations() };
   }
 
@@ -199,7 +205,7 @@ export class WorkspaceStore {
     );
   }
 
-  chat(address: ChatAddress, thread?: string): ChatView {
+  chat(address: ChatAddress, thread?: string, device?: string): ChatView {
     const { specialist } = this.checkAddress(address);
     const latest =
       thread ??
@@ -211,7 +217,11 @@ export class WorkspaceStore {
     const id = typeof latest === "string" ? latest : this.newChat(address);
     return {
       ...(!latest && specialist && { firstTask: specialist }),
-      ...this.conversations.transcript({ ...address, thread: id }),
+      ...this.conversations.transcript(
+        { ...address, thread: id },
+        undefined,
+        device,
+      ),
       ...this.access.threadProject(address.agentId, id),
     };
   }

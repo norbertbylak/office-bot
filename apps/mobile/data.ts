@@ -47,23 +47,27 @@ export function useLive<T>(load: () => Promise<T>, live: Live, topic: string) {
   const { listeners } = live;
   const store = useMemo(
     () =>
-      liveQuery((reload) => {
-        function refresh(event?: Event) {
-          if (
-            !event ||
-            event.topics.includes(topic) ||
-            (topic === "summary" &&
-              event.topics.some((t) =>
-                ["team", "requests", "history"].includes(t),
-              ))
-          )
-            reload();
-        }
-        listeners.add(refresh);
-        return () => {
-          listeners.delete(refresh);
-        };
-      }, load),
+      liveQuery(
+        (reload) => {
+          function refresh(event?: Event) {
+            if (
+              !event ||
+              event.topics.includes(topic) ||
+              (topic === "summary" &&
+                event.topics.some((t) =>
+                  ["team", "requests", "history"].includes(t),
+                ))
+            )
+              reload();
+          }
+          listeners.add(refresh);
+          return () => {
+            listeners.delete(refresh);
+          };
+        },
+        load,
+        topic,
+      ),
     [load, listeners, topic],
   );
   const snapshot = useSyncExternalStore(store.subscribe, store.read);

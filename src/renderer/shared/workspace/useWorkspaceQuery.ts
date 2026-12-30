@@ -9,6 +9,7 @@ export function workspaceQuery<T>(
   return liveQuery(
     (refresh) => window.officeBot.onChange(topic, refresh),
     read,
+    topic,
   );
 }
 export function useWorkspaceQuery<T>(

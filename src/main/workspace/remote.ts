@@ -1,9 +1,14 @@
 import { readDrafts, fileKey, saveDraft } from "../db/drafts";
 import type { FileDraftKey } from "#shared/workspace/drafts";
 import { realpathSync } from "node:fs";
-import { levels } from "#shared/workspace/locations";
+import { basename } from "node:path";
+import {
+  computerSpace,
+  levels,
+  privateSpace,
+} from "#shared/workspace/locations";
 import { chatTopic } from "#shared/workspace/bridge";
-import { createHash } from "node:crypto";
+import { hash } from "node:crypto";
 import { OfficeServer } from "@office-bot/host";
 import {
   z,
@@ -32,6 +37,7 @@ import { providerAccounts } from "../providers/accounts";
 import { receiveFiles, previewUpload } from "./remote-files";
 import { importFiles } from "./chat-files";
 import {
+  commandContext,
   registerOperations,
   type Execute,
   type Operations,
@@ -48,6 +54,13 @@ registerOperations(<K extends keyof Operations>(name: K, run: Execute<K>) => {
     run(runtime, ...(args as Parameters<Operations[K]>)),
   );
 });
+
+function location(agentId: string, project: string) {
+  const id = hash("sha256", project);
+  if (project === privateSpace(agentId)) return { id, kind: "private" };
+  if (project === computerSpace(agentId)) return { id, kind: "computer" };
+  return { id, kind: "project", name: basename(project) };
+}
 
 function threadAddress(
   { store }: WorkspaceRuntime,
@@ -73,9 +86,7 @@ async function send(
   const { store, service, dataDir } = runtime;
   const request = message.parse(input);
   const { agentId, thread, id, text, file } = request;
-  const digest = createHash("sha256")
-    .update(JSON.stringify(request))
-    .digest("hex");
+  const digest = hash("sha256", JSON.stringify(request));
   function recorded() {
     const row = store.db
       .prepare("SELECT digest FROM accepted_commands WHERE id=?")
@@ -85,6 +96,8 @@ async function send(
   }
   if (recorded()) return accepted;
   const address = threadAddress(runtime, agentId, thread);
+  if (location(agentId, address.project).id !== request.locationId)
+    throw new RemoteError("conflict");
   const deliver = (fileIds: string[]) => {
     authorize();
     service.sendMessage(
@@ -120,9 +133,6 @@ async function send(
 
 function apply(runtime: WorkspaceRuntime, device: Device, input: unknown) {
   const { action, id } = ticketCommand.parse(input);
-  const digest = createHash("sha256")
-    .update(JSON.stringify(action))
-    .digest("hex");
   let command: WorkCommand;
   if (action.type === "ticket") {
     const current = action.current;
@@ -142,10 +152,7 @@ function apply(runtime: WorkspaceRuntime, device: Device, input: unknown) {
     };
   } else command = action;
   try {
-    runtime.dispatcher.change(command, {
-      device: device.id,
-      receipt: { id: device.id + "/" + id, digest },
-    });
+    runtime.dispatcher.change(command, commandContext(device.id, id, action));
   } catch {
     throw new RemoteError("conflict");
   }
@@ -312,12 +319,14 @@ export function serveOffice(
             address,
             fresh ? store.newChat(address) : thread,
           );
+          if (view.projectUnavailable) throw new RemoteError("denied");
           const end = before
             ? view.turns.findIndex((turn) => turn.id === before)
             : view.turns.length;
           if (end < 0) throw new RemoteError("conflict");
           return conversation.parse({
             ...view,
+            location: location(agentId, view.project),
             more: end > 80,
             turns: view.turns.slice(Math.max(0, end - 80), end),
           });

@@ -78,7 +78,7 @@ export interface WorkspaceBridge {
   progress(): Promise<Progress>;
   changeProgress(command: ProgressCommand): Promise<void>;
   workBoard(): Promise<WorkBoard>;
-  changeWork(command: WorkCommand): Promise<void>;
+  changeWork(command: WorkCommand, requestId: string): Promise<void>;
   openWebLink(url: string): Promise<void>;
   providerInfo(provider: Provider): Promise<ProviderInfo>;
   connect(provider: Provider): Promise<void>;

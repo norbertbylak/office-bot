@@ -56,7 +56,7 @@ export class ConversationRepository {
 
   // For a ticket, put worker threads ahead of planning or attachment-only chats.
   // Team history without a ticket stays in chronological order.
-  history(ticket?: number): Conversation[] {
+  history(ticket?: number, device?: string): Conversation[] {
     return this.db
       .prepare(
         `
@@ -75,7 +75,8 @@ export class ConversationRepository {
               WHERE t.thread=h.id AND ctx.automatic=${turnKind.manual})
             ORDER BY first.rowid LIMIT 1) AS planThread,
           w.started_at AS startedAt, last.status, substr(last.reply,1,120) AS preview,
-          (SELECT name FROM chat_files f WHERE f.thread=h.id AND NOT EXISTS
+          (SELECT f.name FROM chat_files f LEFT JOIN upload_devices d ON d.file=f.id
+            WHERE f.thread=h.id AND d.device IS $device AND NOT EXISTS
             (SELECT 1 FROM turn_files WHERE file=f.id) ORDER BY f.rowid LIMIT 1) AS draftFile
         FROM threads h
         LEFT JOIN turns last ON last.rowid=(SELECT max(t.rowid) FROM turns t WHERE t.thread=h.id)
@@ -95,7 +96,7 @@ export class ConversationRepository {
         ) END DESC, last.rowid DESC, h.rowid DESC
       `,
       )
-      .all({ ticket: ticket ?? null })
+      .all({ ticket: ticket ?? null, device: device ?? null })
       .map((row) => ({
         thread: String(row.thread),
         ...(row.isPlan && { isPlan: true }),
@@ -204,14 +205,21 @@ export class ConversationRepository {
     ) as TurnReview;
   }
 
-  transcript(address: ThreadAddress, scope?: string): ChatView {
+  transcript(
+    address: ThreadAddress,
+    scope?: string,
+    device?: string,
+  ): ChatView {
     this.checkThread(address);
     const { thread } = address;
     const files = this.db
       .prepare(
-        `SELECT f.id,f.name,t.turn FROM chat_files f LEFT JOIN turn_files t ON t.file=f.id WHERE f.thread=? ORDER BY f.rowid`,
+        `SELECT f.id,f.name,t.turn FROM chat_files f
+          LEFT JOIN turn_files t ON t.file=f.id
+          LEFT JOIN upload_devices d ON d.file=f.id
+          WHERE f.thread=? AND (t.turn IS NOT NULL OR d.device IS ?) ORDER BY f.rowid`,
       )
-      .all(thread);
+      .all(thread, device ?? null);
     const byTurn = new Map<string | null, ChatFile[]>();
     for (const row of files) {
       const turn = row.turn == null ? null : String(row.turn);

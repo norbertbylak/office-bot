@@ -129,6 +129,11 @@ export type Summary = z.infer<typeof summary>;
 export const conversation = z.object({
   more: z.boolean().default(false),
   thread: id,
+  location: z.object({
+    id,
+    kind: z.enum(["private", "computer", "project"]),
+    name: z.string().optional(),
+  }),
   turns: z.array(
     z.object({
       id,
@@ -217,6 +222,7 @@ export const attachment = z.strictObject({
 export const message = z.strictObject({
   agentId: id,
   thread: id,
+  locationId: id,
   id,
   text: z.string().max(20000),
   file: attachment.optional(),

@@ -1,4 +1,6 @@
 import { rm } from "node:fs/promises";
+import { hash } from "node:crypto";
+import { id } from "@office-bot/shared";
 import { join } from "node:path";
 import { chatTopic, type WorkspaceBridge } from "#shared/workspace/bridge";
 import { reviewCommits } from "../review/commits";
@@ -6,6 +8,20 @@ import { ticketCheckout } from "./ticket-worktree";
 import { officeActivity } from "../db/office-activity";
 import { listSharedFiles, previewSharedFile } from "./shared-files";
 import type { WorkspaceRuntime } from "./host";
+
+export function commandContext(
+  device: string,
+  requestId: string,
+  payload: unknown,
+) {
+  return {
+    device,
+    receipt: {
+      id: device + "/" + id.parse(requestId),
+      digest: hash("sha256", JSON.stringify(payload)),
+    },
+  };
+}
 
 export type Operations = Omit<WorkspaceBridge, "onChange" | "onProviderUsage">;
 export type Execute<K extends keyof Operations> = (
@@ -37,8 +53,11 @@ export function registerOperations(
     changed("progress");
   });
   scoped("workBoard", ({ store }) => store.work.board());
-  scoped("changeWork", ({ dispatcher, device }, command) =>
-    dispatcher.change(command, device ? { device } : undefined),
+  scoped("changeWork", ({ dispatcher, device }, command, requestId) =>
+    dispatcher.change(
+      command,
+      device ? commandContext(device, requestId, command) : undefined,
+    ),
   );
   scoped("changeOffice", ({ store, changed }, command) => {
     const office = store.change(command);
@@ -88,17 +107,15 @@ export function registerOperations(
       return review;
     }
   });
-  scoped("history", ({ store }, ticket) => store.conversations.history(ticket));
+  scoped("history", ({ store, device }, ticket) =>
+    store.conversations.history(ticket, device),
+  );
   scoped("chat", ({ store, device }, agentId, thread) => {
-    const view = store.chat(
+    return store.chat(
       { agentId, project: store.access.current(agentId) },
       thread,
+      device,
     );
-    if (device)
-      view.draftFiles = view.draftFiles.filter((file) =>
-        store.ownsUpload(file.id, device),
-      );
-    return view;
   });
   scoped("memories", ({ store }, address) => store.memories(address));
   scoped("newChat", ({ store }, address) => store.newChat(address));

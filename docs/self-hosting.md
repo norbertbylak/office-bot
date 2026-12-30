@@ -42,7 +42,7 @@ The same commands work directly in the foreground server terminal without the No
 
 ### Run in the desktop app
 
-Open the local office. Choose the workspace icon → **Connections → Devices**. Enter the private origin and choose **Pair a phone**. This starts the loopback listener. The setting is remembered when the local host starts again. **Stop sharing this computer** turns off the listener for all local offices. Revoke devices separately before re-enabling if their grants should expire. A local office retains its existing execution settings, including full access if enabled.
+Open the local office. Choose the workspace icon → **Connections → Devices**. Enter the private origin and choose **Pair a phone**. This starts the loopback listener. On restart Office Bot resumes local offices and sharing when a local provider is ready, even if the desktop restores a remote window. **Stop sharing this computer** turns off the listener for all local offices. Revoke devices separately before re-enabling if their grants should expire. A local office retains its existing execution settings, including full access if enabled.
 
 ## Pair an iPhone or Android phone
 
@@ -50,7 +50,7 @@ Build the [Expo development client](https://docs.expo.dev/develop/development-bu
 
 1. In the desired office choose **Connections → Devices → Pair a phone**. Alternatively use `node out/server/index.cjs offices` and `node out/server/index.cjs invite mobile WORKSPACE_ID` on Linux.
 2. Scan the QR code in Office Bot or paste the invitation JSON. A host has one current invitation. It expires after two minutes. Compare the code, then approve on desktop or in the host terminal. Never share the invitation or a screenshot of the code.
-3. **Chats** lets you select an agent, send a message or file, follow a reply and stop it. **Tickets** prioritizes pending questions. Create, edit, assign, start, pause, comment and respond to a specific result. A provider permission request still requires desktop. A phone can trigger real changes through the office's agents.
+3. **Chats** lets you select an agent, send a message or file, follow a reply and stop it. **Tickets** prioritizes pending questions. Create, edit, assign, start, pause, comment and respond to a specific result. Check the destination below the agent’s name. If the desktop moves the conversation while you type, review the new destination before sending. A provider permission request still requires desktop. A phone can trigger real changes through the office's agents.
 4. Tap the office header to add or switch offices. A phone grant applies to a single office. Each upload is limited to 6 MiB over the remote connection. Draft text is kept in memory during editing. Do not rely on unsent edits surviving navigation or restart. Commands are never queued for automatic delivery while offline.
 
 ![Devices in an example office after pairing a phone on a loopback test host](media/remote-devices.png)
@@ -84,6 +84,6 @@ Stop the foreground process. Run `systemctl --user daemon-reload` and `systemctl
 - **Connection failed.** Check the private network, exact HTTPS origin, certificate, port and WebSocket forwarding. Test with the probe on a separate port or stop the service first. Update the clients and host together if protocol versions differ.
 - **Lost device.** In the office's Devices tab revoke the phone. For any Linux grant, run `node out/server/index.cjs devices` then `node out/server/index.cjs revoke ID`. This disconnects its live socket. Forgetting a connection offline removes the local copy only. Review jobs already started and revoke access on the host.
 - **Upgrade or recover.** Stop new work, wait for running jobs, then stop the host. Back up the entire private data directory, including SQLite sidecar files, and back up external projects separately. Protect the backup as office data. Keep the previous build. Rebuild, restart and verify the office list, one conversation and the next scheduled run. On failure stop the service and restore the matching profile and build together. Restoring `devices.sqlite` can restore revoked grants. Recheck devices before exposing the service. Never run two copies of a restored host identity.
-- **Interrupted run.** Inspect the transcript, project and external effects before retrying. Repeated mobile submissions with the same ID are deduplicated. A new command can have new effects.
+- **Interrupted run.** Inspect the transcript, project and external effects before retrying. An unchanged retry from the same open ticket or workflow form reuses the submission ID. The host records it alongside the change. Editing the request or reopening the form can start new work.
 
 Run `pnpm check`, `pnpm build`, `pnpm test:server` and `pnpm --filter @office-bot/mobile export` to verify the source and bundles. The [delivery plan](remote-workspaces.md) lists the remaining physical-device and release checks.

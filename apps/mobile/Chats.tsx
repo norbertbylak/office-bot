@@ -11,7 +11,11 @@ import { randomUUID } from "expo-crypto";
 import { File } from "expo-file-system";
 import { getDocumentAsync } from "expo-document-picker";
 import type { OfficeClient } from "@office-bot/client";
-import { maxUploadBytes, type Summary } from "@office-bot/shared";
+import {
+  maxUploadBytes,
+  type Conversation,
+  type Summary,
+} from "@office-bot/shared";
 import { useLive, type Live } from "./data";
 import { Avatar, Button, Field, Header, c, s } from "./ui";
 import { explain, t } from "./strings";
@@ -23,10 +27,11 @@ interface Props {
   summary: Summary;
   drafts: Map<string, Draft>;
 }
-type Selected = { agent: Agent; thread: string };
+type Selected = Pick<Conversation, "thread" | "location"> & { agent: Agent };
 export interface Draft {
   text: string;
   id: string;
+  locationId: string;
   file?: { name: string; data: string };
 }
 
@@ -81,7 +86,12 @@ interface ChatProps {
 function Chat({ client, live, selected, back, start, drafts }: ChatProps) {
   const { agent, thread } = selected;
   const [draft, setDraft] = useState<Draft>(
-    () => drafts.get(thread) ?? { text: "", id: randomUUID() },
+    () =>
+      drafts.get(thread) ?? {
+        text: "",
+        id: randomUUID(),
+        locationId: selected.location.id,
+      },
   );
   const [failure, setFailure] = useState("");
   const [sending, setSending] = useState(false);
@@ -100,8 +110,15 @@ function Chat({ client, live, selected, back, start, drafts }: ChatProps) {
   );
   const last = data?.turns.at(-1);
   const active = last?.status === "running";
-  function change(text: string, file?: Draft["file"]) {
-    const value = { text, id: randomUUID(), file };
+  const location = data?.location ?? selected.location;
+  const hasDraft = !!(draft.text || draft.file);
+  const moved = hasDraft && draft.locationId !== location.id;
+  function change(
+    text: string,
+    file?: Draft["file"],
+    locationId = hasDraft ? draft.locationId : location.id,
+  ) {
+    const value = { text, id: randomUUID(), file, locationId };
     drafts.set(thread, value);
     setDraft(value);
   }
@@ -124,7 +141,8 @@ function Chat({ client, live, selected, back, start, drafts }: ChatProps) {
     }
   }
   async function send() {
-    if (sending || !data || live.status !== "online") return;
+    if (sending || !data || live.status !== "online" || (!active && moved))
+      return;
     setSending(true);
     setFailure("");
     try {
@@ -132,12 +150,12 @@ function Chat({ client, live, selected, back, start, drafts }: ChatProps) {
       else {
         await client.send({ ...draft, agentId: agent.id, thread });
         drafts.delete(thread);
-        setDraft({ text: "", id: randomUUID() });
+        setDraft({ text: "", id: randomUUID(), locationId: location.id });
       }
-      live.refresh();
     } catch (e) {
       setFailure(explain(e));
     } finally {
+      live.refresh();
       setSending(false);
     }
   }
@@ -146,6 +164,9 @@ function Chat({ client, live, selected, back, start, drafts }: ChatProps) {
       <Header back={back} title={agent.name}>
         <Button title={t.fresh} icon="edit" compact onPress={start} />
       </Header>
+      <Text style={[s.sub, { paddingHorizontal: 16 }]} numberOfLines={1}>
+        {location.kind === "project" ? location.name : t[location.kind]}
+      </Text>
       {!data && !error && <ActivityIndicator color={c.mint} />}
       <FlatList
         inverted
@@ -202,6 +223,18 @@ function Chat({ client, live, selected, back, start, drafts }: ChatProps) {
       />
       {!!history.error && <Text style={s.err}>{history.error}</Text>}
       {!!(failure || error) && <Text style={s.err}>{failure || error}</Text>}
+      {moved && (
+        <View style={s.panel}>
+          <Text style={s.text}>{t.moved}</Text>
+          <Button
+            title={t.useLocation}
+            onPress={() => {
+              change(draft.text, draft.file, location.id);
+              setFailure("");
+            }}
+          />
+        </View>
+      )}
       {draft.file && (
         <Button
           title={draft.file.name}
@@ -235,7 +268,7 @@ function Chat({ client, live, selected, back, start, drafts }: ChatProps) {
             sending ||
             live.status !== "online" ||
             !data ||
-            (!active && !draft.text.trim() && !draft.file)
+            (!active && (moved || (!draft.text.trim() && !draft.file)))
           }
           onPress={() => void send()}
         />
@@ -258,7 +291,7 @@ export function Chats({ client, live, summary, drafts }: Props) {
     setError("");
     try {
       const view = await client.chat(agent.id, thread, fresh);
-      select({ agent, thread: view.thread });
+      select({ agent, thread: view.thread, location: view.location });
     } catch (e) {
       setError(explain(e));
     } finally {

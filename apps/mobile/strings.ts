@@ -23,7 +23,12 @@ const english = {
   expired: "Invitation expired or already used. Request a new one.",
   denied: "Access denied. Review your device on the host.",
   invalid: "Check the invitation or request.",
-  conflict: "This ticket changed. Review it again before submitting.",
+  conflict: "This item changed. Review it again before submitting.",
+  private: "Agent workspace",
+  computer: "Full computer access",
+  moved:
+    "The project changed. Check the destination above before sending your draft.",
+  useLocation: "Use the new destination",
   limit: "Try again in a minute or use a smaller attachment.",
   incompatible: "Update Office Bot on both devices.",
   busy: "The agent is busy.",
@@ -79,6 +84,11 @@ const english = {
 };
 type Strings = typeof english;
 const polish: Strings = {
+  private: "Przestrzeń agenta",
+  computer: "Pełny dostęp do komputera",
+  moved:
+    "Projekt się zmienił. Sprawdź miejsce docelowe u góry przed wysłaniem wiadomości.",
+  useLocation: "Użyj nowego miejsca",
   older: "Wczytaj wcześniejsze",
   pair: "Połącz biuro",
   intro:
@@ -101,7 +111,7 @@ const polish: Strings = {
   expired: "Zaproszenie wygasło lub zostało użyte. Poproś o nowe.",
   denied: "Brak dostępu. Sprawdź urządzenie na hoście.",
   invalid: "Sprawdź zaproszenie lub dane.",
-  conflict: "Ticket się zmienił. Sprawdź go ponownie przed wysłaniem.",
+  conflict: "Dane się zmieniły. Sprawdź je ponownie przed wysłaniem.",
   limit: "Spróbuj za minutę lub wybierz mniejszy plik.",
   incompatible: "Zaktualizuj Office Bot na obu urządzeniach.",
   busy: "Agent jest zajęty.",

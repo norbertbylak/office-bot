@@ -31,7 +31,7 @@ import { WorkflowService } from "./workflows/workflow-service";
 
 export interface CommandContext {
   device: string;
-  receipt?: { id: string; digest: string };
+  receipt: { id: string; digest: string };
 }
 
 // Coordinates operations that span tickets, workflow runs and conversations.

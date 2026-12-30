@@ -16,6 +16,7 @@ import { officeManager } from "#shared/office/team";
 import { defaultProvider, type Provider } from "#shared/chat/providers";
 import {
   chatTopic,
+  type LaunchResult,
   type NotifyWorkspace,
   type WorkspaceBridge,
 } from "#shared/workspace/bridge";
@@ -94,7 +95,6 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
           event.senderFrame !== window.webContents.mainFrame
         )
           throw new Error("Unknown window");
-        if (key === "open" && remote.scope) return remote.open();
         if (key !== "connections" && key !== "open") {
           if (remote.scope && scope !== remote.scope)
             throw new Error("Stale workspace");
@@ -152,10 +152,13 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
     setupProviders = [];
     directory.setupComplete = false;
   });
-  handle("open", async (_, action) => {
+  async function openLocal(
+    action: "check" | "continue",
+  ): Promise<LaunchResult> {
     const firstRun = !directory.setupComplete;
     if (host && !firstRun) return { step: "open", workspace: host.open() };
     const result = await checkConnections(accounts, firstRun);
+    loginController.signal.throwIfAborted();
     if (result.connections) {
       const ready = result.connections
         .filter((row) => row.state === "ready")
@@ -175,7 +178,16 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
     const workspace = host.open();
     remote.restoreSharing(host);
     return { step: "open", workspace };
-  });
+  }
+  // Restoring a remote window must not suspend this computer's offices or phones.
+  if (remote.scope && directory.setupComplete)
+    void openLocal("check").catch(() => {
+      if (!loginController.signal.aborted)
+        console.warn("Could not resume local offices");
+    });
+  handle("open", (_, action) =>
+    remote.scope ? remote.open() : openLocal(action),
+  );
   scoped("finishSetup", ({ store }, provider) => {
     if (directory.setupComplete || !setupProviders.includes(provider))
       throw new Error("Stale setup");
