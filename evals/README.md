@@ -20,7 +20,7 @@ Codex keeps regular trial threads resumable while the scenario runs. They may ap
 
 | Scenario            | Expected outcome                                                                                                                                                                                                                                                 |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `discussion`        | After diagnosing a warning, the developer consults a teammate and answers two questions on the original thread after restart. The developer writes a file only on explicit request and leaves warning suppression unchanged.                                     |
+| `discussion`        | After diagnosing a warning, the developer consults a teammate and answers two questions on the original thread after restart. The requested file stays local, with no Shared copy or ticket attachment. Warning suppression stays unchanged.                     |
 | `continuity`        | A clarification updates a pending ticket without losing its goal. The reviewer finds a changed file, returns the ticket and resumes the same CLI session after restart to verify the fix. A new chat finds only the right goal.                                  |
 | `recurring`         | Two scheduled runs read the latest project note, consult a teammate for a fresh separator and replace the old export. After a folder switch, a follow-up on the original thread must read a new note from the original project.                                  |
 | `plan`              | Alex delegates the audit and implementation. After restart, Iga verifies Juan’s file. After a simulated delivery denial, Alex receives the retried report and adds one bug to the plan. The audit runs once and the report comment appears once.                 |
@@ -66,4 +66,8 @@ The runner checks local artifacts and application state and removes test files a
 
 ## Measuring the CLI input
 
-The report records `promptBytes` and `schemaBytes` per trial. These sum the UTF-8 bytes of the prompt text and serialized response schema at the adapter boundary. Compare the same task and number of calls. Native session history, images, protocol overhead, provider caching, billed tokens and costs are outside these counters.
+The report sums UTF-8 bytes for the selected prompt (`promptBytes`) and serialized response schema (`schemaBytes`) at CLI submission. These counters exclude images, native history and protocol overhead. Restored input after compaction counts at its full size.
+
+Each trial records model usage in `summary.tokens`. The first measured model response in each new session contributes to `first`. Resumed sessions and later responses within the same CLI call contribute to `continuation`. Each group reports `modelCalls`, `uncached` and `cached` input tokens and `output` tokens. Compare `measuredCalls` with `calls` to check coverage. Missing usage is unknown. A CLI call can contain multiple model responses.
+
+Codex reports usage per response in `thread/tokenUsage/updated`. Office Bot subtracts cached input from total input and ignores repeated totals for the same turn. Claude Code reports [usage per assistant message](https://code.claude.com/docs/en/agent-sdk/cost-tracking). Count each message ID once and include cache writes in uncached input. These are diagnostic counts. Compare the same provider, model, task, number of turns and outcomes before drawing conclusions about performance.

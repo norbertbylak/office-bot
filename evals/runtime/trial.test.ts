@@ -21,6 +21,9 @@ it("fails a missing shared document and still archives the trial thread", async 
     .spyOn(providerFor(provider), "sendMessage")
     .mockImplementation((turn) => {
       turn.onNewThread?.("trial-thread");
+      turn.onInput?.(123);
+      turn.onTokens?.({ uncached: 120, cached: 8, output: 21 });
+      turn.onTokens?.({ uncached: 50, cached: 116, output: 7 });
       return Promise.resolve({ reply: "Saved in Shared" });
     });
   onTestFinished(() => {
@@ -28,7 +31,16 @@ it("fails a missing shared document and still archives the trial thread", async 
     archive.mockRestore();
   });
   const result = await runLiveTrial("shared", provider, signal);
-  expect(result.summary).toMatchObject({ status: "fail", calls: 1 });
+  expect(result.summary).toMatchObject({
+    status: "fail",
+    calls: 1,
+    promptBytes: 123,
+    tokens: {
+      measuredCalls: 1,
+      first: { modelCalls: 1, uncached: 120, cached: 8, output: 21 },
+      continuation: { modelCalls: 1, uncached: 50, cached: 116, output: 7 },
+    },
+  });
   expect(result.summary.reason).toContain("specifications/checkout.md");
   expect(archive).toHaveBeenCalledExactlyOnceWith(new Set(["trial-thread"]));
 });

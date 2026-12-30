@@ -37,8 +37,10 @@ export async function readClaudeResult(
   turn: ProviderTurn,
   live = false,
   respond?: (message: Frame) => void,
+  onCompaction?: () => void,
 ) {
   const approvals = new PendingApprovals(turn.signal);
+  const measured = new Set<string>();
   let attached = false;
   let output: { index: number; write: (delta: string) => void } | undefined;
   try {
@@ -85,6 +87,11 @@ export async function readClaudeResult(
           detail: "",
         });
       }
+      if (
+        event.type === "system" &&
+        (event.subtype === "compact_boundary" || event.status === "compacting")
+      )
+        onCompaction?.();
       if (event.type === "result") return event.structured_output;
       if (event.type === "stream_event" && !event.parent_tool_use_id) {
         turn.progress?.("working");
@@ -116,6 +123,29 @@ export async function readClaudeResult(
       }
       if (event.type === "assistant") {
         turn.progress?.("working");
+        // Claude can emit one assistant block per tool with the same usage.
+        const { id, usage } = fields(event.message);
+        if (turn.onTokens && typeof id === "string" && !measured.has(id)) {
+          const {
+            input_tokens,
+            output_tokens,
+            cache_read_input_tokens: cached = 0,
+            cache_creation_input_tokens: written = 0,
+          } = fields(usage);
+          if (
+            typeof input_tokens === "number" &&
+            typeof output_tokens === "number" &&
+            typeof cached === "number" &&
+            typeof written === "number"
+          ) {
+            measured.add(id);
+            turn.onTokens({
+              uncached: input_tokens + written,
+              cached,
+              output: output_tokens,
+            });
+          }
+        }
         reportBlocks(event, turn);
       }
     }

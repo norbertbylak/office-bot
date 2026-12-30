@@ -59,6 +59,7 @@ interface TurnEvents {
   activity: ProviderTurn["activity"];
   progress: ProviderTurn["progress"];
   onReply?: ProviderTurn["onReply"];
+  onTokens?: ProviderTurn["onTokens"];
 }
 
 export async function readTurn({
@@ -68,9 +69,11 @@ export async function readTurn({
   activity,
   progress,
   onReply,
+  onTokens,
 }: TurnEvents) {
   progress?.("working");
   let retrying = false;
+  let lastTotal = 0;
   let answer: unknown;
   let stream: { id: string; write: (delta: string) => void } | undefined;
   const reported = new Set<string>();
@@ -92,6 +95,28 @@ export async function readTurn({
     }
 
     if (params.turnId !== turnId) continue;
+    if (event.method === "thread/tokenUsage/updated" && onTokens) {
+      const usage = fields(params.tokenUsage);
+      const total = fields(usage.total).totalTokens;
+      const { inputTokens, cachedInputTokens, outputTokens } = fields(
+        usage.last,
+      );
+      if (
+        typeof total === "number" &&
+        total > lastTotal &&
+        typeof inputTokens === "number" &&
+        typeof cachedInputTokens === "number" &&
+        typeof outputTokens === "number"
+      ) {
+        lastTotal = total;
+        onTokens({
+          uncached: inputTokens - cachedInputTokens,
+          cached: cachedInputTokens,
+          output: outputTokens,
+        });
+      }
+      continue;
+    }
     if (event.method === "error" && params.willRetry === true) {
       const status = codexFailure(params.error).status;
       const limited = status === "limit" || status === "throttled";

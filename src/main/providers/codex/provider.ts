@@ -28,7 +28,7 @@ export const codexProvider: ChatProvider = {
   async sendMessage(turn) {
     const file = await executable("codex");
     await requireSubscription(file, turn.workspace.directory, turn.signal);
-    return turn.response.parse(await codexSession(file, turn));
+    return codexSession(file, turn);
   },
   shutdown: shutdownCodex,
   async signIn(signal) {

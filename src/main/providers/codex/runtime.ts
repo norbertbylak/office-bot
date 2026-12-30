@@ -1,6 +1,7 @@
 import { usesProviderTools } from "../../workspace/agent-workspace";
 import { ProviderFailure, type ProviderTurn } from "../contract";
 import { fields, openStream } from "../cli/provider-process";
+import { SessionInput } from "../cli/session-input";
 import { RuntimePool } from "../cli/runtime-pool";
 import { codexPermissions } from "./permissions";
 import { codexRpc, UnresponsiveServer } from "./rpc";
@@ -16,15 +17,21 @@ class CodexServer {
   readonly rpc: ReturnType<typeof codexRpc>;
   private readonly ready: Promise<void>;
   private retiring = false;
-  private readonly threads = new Set<string>();
+  private readonly threads = new Map<string, SessionInput>();
   private readonly active = new Set<string>();
 
   constructor(file: string, directory: string, args: string[]) {
     const stream = openStream(file, args, directory);
     this.rpc = codexRpc(stream, ({ method, params }) => {
-      const { threadId, rateLimits } = fields(params);
+      const { threadId, rateLimits, item } = fields(params);
       if (method === "account/rateLimits/updated")
         publishUsage(fields(rateLimits));
+      if (
+        typeof threadId === "string" &&
+        (method === "thread/compacted" ||
+          fields(item).type === "contextCompaction")
+      )
+        this.threads.get(threadId)?.reset();
       if (method === "thread/closed" && typeof threadId === "string")
         this.forget(threadId);
     });
@@ -39,7 +46,7 @@ class CodexServer {
   }
 
   close() {
-    for (const id of this.threads) this.forget(id);
+    for (const id of this.threads.keys()) this.forget(id);
     this.rpc.close();
   }
 
@@ -81,12 +88,13 @@ class CodexServer {
     );
     if (this.active.has(id)) throw new Error("Codex thread in use");
     this.active.add(id);
+    const input = this.threads.get(id) ?? new SessionInput();
     try {
       // Capture durable IDs before cancellation or a failed first turn.
       if (!ephemeral) {
         owners.set(id, this);
         this.threads.delete(id);
-        this.threads.add(id);
+        this.threads.set(id, input);
         if (!turn.sessionId) turn.onNewThread?.(id);
       }
       turn.signal.throwIfAborted();
@@ -95,11 +103,14 @@ class CodexServer {
         kind: turn.sessionId ? "resume" : "session",
         detail: "",
       });
-      const result = await runTurn(this.rpc, turn, id);
+      const result = turn.response.parse(
+        await runTurn(this.rpc, input.prepare(turn), id),
+      );
       if (!ephemeral && !turn.sessionId && !turn.onNewThread)
         await groupNewThread(this.rpc.request, id);
       return result;
     } catch (error) {
+      input.reset();
       // The server might still be working on an unacknowledged request.
       // Let unrelated turns finish, then discard the transport.
       if (error instanceof UnresponsiveServer) this.retire();
@@ -109,7 +120,9 @@ class CodexServer {
       if (ephemeral) await this.unload(id);
       if (this.retiring && !this.active.size) this.close();
       if (this.threads.size > 8) {
-        const idle = [...this.threads].find((key) => !this.active.has(key));
+        const idle = [...this.threads.keys()].find(
+          (key) => !this.active.has(key),
+        );
         if (idle) void this.unload(idle);
       }
     }

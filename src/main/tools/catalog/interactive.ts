@@ -31,7 +31,7 @@ export const workflow = z.strictObject({
 
 export const requestAccess = tool(
   "request_access",
-  "Ask the user to grant permanent access to this project.",
+  "Only for an explicit permanent project access request. Requires user confirmation. Never grant computer access.",
   {
     agentId: text,
     level: z.enum(["read", "write"]),

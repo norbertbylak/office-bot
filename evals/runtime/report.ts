@@ -27,6 +27,18 @@ function conversation(turn: Trial["turns"][number]) {
     <p>${text(turn.text)}</p><p>${text(turn.reply)}</p>${files ?? ""}</article>`;
 }
 
+function usage(summary: Trial["summary"]) {
+  const { first, continuation, measuredCalls } = summary.tokens;
+  if (!measuredCalls) return "<p>Token usage unavailable</p>";
+  const row = (name: string, counts: typeof first) =>
+    `<p>${name} · ${counts.modelCalls} model calls · ${counts.uncached} uncached input · ${counts.cached} cached input · ${counts.output} output</p>`;
+  return (
+    `<p>Token usage reported for ${measuredCalls} of ${summary.calls} CLI calls</p>` +
+    row("Session starts", first) +
+    row("Continuations", continuation)
+  );
+}
+
 export function trialRow(result: Trial, round: number) {
   const { summary, turns, checkpoints } = result;
   const { scenario, status, reason, ms, calls, consultations, interventions } =
@@ -48,6 +60,7 @@ export function trialRow(result: Trial, round: number) {
       ${reason ? `<pre class="${status}">${text(reason)}</pre>` : ""}
       ${summary.retries ? `<p>CLI retries: ${summary.retries} · Rate limits: ${summary.rateLimits}</p>` : ""}
       <p>CLI input · ${summary.promptBytes} prompt bytes · ${summary.schemaBytes} schema bytes</p>
+      ${usage(summary)}
       <ol>${timeline}</ol>
       <details><summary>Conversation &amp; files</summary>${turns.map(conversation).join("")}</details>
       <a href="./${round}-${scenario}.json">Full trace ↗</a>

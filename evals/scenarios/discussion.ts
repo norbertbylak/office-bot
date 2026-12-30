@@ -79,5 +79,7 @@ export async function discussion(office: EvalOffice) {
     "startup.log",
   ]);
   assert.deepEqual(office.files("pm"), []);
+  assert.deepEqual(await office.sharedPaths(), [], "Unexpected shared copy");
+  assert.equal(ticket().files?.length ?? 0, 0, "Unexpected ticket attachment");
   assert.deepEqual([...office.work.queuedJobs()], []);
 }

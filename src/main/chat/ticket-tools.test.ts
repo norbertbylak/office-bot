@@ -204,10 +204,14 @@ it("rolls back both ticket edits and goal creation when the last goal is invalid
   expect(work.tickets.goals()).toEqual([]);
 });
 
-it("finds tickets by goal without revealing another project's matches", async () => {
+it("shows the same goal and dependency status in the index, search and read until the blocker closes", async () => {
   const { work, provider, request, chat, idle, store } = fixture();
   store.addProject(address, "/hidden", "write", false);
-  work.change({ type: "ticket", draft, newGoal: "Public beta" });
+  work.change({
+    type: "ticket",
+    draft: { ...task, agentId: "me", dependsOn: [1] },
+    newGoal: "Public beta",
+  });
   work.change({
     type: "ticket",
     draft: {
@@ -218,9 +222,12 @@ it("finds tickets by goal without revealing another project's matches", async ()
     },
   });
   provider
-    .mockResolvedValueOnce({
-      reply: "Searching",
-      tool: { name: "search_tickets", query: "BETA", offset: 0 },
+    .mockImplementationOnce(({ bind }) => {
+      bind("board");
+      return Promise.resolve({
+        reply: "Searching",
+        tool: { name: "search_tickets" as const, query: "BETA", offset: 0 },
+      });
     })
     .mockResolvedValueOnce({
       reply: "Reading",
@@ -229,12 +236,31 @@ it("finds tickets by goal without revealing another project's matches", async ()
     .mockResolvedValueOnce({ reply: "Found one ticket." });
   chat.sendMessage(request);
   await idle();
-  expect(provider).toHaveBeenCalledTimes(3);
-  for (const [turn] of provider.mock.calls.slice(1)) {
-    expect(turn.prompt).toContain("Public beta");
-    expect(turn.prompt).toContain("TASK-2");
+
+  const context = (index: number): unknown =>
+    JSON.parse(provider.mock.calls[index]![0].prompt.split("\n").at(-1)!);
+  const waiting = { key: "TASK-2", goal: "Public beta", status: "waiting" };
+  expect(context(0)).toMatchObject({
+    work: { ticketCount: 2, ticketIndex: [waiting, { key: "TASK-1" }] },
+  });
+  expect(context(1)).toMatchObject({
+    toolResults: [{ result: { items: [waiting] } }],
+  });
+  expect(context(2)).toMatchObject({ toolResults: [{ result: [waiting] }] });
+  for (const [turn] of provider.mock.calls)
     expect(turn.prompt).not.toContain("Private issue");
-  }
+
+  expect(work.tickets.get(2).status).toBe("todo");
+  work.change({
+    type: "ticket",
+    current: work.tickets.get(1),
+    draft: { ...draft, status: "done" },
+  });
+  chat.sendMessage({ ...request, id: "after", text: "What is ready now?" });
+  await idle();
+  expect(context(3)).toMatchObject({
+    work: { ticketIndex: [{ ...waiting, status: "todo" }, { status: "done" }] },
+  });
 });
 
 it("loads omitted descriptions once and keeps the original revision across the extra call", async () => {

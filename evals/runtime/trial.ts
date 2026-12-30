@@ -103,6 +103,7 @@ export async function trial({ scenario, provider, send, signal }: Options) {
       calls: office.calls,
       promptBytes: office.promptBytes,
       schemaBytes: office.schemaBytes,
+      tokens: office.tokens,
       retries: retries.length,
       rateLimits: retries.filter((step) => step.kind === "rateLimitRetry")
         .length,

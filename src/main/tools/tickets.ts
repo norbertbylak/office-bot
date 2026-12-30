@@ -1,23 +1,8 @@
-import {
-  visibleInProject,
-  ticketLocked,
-  type Ticket,
-} from "#shared/work/tickets";
+import { visibleInProject, ticketLocked } from "#shared/work/tickets";
+import { ticketSummary } from "./ticket-summary";
 import { attachDeliverables } from "./deliverables";
 import { selectTickets, TicketConflict } from "../work/tickets/ticket-changes";
 import { page, type Operation, type Session } from "./session";
-
-function summary(ticket: Ticket) {
-  const { id, title, agentId, status, dependsOn } = ticket;
-  return {
-    key: "TASK-" + id,
-    title,
-    agentId,
-    status,
-    dependsOn,
-    locked: ticketLocked(ticket),
-  };
-}
 
 type TicketOperation = Operation<
   | "search_tickets"
@@ -34,36 +19,27 @@ export async function ticketTool(tool: TicketOperation, session: Session) {
   const { work } = store;
   if (tool.name === "search_tickets") {
     const query = tool.query.trim().toLowerCase();
-    const goals = new Map(
-      work.tickets.goals().map(({ id, name }) => [id, name]),
-    );
-    const found = work.tickets.list().filter((ticket) => {
+    const tickets = work.tickets.list();
+    const summary = ticketSummary(work.tickets, tickets);
+    const found = tickets.filter((ticket) => {
       if (!visibleInProject(ticket, request.project)) return false;
-      const fields = [
-        "TASK-" + ticket.id,
-        ticket.title,
-        ticket.description,
-        ticket.status,
-        (ticket.goalId && goals.get(ticket.goalId)) || "",
-      ];
-      return fields.some((field) => field.toLowerCase().includes(query));
+      const { key, title, status, goal } = summary(ticket);
+      return [key, title, ticket.description, status, goal ?? ""].some(
+        (field) => field.toLowerCase().includes(query),
+      );
     });
     const result = page(found, tool.offset);
     const items = result.items.map((ticket) => {
       const key = "TASK-" + ticket.id;
       if (!selection.has(key)) selection.set(key, ticket);
-      const selected = selection.get(key)!;
-      return {
-        ...summary(selected),
-        goal: selected.goalId ? goals.get(selected.goalId) : undefined,
-      };
+      return summary(selection.get(key)!);
     });
     return { ...result, items };
   }
+  const summary = ticketSummary(work.tickets);
   if (tool.name === "read_tickets")
     return selectTickets(selection, tool.keys).map((ticket) => ({
       ...summary(ticket),
-      goal: ticket.goalId ? work.tickets.goalName(ticket.goalId) : undefined,
       description: ticket.description,
       activity: ticket.activity?.slice(-10),
       files: ticket.files,

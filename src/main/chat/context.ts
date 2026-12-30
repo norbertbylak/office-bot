@@ -1,5 +1,7 @@
 import { skills, toolsForSkills, type SkillTool } from "#shared/office/skills";
 import { recommendations, specialists } from "#shared/office/specialists";
+import { ticketSummary } from "../tools/ticket-summary";
+import { supportsToolLoop } from "../tools/registry";
 import { canUseFlow } from "../tools/projects";
 import { basename } from "node:path";
 import { defaultProvider, type Provider } from "#shared/chat/providers";
@@ -16,11 +18,10 @@ import {
   type Locations,
 } from "#shared/workspace/locations";
 import { ownerGuidance } from "#shared/work/guidance";
-import { sameProject, displayTickets } from "#shared/work/dependencies";
+import { sameProject } from "#shared/work/dependencies";
 import {
   ticketLimits,
   visibleInProject,
-  ticketLocked,
   type Ticket,
 } from "#shared/work/tickets";
 import type { WorkspaceStore } from "../db/workspace-store";
@@ -31,31 +32,8 @@ import {
 } from "../workspace/agent-workspace";
 import { imageMediaType } from "../workspace/image-media-type";
 import { storedFilePath } from "../workspace/chat-files";
-import { renderPrompt, type PromptMode } from "./prompts/render";
-
-function ticketSummary({ id, title, status, agentId, dependsOn }: Ticket) {
-  return {
-    key: "TASK-" + id,
-    title,
-    status,
-    agentId,
-    dependsOn: dependsOn?.length ? dependsOn : undefined,
-  };
-}
-
-function ticketUpdates(ticket: Ticket) {
-  return {
-    ...ticketSummary(ticket),
-    lastUpdate: ticket.note,
-    reportState: ticket.report?.state,
-    reportFailure:
-      ticket.report?.state === "failed" ? ticket.report.reason : undefined,
-    report:
-      ticket.report?.state === "sent"
-        ? ticket.report.text.slice(0, 2000)
-        : undefined,
-  };
-}
+import type { PromptMode } from "./prompts/render";
+import { assignmentPrompt } from "./provider-exchange";
 
 function referencedTickets(
   store: WorkspaceStore,
@@ -71,18 +49,6 @@ function referencedTickets(
   }
   const mentioned = store.work.tickets.mentioned([...references]);
   return [...attached, ...mentioned].filter(visible);
-}
-
-function ticketDetails(ticket: Ticket) {
-  return {
-    ...ticketUpdates(ticket),
-    description: ticket.description,
-    files: ticket.files,
-    creatorId: ticket.creatorId ?? null,
-    activity: ticket.activity,
-    questions: ticket.questions ?? [],
-    locked: ticketLocked(ticket),
-  };
 }
 
 interface SkillInputs {
@@ -188,7 +154,8 @@ function planContext(
   store: WorkspaceStore,
   request: SendRequest,
   selection: Map<string, Ticket>,
-  source?: string | null,
+  source: string | null | undefined,
+  shown: { key: string; description?: string }[],
 ) {
   if (!source) return {};
   const siblings = store.work.tickets
@@ -197,21 +164,36 @@ function planContext(
       (item) => sameProject(item.project, request.project) && !item.approval,
     );
   if (siblings.length < 2) return {};
-  for (const ticket of siblings) selection.set("TASK-" + ticket.id, ticket);
   const guidance = ownerGuidance(siblings).slice(0, 10);
+  const summary = ticketSummary(store.work.tickets, siblings);
+  const listed = new Map(shown.map((item) => [item.key, item]));
   return {
-    planTickets: displayTickets(siblings, (id) =>
-      store.work.tickets.get(id),
-    ).map((ticket) => ({
-      ...ticketSummary(ticket),
-      ...(guidance.length &&
-      ticket.creatorId === request.agentId &&
-      ["todo", "waiting", "backlog"].includes(ticket.status)
-        ? { description: ticket.description }
-        : {}),
-    })),
-    guidance,
+    planTickets: siblings.map((ticket) => {
+      const key = "TASK-" + ticket.id;
+      selection.set(key, ticket);
+      const entry = listed.get(key);
+      const needsDescription =
+        guidance.length > 0 &&
+        ticket.creatorId === request.agentId &&
+        ["todo", "waiting", "backlog"].includes(ticket.status) &&
+        entry?.description === undefined;
+      return {
+        ...(entry ? { key } : summary(ticket)),
+        description: needsDescription ? ticket.description : undefined,
+      };
+    }),
+    guidance: guidance.length ? guidance : undefined,
   };
+}
+
+// Keep timeline authors and dates even when the full result is already in
+// work.inputs or work.result. An edited comment is an independent record.
+function resultActivity(ticket: Ticket, result?: string) {
+  return ticket.activity?.map((entry) =>
+    result && entry.kind === "result" && entry.text === result
+      ? { ...entry, text: undefined, resultOf: "TASK-" + ticket.id }
+      : entry,
+  );
 }
 
 function assignmentContext(
@@ -222,13 +204,15 @@ function assignmentContext(
   provider: Provider,
   job?: Job,
 ) {
+  const tickets = store.work.tickets;
   if (job?.kind === "consultation") {
     const { ticket } = job;
+    const summary = ticketSummary(tickets);
     return {
       mode: job.kind,
       work: {
         consultation: {
-          ...ticketSummary(ticket),
+          ...summary(ticket),
           description: ticket.description,
           activity: ticket.activity,
           questions: ticket.questions,
@@ -238,33 +222,43 @@ function assignmentContext(
     };
   }
   const team = store.office().assignments;
-  const coordinator = officeManager(team).id;
   const assigned = job?.kind === "ticket" ? job : undefined;
   const visible = (ticket: Ticket) =>
     visibleInProject(ticket, request.project) ||
     ticket.id === assigned?.ticket.id ||
     Boolean(assigned?.inputs?.some((input) => input.id === ticket.id));
-  const tickets = store.work.tickets;
-  // Reports cannot page through the board. Interactive tools can find older tickets.
-  const limit = job?.kind === "report" ? 100 : ticketLimits.proposals;
-  const { items, count } = tickets.index(request.project, limit);
-  const lookup = (id: number) => tickets.get(id);
-  const indexed = displayTickets(items, lookup);
+  const mode: PromptMode =
+    job?.kind ??
+    (officeManager(team).id === request.agentId ? "manager" : "chat");
+  // Keep the original revisions for tool calls even when the worker only
+  // needs its own plan and references in the prompt.
+  const index = supportsToolLoop(mode)
+    ? tickets.index(request.project, ticketLimits.proposals)
+    : undefined;
+  const summary = ticketSummary(tickets, index?.items);
   if (job?.kind === "report") {
     const { ticket } = job;
+    const plan = ticket.followUpOf
+      ? undefined
+      : tickets.index(request.project, 100).items.map(summary);
+    const text = store.conversations.ticketOutput(ticket);
+    const result = {
+      ...summary(ticket),
+      description: ticket.description,
+      activity: resultActivity(ticket, text),
+      text,
+    };
     return {
       mode: job.kind,
       work: {
         roster: roster(team, locations, request.project),
-        ...planContext(store, request, selection, ticket.source),
-        result: {
-          ...ticketSummary(ticket),
-          description: ticket.description,
-          activity: ticket.activity,
-          text: store.conversations.ticketOutput(ticket),
-        },
+        ...planContext(store, request, selection, ticket.source, [
+          ...(plan ?? []),
+          result,
+        ]),
+        result,
         planning: store.conversations.planningContext(ticket.source, request),
-        plan: indexed.map(ticketSummary),
+        plan,
         canPlan: !ticket.followUpOf,
       },
     };
@@ -281,31 +275,66 @@ function assignmentContext(
       : request,
     visible,
   );
-  const details = displayTickets(referenced, lookup).map((ticket) => {
-    const detail = ticketDetails(ticket);
+  function ticketUpdates(ticket: Ticket) {
+    return {
+      ...summary(ticket),
+      reportState: ticket.report?.state,
+      reportFailure:
+        ticket.report?.state === "failed" ? ticket.report.reason : undefined,
+      report:
+        ticket.report?.state === "sent"
+          ? ticket.report.text.slice(0, 2000)
+          : undefined,
+    };
+  }
+
+  const inputs = assigned?.inputs?.filter(visible).map((ticket) => ({
+    ...(referenced.some(({ id }) => id === ticket.id)
+      ? { key: "TASK-" + ticket.id }
+      : summary(ticket)),
+    id: ticket.id,
+    result: store.conversations.ticketOutput(ticket),
+  }));
+  const details = referenced.map((ticket) => {
+    const result = inputs?.find(({ id }) => id === ticket.id)?.result;
     const message =
       assigned?.ticket.id === ticket.id ? assigned.message : undefined;
-    if (assigned)
-      detail.activity = ticket.activity?.filter(
-        (entry) => entry.kind !== "queued" && entry.at !== message?.at,
-      );
+    const activity = assigned
+      ? resultActivity(ticket, result)?.filter(
+          (entry) => entry.kind !== "queued" && entry.at !== message?.at,
+        )
+      : ticket.activity;
     return {
-      ...detail,
-      goal: ticket.goalId ? tickets.goalName(ticket.goalId) : undefined,
+      ...ticketUpdates(ticket),
+      lastUpdate:
+        result === ticket.note ||
+        activity?.some((entry) => entry.text === ticket.note)
+          ? undefined
+          : ticket.note || undefined,
+      description: ticket.description,
+      files: ticket.files?.length ? ticket.files : undefined,
+      creatorId: ticket.creatorId ?? null,
+      activity: activity?.length ? activity : undefined,
+      questions: ticket.questions?.length ? ticket.questions : undefined,
     };
   });
-  for (const ticket of [...items, ...referenced])
+
+  const step =
+    job && "run" in job
+      ? {
+          workflowState: job.run.pendingState ?? job.flow.state,
+          previousOutput: previousOutput(job),
+        }
+      : undefined;
+  if (job?.kind === "approval" || job?.kind === "revision")
+    return { mode: job.kind, work: { ...step, details } };
+
+  for (const ticket of [...(index?.items ?? []), ...referenced])
     selection.set("TASK-" + ticket.id, ticket);
-  // Full text is available through explicit references and read_tickets.
-  const ticketIndex = indexed.map((ticket) => ({
-    ...ticketSummary(ticket),
-    locked: ticketLocked(ticket),
-  }));
-  const manager = !job && coordinator === request.agentId;
+  const ticketIndex = assigned ? undefined : index?.items.map(summary);
   const flows = store.work.flows
     .list()
     .filter((flow) => canUseFlow(flow, locations, request.agentId));
-  const mode: PromptMode = job?.kind ?? (manager ? "manager" : "chat");
   return {
     mode,
     flows,
@@ -322,6 +351,7 @@ function assignmentContext(
           (!job && referenced.length === 0
             ? tickets.latestPlan(request.thread, request.project)
             : undefined),
+        [...(ticketIndex ?? []), ...(inputs ?? []), ...details],
       ),
       recovery: resumeContext(store, request, assigned),
       statuses: store.work.statuses(),
@@ -331,34 +361,37 @@ function assignmentContext(
         : tickets
             .recentResults(request.thread, request.project, provider)
             .filter(visible)
-            .map(ticketUpdates),
-      ticketCount: count,
-      details,
-      inputs:
-        job?.kind === "ticket" && job.inputs?.length
-          ? job.inputs.filter(visible).map((ticket) => ({
-              ...ticketSummary(ticket),
-              id: ticket.id,
-              result: store.conversations.ticketOutput(ticket),
-            }))
-          : undefined,
-      workflows: flows.map(
-        ({ id, name, schedule, minutes, time, next, steps, needsReview }) => ({
-          needsReview,
-          id,
-          name,
-          schedule,
-          minutes,
-          time,
-          next,
-          stepCount: steps.length,
-        }),
-      ),
-      workflowState:
-        job && "run" in job
-          ? (job.run.pendingState ?? job.flow.state)
-          : undefined,
-      previousOutput: job && "run" in job ? previousOutput(job) : undefined,
+            .map((ticket) => ({
+              ...ticketUpdates(ticket),
+              lastUpdate: ticket.note || undefined,
+            })),
+      ticketCount: assigned ? undefined : index?.count,
+      details: details.length ? details : undefined,
+      inputs: inputs?.length ? inputs : undefined,
+      workflows: flows.length
+        ? flows.map(
+            ({
+              id,
+              name,
+              schedule,
+              minutes,
+              time,
+              next,
+              steps,
+              needsReview,
+            }) => ({
+              needsReview,
+              id,
+              name,
+              schedule,
+              minutes,
+              time,
+              next,
+              stepCount: steps.length,
+            }),
+          )
+        : undefined,
+      ...step,
     },
   };
 }
@@ -431,40 +464,51 @@ export function prepareTurn(
       const projectFiles = locations.projects.includes(request.project);
       const providerTools = usesProviderTools(workspace);
 
-      return renderPrompt(mode, {
-        cli: { provider, providerTools },
-        name,
-        jobTitle,
-        instructions: instructions || undefined,
+      return assignmentPrompt(
+        mode,
+        {
+          cli: { provider, providerTools },
+          name,
+          jobTitle,
+          instructions: instructions || undefined,
+          sharedDirectory: workspace.sharedDirectory,
+          projectFiles,
+          skills: skillContext(agent, {
+            providerTools,
+            project: projectFiles,
+            files: attachedFiles.length > 0,
+            images: images.length > 0,
+          }),
+          worktree: workspace.worktree?.branch,
+          readOnly: Boolean(workspace.readOnly),
+        },
         work,
-        toolResults,
-        retry,
-        sharedDirectory: workspace.sharedDirectory,
-        projectFiles,
-        skills: skillContext(agent, {
-          providerTools,
-          project: projectFiles,
-          files: attachedFiles.length > 0,
-          images: images.length > 0,
-        }),
-        worktree: workspace.worktree?.branch,
-        readOnly: Boolean(workspace.readOnly),
-        previousActions: !job
-          ? store.conversations.interruptedActions(request)
-          : undefined,
-        previousOfficeResult: after
-          ? store.conversations.officeResult(request.thread, after)
-          : undefined,
         memories,
-        attachedFiles: attachedFiles.length ? attachedFiles : undefined,
-        earlierFiles:
-          history.length && earlierFiles.length ? earlierFiles : undefined,
-        conversationHandoff: history.length ? history : undefined,
-        user:
-          job && "ticket" in job
-            ? (job.message?.text ?? `TASK-${job.ticket.id}`)
-            : request.text,
-      });
+        {
+          toolResults,
+          retry,
+          previousActions: !job
+            ? store.conversations.interruptedActions(request)
+            : undefined,
+          previousOfficeResult: after
+            ? store.conversations.officeResult(request.thread, after)
+            : undefined,
+          attachedFiles: attachedFiles.length ? attachedFiles : undefined,
+          earlierFiles:
+            history.length && earlierFiles.length ? earlierFiles : undefined,
+          conversationHandoff: history.length ? history : undefined,
+          user:
+            job && "ticket" in job
+              ? (job.message?.text ?? `TASK-${job.ticket.id}`)
+              : request.text,
+        },
+        {
+          thread: request.thread,
+          agentId: request.agentId,
+          project: request.project,
+          access: locations.policies[request.project],
+        },
+      );
     },
   };
 }

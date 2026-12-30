@@ -30,9 +30,21 @@ Adapters enforce the office policy for each run. External servers can act outsid
 
 ## CLI input per turn
 
-Each new assignment starts with the latest project, roster, relevant memories, attachments and a recent ticket page sized to the edit batch limit. Direct ticket references and the current plan remain available outside that page. Search older work with `search_tickets` and fetch descriptions with `read_tickets`. Reports have no search tool and keep a larger index.
+Chat and regular workflow steps get a recent ticket index and the visible ticket count. Each summary includes the goal when set and shows `waiting` while a prerequisite blocks a queued task. Search and detail tools use the same summary. Office Bot keeps the original revisions internally for conflict detection.
 
-[Provider exchange](../src/main/chat/provider-exchange.ts) sends only the latest Office Bot result and remaining operation count when continuing an assignment in its bound native session. It does not send images again. The structured response format still applies to every call. If the CLI refuses to attach to a missing session before starting, a fresh session receives the full input with all previous results. An ambiguous disconnect stops the turn. New messages and project changes start a new exchange even when the thread is unchanged.
+Ticket workers start with their assignment, plan, inputs and explicit references. The plan uses TASK keys for tickets already described elsewhere in the same request. It includes summaries of missing siblings and any descriptions needed to apply owner corrections. Use `search_tickets` to discover other visible work and `read_tickets` for details. Approvals and revisions omit the board index and office directories. Reports cannot search, so they get a larger index when follow-up planning is allowed.
+
+When a prerequisite is also referenced directly, its details carry the summary and its input carries the result. A matching result entry keeps the author and time and points to the result by TASK key. A distinct or edited comment keeps its text. Stored tickets and the activity timeline are unchanged.
+
+Each loaded CLI conversation keeps only fingerprints of the last profile, work and recalled memories in [session input](../src/main/providers/cli/session-input.ts). A new request always includes the current user message and its attachments. The same live session can omit unchanged sections. Changed work or memories replace their entire section, including removals. A change of agent, mode, project, effective permissions or provider context, a retry, a reported compaction or a cold resume requires full input. These fingerprints never grant access.
+
+[Provider exchange](../src/main/chat/provider-exchange.ts) sends only the latest Office Bot result and remaining operation count during a live tool loop. It refreshes work and memories on the next assignment because tool results can supersede them. After compaction or process eviction within the loop it restores the assignment, all results and the original attachments. The structured response schema applies to every call. Only a rejected attachment before work starts permits a fresh session with permitted history. An ambiguous disconnect stops the turn.
+
+### Reviewing a prompt change
+
+1. Use a disposable workspace and the [CLI fixtures](../tests/fixtures/subscription-cli.mjs). Inspect the serialized request at the process boundary. Check Codex `turn/start` input and `outputSchema`, and Claude Code `stream-json` user content and `--json-schema`. Include attachments, tool results and access restrictions. Keep raw requests local and out of application logs.
+2. Try a representative task without the proposed text or data. Check the user-visible result, tool calls and a relevant failure case. Prefer the existing schema, application validation or a scoped lookup when they already supply the needed information. Keep authorization checks in code.
+3. Compare equivalent assignments using [prompt bytes, schema bytes and model usage](../evals/README.md#measuring-the-cli-input). Check a fresh request and any affected continuation or recovery. Report simulated and live runs separately. A smaller prompt that forces another tool round trip may cost more.
 
 ## Questions in chat
 
@@ -81,7 +93,7 @@ In earlier trials with Codex CLI 0.177.1, the next attempt after HTTP 429 could 
 
 ## Extending prompts
 
-Markdown ships with the application. Edit the appropriate section and verify its entry in `sections`. Shared rules belong in `agent.md`. Templates accept only numeric limits such as `{{title}}`. The renderer of the prompt appends JSON context after substitution, leaving user text untouched. For ticket work, `user` contains the latest directed message or the ticket key. Its description and questions appear in `work.details` or `work.consultation`. History retains the full assignment during recovery.
+Markdown ships with the application. Edit the appropriate section and verify its entry in `sections`. Shared rules belong in `agent.md`. File access rules belong in `workspace.md`. Only runs with native integrations enabled receive `provider.md`. Templates accept only numeric limits such as `{{title}}`. The renderer of the prompt appends JSON context after substitution, leaving user text untouched. For ticket work, `user` contains the latest directed message or the ticket key. Its description and questions appear in `work.details` or `work.consultation`. History retains the full assignment during recovery.
 
 Define each tool’s arguments and usage in the [catalog](../src/main/tools/catalog/). Keep cross-tool policies and task instructions in Markdown. The mode selects both Markdown sections and a response format in `answerFormats`. Both CLIs receive a schema generated from that mode’s Zod validator. Ticket consultations allow only a reply and an escalation decision. Any agent in chat can use `workflow`. Delegation to the manager is for hiring only. Chat, ticket and regular workflow turns share the collaboration tools in the registry. They can consult peers, inspect shared files, search guidance and memory, read workflows and edit the board. Only interactive chats manage the office. The app verifies the current assignment before saving. The [command coverage test](../src/main/tools/coverage.test.ts) requires each new UI command to map to a tool or a human decision. Test both valid responses and rejection of fields from other modes.
 

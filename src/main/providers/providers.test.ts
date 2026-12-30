@@ -216,8 +216,9 @@ cli.each(["codex", "claude"] as const)(
       reply: "Session reply",
     });
     const id = bind.mock.calls[0]![0];
+    const followUp = 'Check the current folder.\n{"user":"line two"}';
     await expect(
-      send("hello", { ...options, sessionId: id }),
+      send(followUp, { ...options, sessionId: id }),
     ).resolves.toMatchObject({
       reply: "Session reply",
     });
@@ -242,6 +243,7 @@ cli.each(["codex", "claude"] as const)(
       });
       expect(logged).toMatchObject({
         params: {
+          input: [{ type: "text", text: followUp }],
           outputSchema: answerFormats.chat.schema,
           threadId: id,
           model: model.id,
@@ -261,6 +263,9 @@ cli.each(["codex", "claude"] as const)(
         detail: "Checked the project instructions.",
       });
     } else {
+      expect(logged.input).toMatchObject({
+        message: { content: [{ type: "text", text: followUp }] },
+      });
       const { args } = logged;
       expect(JSON.parse(args[args.indexOf("--json-schema") + 1]!)).toEqual(
         answerFormats.chat.schema,
@@ -276,6 +281,52 @@ cli.each(["codex", "claude"] as const)(
         kind: "tool",
         detail: "Bash",
       });
+    }
+  },
+);
+
+cli.each(["codex", "claude"] as const)(
+  "restores full input after %s compaction and counts a repeated usage event once",
+  async (provider) => {
+    const { dir, send } = fixture(provider);
+    const bind = vi.fn<ProviderTurn["bind"]>();
+    const onTokens = vi.fn();
+    const onInput = vi.fn();
+    const options = {
+      bind,
+      onInput,
+      onTokens,
+      sessionInput(previous) {
+        return {
+          snapshot: { profile: "agent", work: "board", memories: "facts" },
+          prompt: previous ? "compact probe" : "full request",
+          images: [],
+        };
+      },
+    } satisfies Partial<ProviderTurn>;
+    await send("full request", options);
+    const sessionId = bind.mock.calls[0]![0];
+    await send("full request", { ...options, sessionId });
+    await send("full request", { ...options, sessionId });
+    expect(onTokens).toHaveBeenCalledExactlyOnceWith({
+      uncached: 30,
+      cached: 70,
+      output: 12,
+    });
+    expect(onInput.mock.calls.flat()).toEqual([12, 13, 12]);
+    const rows = requests(dir);
+    expect(rows).toHaveLength(3);
+    for (const [index, text] of [
+      "full request",
+      "compact probe",
+      "full request",
+    ].entries()) {
+      if (provider === "codex")
+        expect(rows[index]).toMatchObject({ params: { input: [{ text }] } });
+      else
+        expect(rows[index]).toMatchObject({
+          input: { message: { content: [{ text }] } },
+        });
     }
   },
 );
