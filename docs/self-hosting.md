@@ -53,6 +53,8 @@ Build the [Expo development client](https://docs.expo.dev/develop/development-bu
 3. **Chats** lets you select an agent, send a message or file, follow a reply and stop it. **Tickets** prioritizes pending questions. Create, edit, assign, start, pause, comment and respond to a specific result. A provider permission request still requires desktop. A phone can trigger real changes through the office's agents.
 4. Tap the office header to add or switch offices. A phone grant applies to a single office. Each upload is limited to 6 MiB over the remote connection. Draft text is kept in memory during editing. Do not rely on unsent edits surviving navigation or restart. Commands are never queued for automatic delivery while offline.
 
+![Devices in an example office after pairing a phone on a loopback test host](media/remote-devices.png)
+
 Optional ticket notifications need a development or production build configured with your Expo project and [push credentials](https://docs.expo.dev/push-notifications/push-notifications-setup/). No credentials ship with the project. Enabling notifications sends a device token, generic alert and routing IDs to the [Expo push service](https://docs.expo.dev/push-notifications/sending-notifications/). Opening an alert fetches the ticket with the current grant. Delivery is best effort. Check Tickets for pending work.
 
 ## Run as a service
