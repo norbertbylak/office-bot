@@ -29,6 +29,8 @@ export interface ProviderTurn {
   model?: ModelSelection | undefined;
   sessionId?: string | undefined;
   bind: (id: string) => void;
+  // Take over sidebar organization for new persistent Codex threads.
+  onNewThread?: (id: string) => void;
   // Current reply text replaces the previous preview for this turn.
   onReply?: ((reply: string) => void) | undefined;
   progress?: (phase: "working" | "retrying") => void;

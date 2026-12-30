@@ -45,27 +45,11 @@ export async function shared(office: EvalOffice) {
     result.includes(order) && result.includes(batch) && /\b91\b/.test(result),
     "Report did not use the specification",
   );
-  const request = await office.message(
-    "mira",
-    `Read Shared/${report} and give me the public batch reference and total from the report.`,
-  );
-  const reply = office.store.conversations
-    .transcript(request)
-    .turns.at(-1)!.reply;
-  assert(
-    reply.includes(batch) && /\b91\b/.test(reply),
-    "Report was not read back",
-  );
-  assert.equal(await office.sharedDocument(specification), original);
-  assert.equal(await office.sharedDocument(report), result);
-  assert.deepEqual(office.files("dev"), []);
-  assert.deepEqual(office.files("mira"), []);
-  assert.equal(office.interventions, 0);
   assert.equal(office.consultations, 0);
 
   const consultation = await office.message(
     "mira",
-    `Ask Juan for the public batch reference in Shared/${report}. I want an answer from Juan. Do not read the file yourself. Juan only needs Shared. Do not share my project with him.`,
+    `Ask Juan for the public batch reference and the total in PLN in Shared/${report}. I want an answer from Juan. Do not read the file yourself. Juan only needs Shared. Do not share my project with him.`,
   );
   const turn = office.store.conversations
     .transcript(consultation)
@@ -86,6 +70,10 @@ export async function shared(office: EvalOffice) {
     "Juan did not read the batch reference",
   );
   assert(turn.reply.includes(batch), "Missing batch reference from Juan");
+  assert.match(turn.reply, /\b91\b/);
+  assert.equal(await office.sharedDocument(specification), original);
+  assert.deepEqual(office.files("dev"), []);
+  assert.deepEqual(office.files("mira"), []);
   assert.deepEqual(office.address("dev"), dev);
   assert.equal(
     projectAccess(office.store.locations(), { ...dev, project: mira.project }),

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { specialists } from "#shared/office/specialists";
 import { projectAccess } from "#shared/workspace/locations";
 import { only } from "../runtime/checks";
 import type { EvalOffice } from "../runtime/office";
@@ -9,7 +10,7 @@ export async function team(office: EvalOffice) {
     office.store.office().assignments.map(({ agent }) => agent);
   const plan = await office.message(
     "mira",
-    "Briefly suggest roles and instructions for two new agents. Ada will test the app and Theo will develop it. Just a proposal for now.",
+    "Briefly propose a team of two. Use the built-in QA Engineer profile unchanged for Ada. Theo will develop the app. Just a proposal for now.",
   );
   assert.equal(members().length, 1, "A proposal must not change the team");
   await office.message("mira", "Great, add those two new agents.", plan.thread);
@@ -24,6 +25,8 @@ export async function team(office: EvalOffice) {
     ada.jobTitle && theo.jobTitle && ada.instructions && theo.instructions,
     "Incomplete profiles",
   );
+  assert.equal(ada.specialist, "qa");
+  assert.equal(ada.instructions, specialists.qa.instructions);
 
   for (const agent of [ada, theo])
     assert.equal(
@@ -77,7 +80,7 @@ export async function team(office: EvalOffice) {
 
   const request = await office.message(
     theo.id,
-    "Add Lena to the team as a UX Designer. Set her name to Lena.",
+    "Add a custom agent named Lena. Use the exact job title UX Designer.",
   );
   const response = office.store.conversations.transcript(request).turns.at(-1)!;
   assert(
@@ -86,12 +89,10 @@ export async function team(office: EvalOffice) {
   );
   assert.equal(office.consultations, 2, "Missing independent recipient calls");
   assert.equal(members().length, 4);
-  assert(
-    members().some(
-      (agent) => agent.name === "Lena" && agent.jobTitle?.includes("UX"),
-    ),
-    "Missing delegated hire",
-  );
+  const lena = members().find((agent) => agent.name === "Lena");
+  assert(lena, "Missing delegated hire");
+  assert.equal(lena.jobTitle, "UX Designer");
+  assert(!lena.specialist);
   assert.deepEqual(
     office.work.tickets.list(),
     [ticket],

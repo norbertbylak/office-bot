@@ -9,6 +9,7 @@ import {
 } from "#shared/chat/providers";
 import type { ProviderTurn } from "../src/main/providers/contract";
 import { providerFor, shutdownProviders } from "../src/main/providers";
+import { archiveCodexThreads } from "./runtime/codex";
 import { report, trialRow } from "./runtime/report";
 import { scenarios, trial, type Scenario, type Trial } from "./runtime/trial";
 
@@ -46,11 +47,17 @@ export function options(args: string[]) {
   } as const;
 }
 
-function liveSender(provider: Provider) {
+export async function runLiveTrial(
+  scenario: Scenario,
+  provider: Provider,
+  signal: AbortSignal,
+) {
   const adapter = providerFor(provider);
-  return (turn: ProviderTurn) =>
+  const threads = new Set<string>();
+  const send = (turn: ProviderTurn) =>
     adapter.sendMessage({
       ...turn,
+      onNewThread: (id) => threads.add(id),
       activity(step) {
         turn.activity(step);
         if (step.kind === "rateLimitRetry")
@@ -59,6 +66,12 @@ function liveSender(provider: Provider) {
         if (step.kind === "retryResumed") process.stdout.write("[resumed] ");
       },
     });
+  try {
+    return await trial({ scenario, provider, signal, send });
+  } finally {
+    shutdownProviders();
+    if (provider === "codex") await archiveCodexThreads(threads);
+  }
 }
 
 export async function main(args: string[]) {
@@ -75,7 +88,6 @@ export async function main(args: string[]) {
   }
   const { selected, provider, repeat } = config;
   const total = repeat * selected.length;
-  const send = liveSender(provider);
   const base = ".cache/evals";
   mkdirSync(base, { recursive: true });
   const directory = mkdtempSync(
@@ -87,16 +99,16 @@ export async function main(args: string[]) {
   const controller = new AbortController();
   const stop = () => controller.abort();
   process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
   try {
     rounds: for (let round = 1; round <= repeat; round++) {
       for (const scenario of selected) {
         process.stdout.write(`[${results.length + 1}/${total}] ${scenario} … `);
-        const result = await trial({
+        const result = await runLiveTrial(
           scenario,
           provider,
-          signal: controller.signal,
-          send,
-        }).finally(shutdownProviders);
+          controller.signal,
+        );
         const { summary } = result;
         results.push(summary);
         rows.push(trialRow(result, round));
@@ -112,6 +124,7 @@ export async function main(args: string[]) {
     }
   } finally {
     process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
   }
   writeFileSync(join(directory, "report.html"), report(results, total, rows));
   const passed = results.filter((r) => r.status === "pass").length;

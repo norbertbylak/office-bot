@@ -225,7 +225,6 @@ function installCLI() {
       "TASK-8": { reportFolder: true, answer: completed },
       "TASK-9": { reportFolder: true, answer: completed },
       "TASK-10": {
-        delay: 1400,
         pauseOnSecond: true,
         resume: {
           ...completed,
@@ -297,7 +296,7 @@ function installCLI() {
       },
       "TASK-2": { answer: { ...completed, reply: "Saved the report." } },
       "TASK-3": {
-        delay: 5000,
+        waitFor: "dependency-checked",
         answer: { ...completed, reply: "Streaming ready." },
       },
       "TASK-4": {
@@ -307,10 +306,7 @@ function installCLI() {
             "RC-17 · Reopened the conversation after cancelling. `Shared/reports/Checkout.md`",
         },
       },
-      "TASK-6": {
-        delay: 15000,
-        answer: { ...completed, reply: "This result must not be delivered." },
-      },
+      "TASK-6": { hold: true },
       "TASK-5": {
         answer: {
           ...completed,
@@ -413,11 +409,11 @@ function installCLI() {
       },
       "How do we check keyboard navigation?": {
         answer: { reply: criterion },
-        delay: 3200,
+        waitFor: "consultation-checked",
       },
       "What’s the status?": {
         answer: { reply: "The QA report is ready." },
-        delay: 4200,
+        waitFor: "visit-checked",
       },
     }),
   );
@@ -433,8 +429,12 @@ function waitForDialogAnimation(dialog) {
 
 async function verify(page) {
   const button = (name) => page.getByRole("button", { name, exact: true });
-  const capture = (name) =>
-    page.screenshot({ path: join(output, name + ".png") });
+  // Only local reviewers use the gallery. CI still captures failures below.
+  const capture = async (name, { target = page, settle = 0 } = {}) => {
+    if (process.env.GITHUB_ACTIONS === "true") return;
+    if (settle) await page.waitForTimeout(settle);
+    await target.screenshot({ path: join(output, name + ".png") });
+  };
   const send = async (text) => {
     const box = page.getByRole("textbox", { name: "Message your agent…" });
     await box.fill(text);
@@ -550,7 +550,7 @@ async function verify(page) {
   await replyPreview.waitFor();
   await progress.waitFor();
   assert.equal(await activity.getByText("private fixture data").count(), 0);
-  await activity.screenshot({ path: join(output, "live.png") });
+  await capture("live", { target: activity });
   await capture("chat-first-fragment");
   writeFileSync(join(root, "next-fragment"), "");
   await page.getByText(first + fragments[1], { exact: true }).waitFor();
@@ -562,7 +562,7 @@ async function verify(page) {
   await page.getByText(full, { exact: true }).waitFor();
   assert.equal(await replyPreview.count(), 0);
   assert.equal(await progress.isVisible(), false);
-  await activity.screenshot({ path: join(output, "complete.png") });
+  await capture("complete", { target: activity });
   await page.reload();
   await page.getByText(full, { exact: true }).waitFor();
   assert.deepEqual(await replies.allTextContents(), [full]);
@@ -575,10 +575,7 @@ async function verify(page) {
   const reads = activity.locator("summary").filter({ hasText: "Read files" });
   await reads.press("Space");
   await activity.getByText("Notes.md", { exact: true }).waitFor();
-  await activity.screenshot({
-    path: join(output, "expanded.png"),
-    animations: "disabled",
-  });
+  await capture("expanded", { target: activity });
   await capture("chat-activity");
   await history.click();
   assert.equal(await progress.isVisible(), false);
@@ -690,15 +687,14 @@ async function verify(page) {
   assert.equal(await splitter.getAttribute("aria-valuenow"), "70");
   await send(hire);
   await button("Chat with Ada").waitFor();
-  await page.waitForTimeout(600);
-  await capture("04-added");
+  await capture("04-added", { settle: 600 });
   await button("Chat with Theo").click();
   await page.getByText("Chat with Theo", { exact: true }).waitFor();
   await send(question);
   await page.getByText("Asking Mira", { exact: true }).waitFor();
   await button("Theo · Asking Mira").waitFor();
-  await page.waitForTimeout(2300);
-  await capture("05-visit");
+  await capture("05-visit", { settle: 2300 });
+  writeFileSync(join(root, "visit-checked"), "");
   await page.getByText(statusReply, { exact: true }).waitFor();
   await capture("06-answer");
   await page.reload();
@@ -943,8 +939,7 @@ async function verify(page) {
     .getByRole("heading", { name: "Shared/reports/Checkout.md", exact: true })
     .waitFor();
   await page.getByRole("heading", { name: "Checkout review" }).waitFor();
-  await page.waitForTimeout(300);
-  await capture("17-preview");
+  await capture("17-preview", { settle: 300 });
   await splitter.press("Home");
   await search.waitFor({ state: "hidden" });
   await capture("18-compact");
@@ -1203,6 +1198,7 @@ async function verify(page) {
   await choice("Status").getByText("Waiting", { exact: true }).waitFor();
   await capture("24-links");
   await page.keyboard.press("Escape");
+  writeFileSync(join(root, "dependency-checked"), "");
   // A delivery failure must be distinguishable from a failed implementation.
   const plan = page.getByRole("log");
   await plan
@@ -1680,8 +1676,8 @@ async function verify(page) {
   assert.equal(await ticket(11), undefined);
   await send(discuss);
   await page.getByText("Asking Ada", { exact: true }).waitFor();
-  await page.waitForTimeout(1700);
-  await capture("51-consulting");
+  await capture("51-consulting", { settle: 1700 });
+  writeFileSync(join(root, "consultation-checked"), "");
   const prepared = page.getByRole("log").getByRole("button", {
     name: /Simplify the ticket title and description.*TASK-11/,
   });

@@ -1,6 +1,6 @@
 import { mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { privateSpace } from "#shared/workspace/locations";
 import { jobRequest } from "../work/job";
 import { address, flow, setup, task } from "../work/work-fixture";
@@ -38,13 +38,12 @@ function fixture(agentId = "lead") {
     chat.sendMessage(request);
   }
   async function confirm() {
-    await vi.waitFor(() => expect(chat.requests.list()).toHaveLength(1));
-    const [pending] = chat.requests.list();
+    const pending = await office.pending();
     expect(pending).toMatchObject({
       operation: "deleteTickets",
       question: "TASK-1 · Release",
     });
-    return pending!.id;
+    return pending.id;
   }
   return { ...office, request, send, last, confirm, folder };
 }

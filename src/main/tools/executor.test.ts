@@ -63,11 +63,7 @@ function fixture() {
     chat.sendMessage(request);
   }
   const last = () => store.chat(agent, request.thread).turns.at(-1)!;
-  async function pending() {
-    await vi.waitFor(() => expect(chat.requests.list()).toHaveLength(1));
-    return chat.requests.list()[0]!;
-  }
-  return { ...office, request, send, last, pending };
+  return { ...office, request, send, last };
 }
 
 it("allows empty commentary on a real structured tool call, never on a final answer", () => {

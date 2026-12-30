@@ -39,7 +39,7 @@ it("inherits the worker policy without interpreting a ticket description as a co
 it.each(["once", "deny", "stop"] as const)(
   "uses one live request for a manual ticket operation and invalidates it on %s",
   async (action) => {
-    const { store, provider, dispatch, idle, chat, work } = setup();
+    const { store, provider, dispatch, idle, chat, work, pending } = setup();
     store.access.change({
       kind: "execution",
       agentId: "dev",
@@ -55,14 +55,13 @@ it.each(["once", "deny", "stop"] as const)(
       type: "ticket",
       draft: { ...task, description: "Command: " + command },
     });
-    await vi.waitFor(() => expect(chat.requests.list()).toHaveLength(1));
-    const pending = chat.requests.list()[0]!;
-    expect(pending.question.split("\n")[0]).toBe(command);
+    const request = await pending();
+    expect(request.question.split("\n")[0]).toBe(command);
     if (action === "stop")
       dispatch.change({ type: "pauseTicket", current: work.tickets.get(1) });
-    else chat.requests.decide(pending.id, action);
+    else chat.requests.decide(request.id, action);
     await idle();
-    expect(() => chat.requests.decide(pending.id, "once")).toThrow();
+    expect(() => chat.requests.decide(request.id, "once")).toThrow();
     expect(results).toEqual([action === "once" ? "accept" : "decline"]);
     expect(chat.requests.list()).toEqual([]);
     expect(work.tickets.get(1).status).toBe(

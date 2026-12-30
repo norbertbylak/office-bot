@@ -38,6 +38,8 @@ Each new assignment starts with the latest project, roster, relevant memories, a
 
 `ask_agent` is a read operation in the tool loop. The recipient gets a separate read-only session. The caller receives the public answer, name and ID in `toolResults`. Permissions, tools and CLI sessions stay separate. The caller finishes the turn, for example by creating a ticket with the agreed criteria. Each question counts toward the eight-operation limit. A late reply cannot resume a stopped turn.
 
+Codex starts one-off consultation threads with `ephemeral: true` and releases them after the turn. This also covers isolated ticket advice, report delivery, delegated requests and plan repairs that use the consultation workspace. Office Bot keeps the result with the calling chat or ticket and skips saving a native session ID or adding a sidebar entry for the consultation. Regular chats, including read-only chats, keep their resumable sessions. The [evaluation runner](../evals/README.md) separately archives its own persistent Codex threads after each trial.
+
 ## Projects
 
 `agent_locations` stores the agent’s default working folder for chats and tickets. The queue reads it at launch and checks again when recording the start. Before writing or consulting a peer, an agent can call `use_project` once with an unambiguous accessible project name. This changes the folder and CLI session for that thread, leaving the agent default intact. A user selection in the chat changes both. Access to the source ticket remains separate. Workflow steps and document revisions keep their own folders.

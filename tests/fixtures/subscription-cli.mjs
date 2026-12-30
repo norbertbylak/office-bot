@@ -222,6 +222,7 @@ if (args.includes("status")) {
       const scripted = globalThis.structuredClone(
         replies?.[handoffs ? "handoff " + handoffs + " " + key : key],
       );
+      if (scripted?.hold) continue;
       for (const name of scripted?.reads ?? []) {
         emitItem({
           ...readItem,
@@ -421,8 +422,16 @@ if (args.includes("status")) {
           finish();
         };
         void stream();
-      } else if (scripted?.delay) setTimeout(finish, scripted.delay);
-      else if (prompt.includes("UI demo")) setTimeout(finish, 2000);
+      } else if (scripted?.waitFor) {
+        // Keep reading stdin so a stop can interrupt the pending reply.
+        const signal = join(dirname(argv[1]), scripted.waitFor);
+        const resume = () => {
+          if (interrupted.has(turnId)) return;
+          if (existsSync(signal)) finish();
+          else setTimeout(resume, 50);
+        };
+        resume();
+      } else if (prompt.includes("UI demo")) setTimeout(finish, 2000);
       else finish();
     } else send({ id, result: {} });
   }
