@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import { open } from "node:fs/promises";
 import type { DatabaseSync } from "node:sqlite";
-import { saveDraft } from "./drafts";
+import { fileKey, saveDraft } from "./drafts";
 import { constants } from "node:fs";
 import type { Drafts, FileDraftKey } from "#shared/workspace/drafts";
 import type { Revision } from "#shared/work/revision";
@@ -17,10 +17,17 @@ export async function stageTicketFiles(
   draft: Drafts[FileDraftKey],
   paths: string[],
 ) {
-  if (!/^(?:ticket:(?:new|guide|\d+:\d+)|answer:\d+:\d+:\d+)$/.test(key))
-    throw new Error("Invalid ticket draft");
+  return stageUploads(
+    db,
+    key,
+    draft,
+    await readSelection(paths, maxBatchBytes),
+  );
+}
+
+export async function readSelection(paths: string[], limit: number) {
   const selection: { name: string; content: Buffer }[] = [];
-  let remaining = maxBatchBytes;
+  let remaining = limit;
   for (const path of paths) {
     const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
     try {
@@ -45,6 +52,17 @@ export async function stageTicketFiles(
       await handle.close();
     }
   }
+  return selection;
+}
+
+export function stageUploads(
+  db: DatabaseSync,
+  key: FileDraftKey,
+  draft: Drafts[FileDraftKey],
+  selection: { name: string; content: Buffer }[],
+  device?: string,
+) {
+  key = fileKey(key, device);
   return transaction(db, () => {
     const existing = db
       .prepare("SELECT value FROM drafts WHERE key=?")
@@ -73,6 +91,7 @@ export function commitTicketFiles(
   ticket: number,
   current: Revision | undefined,
   selection: { key: string; ids: number[] },
+  device?: string,
 ): TicketFile[] {
   const { key, ids } = selection;
   if (
@@ -81,7 +100,7 @@ export function commitTicketFiles(
       : key !== "ticket:new" && key !== "ticket:guide"
   )
     throw new Error("Wrong ticket draft");
-  return moveDraftFiles(db, ticket, key, ids);
+  return moveDraftFiles(db, ticket, fileKey(key as FileDraftKey, device), ids);
 }
 
 export function moveDraftFiles(

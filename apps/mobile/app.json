@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "Office Bot",
+    "slug": "office-bot",
+    "scheme": "officebot",
+    "version": "0.1.0",
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "icon": "../../src/renderer/public/icon.png",
+    "platforms": ["ios", "android"],
+    "ios": {
+      "bundleIdentifier": "dev.officebot.mobile",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "dev.officebot.mobile",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Scan an invitation from your Office Bot host.",
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-secure-store",
+      "expo-localization",
+      "expo-notifications"
+    ]
+  }
+}

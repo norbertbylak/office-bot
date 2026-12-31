@@ -89,7 +89,10 @@ export function outputQuestion(
   };
 }
 
-export function canAnswer(question: TicketQuestion, reply: TicketReply) {
+export function canAnswer(
+  question: Pick<TicketQuestion, "requestType" | "suggestions" | "isOutput">,
+  reply: TicketReply,
+) {
   const { choice, comment } = reply;
   if (reply.files?.length && question.requestType !== "materials") return false;
   if (question.requestType === "decision")

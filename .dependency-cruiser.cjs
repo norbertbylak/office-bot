@@ -7,6 +7,33 @@ const featureNames = readdirSync("src/renderer/features", {
 module.exports = {
   forbidden: [
     { name: "no-cycles", severity: "error", from: {}, to: { circular: true } },
+    {
+      name: "portable-workspace-client",
+      severity: "error",
+      from: { path: "^(packages/(shared|client)|apps/mobile)/" },
+      to: {
+        path: "(^|/)(electron|apps/server|packages/host|src/(main|renderer|preload))(/|$)",
+        pathNot: "^src/renderer/public/models/pets/portraits/[a-z]+[.]png$",
+      },
+    },
+    {
+      name: "portable-workspace-code",
+      severity: "error",
+      from: { path: "^(packages/(shared|client)|apps/mobile)/" },
+      to: { dependencyTypes: ["core"] },
+    },
+    {
+      name: "headless-host",
+      severity: "error",
+      from: { path: "^(packages/host|apps/server)/" },
+      to: { path: "(^|/)(electron|apps/mobile|src/(renderer|preload))(/|$)" },
+    },
+    {
+      name: "shared-protocol",
+      severity: "error",
+      from: { path: "^packages/shared/" },
+      to: { path: "^(packages/client|apps)/" },
+    },
     ...["main", "preload", "renderer", "shared"].map((layer) => ({
       name: layer + "-boundaries",
       severity: "error",
@@ -101,6 +128,7 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: "node_modules" },
+    exclude: { path: "^apps/mobile/(android|ios|.expo)/" },
     tsConfig: { fileName: "tsconfig.renderer.json" },
     tsPreCompilationDeps: true,
     enhancedResolveOptions: {

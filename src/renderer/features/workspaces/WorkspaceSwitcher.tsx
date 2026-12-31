@@ -1,5 +1,11 @@
+import { ConnectionDialog, readConnection } from "./Connections";
+import { useWorkspaceQuery } from "../../shared/workspace/useWorkspaceQuery";
 import {
   Check,
+  ChevronRight,
+  Laptop,
+  Cloud,
+  CloudOff,
   ChevronsUpDown,
   LoaderCircle,
   Pencil,
@@ -56,7 +62,9 @@ function NameForm({
         </h2>
       </div>
       {!editing && (
-        <p className="text-[13px] leading-5 text-muted">{t("spaces.intro")}</p>
+        <p className="text-[13px] leading-5 text-muted">
+          {directory.remote ?? t("spaces.intro")}
+        </p>
       )}
       <label className="block text-xs text-muted">
         {t("spaces.name")}
@@ -106,11 +114,41 @@ interface WorkspaceSwitcherProps {
   setDirectory: (directory: Directory) => void;
 }
 
+const connectionIndicators = {
+  online: { Icon: Cloud, color: "text-mint" },
+  connecting: { Icon: LoaderCircle, color: "text-muted" },
+  offline: { Icon: CloudOff, color: "text-coral" },
+  denied: { Icon: CloudOff, color: "text-coral" },
+};
+
+function RemoteIndicator({ showState = false }: { showState?: boolean }) {
+  const { t } = useTranslation();
+  const { data } = useWorkspaceQuery("desktop", readConnection);
+  const state = data?.state ?? "connecting";
+  const label = t(`remote.${state}`);
+  const { Icon, color } = connectionIndicators[state];
+
+  return (
+    <span
+      role="status"
+      title={label}
+      className={"inline-flex min-w-0 items-center gap-1.5 " + color}
+    >
+      <Icon
+        size={showState ? 15 : 13}
+        className={state === "connecting" ? "motion-safe:animate-spin" : ""}
+      />
+      {showState && label}
+    </span>
+  );
+}
+
 export function WorkspaceSwitcher({
   directory,
   setDirectory,
 }: WorkspaceSwitcherProps) {
   const { t } = useTranslation();
+  const [connections, setConnections] = useState(false);
   const [mode, setMode] = useState<"list" | "create" | "rename">("list");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -148,17 +186,29 @@ export function WorkspaceSwitcher({
   return (
     <>
       <title>{directory.current.name + " · Office Bot"}</title>
+      <ConnectionDialog
+        open={connections}
+        onOpenChange={setConnections}
+        office={directory.current.name}
+        remote={!!directory.remote}
+      />
       <Popover.Root open={open} onOpenChange={toggle}>
         <Popover.Trigger asChild>
           <button
             type="button"
             className="relative mb-1 size-9 rounded-xl transition-transform hover:scale-105 active:scale-95"
-            title={directory.current.name}
+            title={[directory.current.name, directory.remote]
+              .filter(Boolean)
+              .join(" · ")}
             aria-label={t("spaces.switch", { name: directory.current.name })}
           >
             <img alt="" src="./icon.png" className="size-full" />
-            <span className="absolute -right-1 -bottom-0.5 rounded-full bg-raised p-0.5 text-ink ring-2 ring-rail">
-              <ChevronsUpDown size={11} />
+            <span className="absolute -right-1 -bottom-0.5 grid place-items-center rounded-full bg-raised p-0.5 text-ink ring-2 ring-rail">
+              {directory.remote ? (
+                <RemoteIndicator />
+              ) : (
+                <ChevronsUpDown size={11} />
+              )}
             </span>
           </button>
         </Popover.Trigger>
@@ -169,40 +219,44 @@ export function WorkspaceSwitcher({
             sideOffset={12}
             collisionPadding={12}
             aria-label={t("spaces.title")}
-            className="motion-safe:animate-space-in z-50 w-80 rounded-2xl border border-line bg-panel p-2 shadow-2xl"
+            className="motion-safe:animate-space-in z-50 w-[336px] rounded-2xl border border-line bg-panel p-2 shadow-2xl"
           >
             {mode === "list" ? (
               <>
-                <div className="flex items-center justify-between pl-2">
-                  <h2 className="text-xs font-medium text-muted">
+                <div className="flex min-h-9 items-center justify-between px-2">
+                  <h2 className="text-sm font-semibold text-ink">
                     {t("spaces.title")}
                   </h2>
-                  <button
-                    type="button"
-                    className="ml-auto grid size-8 place-items-center rounded-lg text-muted hover:bg-hover hover:text-ink"
-                    title={t("spaces.rename")}
-                    aria-label={t("spaces.rename")}
-                    disabled={busy}
-                    onClick={() => setMode("rename")}
-                  >
-                    <Pencil size={15} />
-                  </button>
-                  <DeleteButton
-                    name={directory.current.name}
-                    label={t("removal.workspace")}
-                    disabled={busy}
-                    description={[
-                      t("removal.officeDetail"),
-                      directory.entries.length === 1 && t("removal.last"),
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    onConfirm={() =>
-                      window.officeBot.removeWorkspace(directory.current.id)
-                    }
-                  />
+                  {!directory.remote && (
+                    <>
+                      <button
+                        type="button"
+                        className="ml-auto grid size-8 place-items-center rounded-lg text-muted hover:bg-hover hover:text-ink"
+                        title={t("spaces.rename")}
+                        aria-label={t("spaces.rename")}
+                        disabled={busy}
+                        onClick={() => setMode("rename")}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <DeleteButton
+                        name={directory.current.name}
+                        label={t("removal.workspace")}
+                        disabled={busy}
+                        description={[
+                          t("removal.officeDetail"),
+                          directory.entries.length === 1 && t("removal.last"),
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        onConfirm={() =>
+                          window.officeBot.removeWorkspace(directory.current.id)
+                        }
+                      />
+                    </>
+                  )}
                 </div>
-                <div className="my-1 max-h-[50vh] overflow-auto">
+                <div className="my-1 max-h-[42vh] overflow-auto">
                   {directory.entries.map(({ id, name }, index) => {
                     const active = id === directory.current.id;
 
@@ -236,7 +290,7 @@ export function WorkspaceSwitcher({
                     );
                   })}
                 </div>
-                <div className="border-t border-line pt-1.5">
+                <div className="space-y-2 border-t border-line pt-1.5">
                   <button
                     type="button"
                     className={row}
@@ -247,6 +301,46 @@ export function WorkspaceSwitcher({
                       <Plus size={16} />
                     </span>
                     {t("spaces.create")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t("remote.title")}
+                    className="flex w-full items-center gap-3 rounded-xl bg-stage px-3 py-3 text-left hover:bg-hover"
+                    disabled={busy}
+                    onClick={() => {
+                      toggle(false);
+                      setConnections(true);
+                    }}
+                  >
+                    <span className="min-w-0 flex-1 space-y-1">
+                      <span className="flex items-center gap-2 text-[13px] font-medium">
+                        {t("remote.title")}
+                      </span>
+                      <span className="flex items-center gap-2 text-xs text-muted">
+                        {directory.remote ? (
+                          <RemoteIndicator showState />
+                        ) : (
+                          <>
+                            <Laptop size={15} />
+                            {t("remote.computer")}
+                          </>
+                        )}
+                        {directory.timeZone && (
+                          <span className="truncate">
+                            · {directory.timeZone}
+                          </span>
+                        )}
+                      </span>
+                      {directory.remote && (
+                        <span
+                          className="block truncate text-xs text-muted"
+                          title={directory.remote}
+                        >
+                          {directory.remote}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronRight className="text-muted" size={16} />
                   </button>
                 </div>
               </>

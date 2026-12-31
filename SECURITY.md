@@ -8,6 +8,10 @@ Include the app version or commit, macOS version, processor, CLI versions, effec
 
 The current target for reports is the 0.1.0 source preview. There is no promised support window for older builds.
 
+## Private hosts
+
+Treat a paired desktop as an administrator of the executing account. A phone can start agent work in the granted office. Use only devices you control. Keep the loopback service behind a private HTTPS proxy with restricted access. Never expose the control socket or profile. Confirm the role and matching code on the trusted machine. A full-access agent or another process under the host account may access its files and control socket. Use a separate account and review CLI permissions. [Recover a lost device](docs/self-hosting.md#recovery).
+
 ## Try Office Bot safely
 
 - Check the origin of the source archive before building. Local trial images lack Developer ID and notarization. Do not disable Gatekeeper. Never distribute a debugger-enabled test build.

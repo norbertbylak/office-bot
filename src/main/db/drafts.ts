@@ -1,13 +1,26 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { DraftKey, Drafts } from "#shared/workspace/drafts";
+import type { DraftKey, Drafts, FileDraftKey } from "#shared/workspace/drafts";
 
-export function readDrafts(db: DatabaseSync): Drafts {
+export function fileKey(key: FileDraftKey, device?: string): FileDraftKey {
+  if (!/^(?:ticket:(?:new|guide|\d+:\d+)|answer:\d+:\d+:\d+)$/.test(key))
+    throw new Error("Invalid ticket draft");
+  if (!device) return key;
+  const [kind, ...parts] = key.split(":");
+  return (kind + ":remote:" + device + ":" + parts.join(":")) as FileDraftKey;
+}
+export function readDrafts(db: DatabaseSync, device?: string): Drafts {
   return Object.fromEntries(
     db
       .prepare("SELECT key,value FROM drafts")
       .all()
+      .filter((row) => {
+        const match = /^(?:ticket|answer):remote:([^:]+):/.exec(
+          String(row.key),
+        );
+        return match?.[1] === device;
+      })
       .map((row) => [
-        String(row.key),
+        String(row.key).replace(/^(ticket|answer):remote:[^:]+:/, "$1:"),
         JSON.parse(String(row.value)) as unknown,
       ]),
   ) as Drafts;

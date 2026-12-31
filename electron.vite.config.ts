@@ -1,3 +1,4 @@
+import { socketDefines } from "./packages/host/bundle";
 import { defineConfig } from "electron-vite";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -5,7 +6,10 @@ import react from "@vitejs/plugin-react";
 const license = { fileName: "licenses.json" };
 
 export default defineConfig({
-  main: { build: { externalizeDeps: false, license } },
+  main: {
+    define: socketDefines,
+    build: { externalizeDeps: false, license },
+  },
   preload: { build: { externalizeDeps: false, license } },
   renderer: {
     build: { license },

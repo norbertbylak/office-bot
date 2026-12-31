@@ -1,21 +1,55 @@
+import { polishStages } from "#shared/work/stageLabels";
 import type { en } from "./en";
 type Translated<T> = {
   [K in keyof T]: T[K] extends string ? string : Translated<T[K]>;
 };
 export const pl = {
-  languages: { en: "English", pl: "Polski" },
-  ticketStages: {
-    backlog: "Backlog",
-    todo: "Do zrobienia",
-    waiting: "Oczekuje",
-    running: "W trakcie",
-    question: "Wymaga odpowiedzi",
-    consulting: "Konsultacja z agentem",
-    review: "W przeglądzie",
-    merge: "Do scalenia",
-    blocked: "Zablokowane",
-    done: "Gotowe",
+  remote: {
+    connecting: "Łączenie…",
+    online: "Połączono",
+    paired: "Sparowane urządzenia",
+    expires: "Wygaśnie za {{time}}",
+    match: "Porównaj kod",
+    oneTime: "Jednorazowe zaproszenie",
+    add: "Dodaj serwer",
+    switchHelp:
+      "Przełączaj się między biurami na tym komputerze i własnych serwerach.",
+    switchHost: "Wybierz serwer",
+    computer: "Ten komputer",
+    description: "Zmień serwer lub sparuj telefon z biurem.",
+    title: "Połączenia",
+    hosts: "Serwery",
+    phones: "Urządzenia",
+    local: "Wróć do tego komputera",
+    forget: "Zapomnij serwer",
+    verify:
+      "Zatwierdź połączenie w terminalu serwera tylko wtedy, gdy kody się zgadzają.",
+    inviteHelp:
+      "Aby otrzymać zaproszenie, wpisz polecenie w terminalu serwera Office Bot.",
+    invite: "Wklej zaproszenie dla komputera",
+    connect: "Połącz z serwerem",
+    temporary:
+      "Brak bezpiecznego magazynu. Połączenie zostanie zapamiętane do zamknięcia aplikacji.",
+    failure: "Sprawdź połączenie z siecią prywatną i użyj nowego zaproszenia.",
+    scope:
+      "Telefon zyska dostęp do rozmów i ticketów. Może uruchamiać agentów z uprawnieniami tego biura.",
+    compare:
+      "Zezwól na dostęp do biura „{{office}}” tylko wtedy, gdy kod na telefonie jest taki sam.",
+    approve: "Zezwól na dostęp",
+    qr: "Jednorazowy kod QR do parowania",
+    scan: "Otwórz Office Bot na telefonie i wybierz Zeskanuj kod QR. Oba urządzenia muszą być w Twojej sieci prywatnej.",
+    copy: "Kopiuj zaproszenie",
+    network:
+      "Przekieruj prywatny adres HTTPS na 127.0.0.1:4781. Możesz użyć „tailscale serve 4781” i wpisać otrzymany adres.",
+    origin: "Prywatny adres HTTPS",
+    newPhone: "Sparuj telefon",
+    revoke: "Cofnij dostęp",
+    disable: "Przestań udostępniać komputer",
+    offline: "Serwer niedostępny. Ponawiam połączenie…",
+    denied: "Cofnięto dostęp urządzenia",
   },
+  languages: { en: "English", pl: "Polski" },
+  ticketStages: polishStages,
   files: {
     title: "Pliki",
     intro: "Z plików w Shared może korzystać każdy w tym biurze.",

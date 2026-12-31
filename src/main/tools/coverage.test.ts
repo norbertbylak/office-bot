@@ -14,6 +14,8 @@ type Route = OfficeTool["name"] | DesktopAction["action"] | "human";
 // Include renderer-facing operations even when they are intentionally private
 // to the user (drafts, authentication, approvals and local window controls).
 const bridge = {
+  devices: "human",
+  connections: "human",
   saveDraft: "human",
   office: "read_agent",
   officeActivity: "read_agent",

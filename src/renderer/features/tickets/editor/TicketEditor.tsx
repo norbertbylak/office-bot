@@ -277,11 +277,14 @@ export function TicketEditor({
                 t("removal.referencedBy", { id: String(referencedBy.id) })
               }
               onConfirm={async () => {
-                await window.officeBot.changeWork({
-                  type: "deleteTicket",
-                  current: revisionOf(saved),
-                  position: saved.activity?.length ?? 0,
-                });
+                await window.officeBot.changeWork(
+                  {
+                    type: "deleteTicket",
+                    current: revisionOf(saved),
+                    position: saved.activity?.length ?? 0,
+                  },
+                  crypto.randomUUID(),
+                );
                 onClose();
 
                 return "removed";

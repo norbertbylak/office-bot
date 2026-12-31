@@ -16,6 +16,7 @@ import { privateSpace } from "#shared/workspace/locations";
 import { discardAfterCommit } from "./removal";
 import { removeAgent, WorkspaceHost } from "./host";
 import { WorkspaceDirectory } from "./directory";
+import { openDatabase } from "../db/database";
 import { resolveWorkspace } from "./agent-workspace";
 
 const address = { agentId: "mira", project: privateSpace("mira") };
@@ -25,6 +26,48 @@ function temporaryRoot() {
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }
+
+it("retries interrupted server setup with restricted defaults and preserves later owner choices", () => {
+  const root = temporaryRoot();
+  const directory = new WorkspaceDirectory(root);
+  const db = openDatabase(join(root, "workspace.sqlite"));
+  const reopen = () => new WorkspaceHost(directory, "codex", () => {}, true);
+  onTestFinished(() => {
+    db.close();
+    directory.close();
+  });
+  for (const setting of ["fullAccess", "automatic"]) {
+    db.exec(`CREATE TRIGGER interrupt_setup BEFORE INSERT ON execution_settings
+      WHEN NEW.capability='${setting}' BEGIN SELECT RAISE(ABORT, 'interrupted'); END`);
+    const host = reopen();
+    try {
+      expect(() => host.open()).toThrow("interrupted");
+    } finally {
+      host.shutdown();
+      db.exec("DROP TRIGGER interrupt_setup");
+    }
+  }
+  const host = reopen();
+  try {
+    expect(host.open().locations.execution.defaults).toEqual({
+      fullAccess: false,
+      automatic: false,
+    });
+    host.current("home").store.access.change({
+      kind: "execution",
+      capability: "automatic",
+      enabled: true,
+    });
+  } finally {
+    host.shutdown();
+  }
+  const next = reopen();
+  onTestFinished(() => next.shutdown());
+  expect(next.open().locations.execution.defaults).toEqual({
+    fullAccess: false,
+    automatic: true,
+  });
+});
 
 it("isolates the same agent's files, memory, jobs and wallet while a background turn finishes", () => {
   const root = temporaryRoot();

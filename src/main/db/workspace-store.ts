@@ -32,6 +32,7 @@ import type { Job } from "../work/job";
 import { WorkService } from "../work/work-service";
 import type { AgentAnswer } from "../providers/contract";
 import { openDatabase, transaction } from "./database";
+import type { ExecutionPolicy } from "#shared/workspace/execution";
 import { MemoryRepository } from "../memory/memory-repository";
 
 export class WorkspaceStore {
@@ -69,13 +70,18 @@ export class WorkspaceStore {
       .run(key, value);
   }
 
-  open(seed: Office) {
+  open(seed: Office, defaults?: ExecutionPolicy) {
     this.progress.initialize();
     const saved = this.setting("office");
     const previous = saved ? (JSON.parse(saved) as Office) : seed;
     const office = restoreManager(previous);
-    if (!saved || previous !== office)
-      this.set("office", JSON.stringify(office));
+    if (!saved || previous !== office) {
+      // The first office and its execution policy must survive a crash together.
+      transaction(this.db, () => {
+        this.set("office", JSON.stringify(office));
+        if (!saved && defaults) this.access.initializeExecution(defaults);
+      });
+    }
     return { office: this.office(), locations: this.locations() };
   }
 
@@ -144,14 +150,25 @@ export class WorkspaceStore {
     return id;
   }
 
-  addDraftFiles(address: ThreadAddress, files: ChatFile[]) {
+  ownsUpload(file: string, device: string) {
+    return !!this.db
+      .prepare("SELECT 1 FROM upload_devices WHERE file=? AND device=?")
+      .get(file, device);
+  }
+  addDraftFiles(address: ThreadAddress, files: ChatFile[], device?: string) {
     this.checkAddress(address);
     this.conversations.checkThread(address);
     transaction(this.db, () => {
       const insert = this.db.prepare(
         "INSERT INTO chat_files(id,thread,name) VALUES(?,?,?)",
       );
-      for (const file of files) insert.run(file.id, address.thread, file.name);
+      for (const file of files) {
+        insert.run(file.id, address.thread, file.name);
+        if (device)
+          this.db
+            .prepare("INSERT INTO upload_devices VALUES(?,?)")
+            .run(file.id, device);
+      }
     });
   }
 
@@ -188,7 +205,7 @@ export class WorkspaceStore {
     );
   }
 
-  chat(address: ChatAddress, thread?: string): ChatView {
+  chat(address: ChatAddress, thread?: string, device?: string): ChatView {
     const { specialist } = this.checkAddress(address);
     const latest =
       thread ??
@@ -200,7 +217,11 @@ export class WorkspaceStore {
     const id = typeof latest === "string" ? latest : this.newChat(address);
     return {
       ...(!latest && specialist && { firstTask: specialist }),
-      ...this.conversations.transcript({ ...address, thread: id }),
+      ...this.conversations.transcript(
+        { ...address, thread: id },
+        undefined,
+        device,
+      ),
       ...this.access.threadProject(address.agentId, id),
     };
   }
@@ -209,7 +230,7 @@ export class WorkspaceStore {
     this.checkAddress(address);
     return this.memory.memories(address);
   }
-  start(request: SendRequest, provider: Provider, job?: Job) {
+  start(request: SendRequest, provider: Provider, job?: Job, digest?: string) {
     const { id, thread, text } = request;
     if (job) this.access.require(request);
     else {
@@ -259,6 +280,10 @@ export class WorkspaceStore {
         this.db
           .prepare("INSERT INTO threads(id,project,agent) VALUES (?,?,?)")
           .run(thread, request.project, request.agentId);
+      if (digest)
+        this.db
+          .prepare("INSERT INTO accepted_commands VALUES(?,?)")
+          .run("turn/" + id, digest);
       this.access.bindFolder(request);
       this.db
         .prepare(

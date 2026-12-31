@@ -1,3 +1,4 @@
+import { DesktopConnections } from "./connections";
 import {
   app,
   BrowserWindow,
@@ -7,30 +8,29 @@ import {
   shell,
   type IpcMainInvokeEvent,
 } from "electron";
-import { join, sep } from "node:path";
+import { sep } from "node:path";
 import { stageTicketFiles } from "../db/ticket-files";
 import { imageMediaType } from "./image-media-type";
-import { realpath, rm } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { officeManager } from "#shared/office/team";
 import { defaultProvider, type Provider } from "#shared/chat/providers";
 import {
   chatTopic,
+  type LaunchResult,
   type NotifyWorkspace,
   type WorkspaceBridge,
 } from "#shared/workspace/bridge";
 
-import { reviewCommits } from "../review/commits";
+import { registerOperations } from "./operations";
 import { ticketCheckout } from "./ticket-worktree";
 import { saveDraft } from "../db/drafts";
-import { officeActivity } from "../db/office-activity";
+
 import { WorkspaceDirectory } from "./directory";
 import { removeAgent, WorkspaceHost, type WorkspaceRuntime } from "./host";
 import {
   filePreview,
   sharedDirectory,
   sharedFilePath,
-  listSharedFiles,
-  previewSharedFile,
   importSharedFiles,
 } from "./shared-files";
 import { importFiles } from "./chat-files";
@@ -58,10 +58,19 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
     for (const topic of topics)
       window.webContents.send("workspace:changed:" + topic);
   };
+  const remote = new DesktopConnections(
+    directory.root,
+    changed,
+    () => activeWindow().webContents.reload(),
+    () => windowFor()?.webContents.send("workspace:reconnected"),
+  );
+  const localNotify: NotifyWorkspace = (...topics) => {
+    if (!remote.scope) changed(...topics);
+  };
   app.on("browser-window-focus", () => changed("desktop"));
   const stopUsage = onProviderUsage((provider, windows) => {
     const window = windowFor();
-    if (window && !window.isDestroyed())
+    if (!remote.scope && window && !window.isDestroyed())
       window.webContents.send("workspace:provider-usage", provider, windows);
   });
   type Operations = Omit<WorkspaceBridge, "onChange" | "onProviderUsage">;
@@ -86,6 +95,12 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
           event.senderFrame !== window.webContents.mainFrame
         )
           throw new Error("Unknown window");
+        if (key !== "connections" && key !== "open") {
+          if (remote.scope && scope !== remote.scope)
+            throw new Error("Stale workspace");
+          if (remote.scope && key !== "devices" && key !== "openWebLink")
+            return remote.route(scope, key, args);
+        }
         return execute(scope, ...args);
       },
     );
@@ -110,6 +125,8 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
       return result;
     });
   }
+  handle("connections", (_, command) => remote.manage(command));
+  handle("devices", (scope, command) => remote.devices(host, scope, command));
   handle("removeWorkspace", (scope, id) => {
     if (scope !== id) throw new Error("Stale workspace");
     const result = workspaceHost().remove(scope);
@@ -135,10 +152,13 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
     setupProviders = [];
     directory.setupComplete = false;
   });
-  handle("open", async (_, action) => {
+  async function openLocal(
+    action: "check" | "continue",
+  ): Promise<LaunchResult> {
     const firstRun = !directory.setupComplete;
     if (host && !firstRun) return { step: "open", workspace: host.open() };
     const result = await checkConnections(accounts, firstRun);
+    loginController.signal.throwIfAborted();
     if (result.connections) {
       const ready = result.connections
         .filter((row) => row.state === "ready")
@@ -146,7 +166,7 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
       const preferred = ready[0];
       if (!preferred || !firstRun || action !== "continue")
         return { step: "setup", firstRun, connections: result.connections };
-      host ??= new WorkspaceHost(directory, preferred, changed);
+      host ??= new WorkspaceHost(directory, preferred, localNotify);
       setupProviders = ready;
       return {
         step: "configure",
@@ -154,9 +174,20 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
         providers: setupProviders,
       };
     }
-    host ??= new WorkspaceHost(directory, result.provider, changed);
-    return { step: "open", workspace: host.open() };
-  });
+    host ??= new WorkspaceHost(directory, result.provider, localNotify);
+    const workspace = host.open();
+    remote.restoreSharing(host);
+    return { step: "open", workspace };
+  }
+  // Restoring a remote window must not suspend this computer's offices or phones.
+  if (remote.scope && directory.setupComplete)
+    void openLocal("check").catch(() => {
+      if (!loginController.signal.aborted)
+        console.warn("Could not resume local offices");
+    });
+  handle("open", (_, action) =>
+    remote.scope ? remote.open() : openLocal(action),
+  );
   scoped("finishSetup", ({ store }, provider) => {
     if (directory.setupComplete || !setupProviders.includes(provider))
       throw new Error("Stale setup");
@@ -167,37 +198,13 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
     return workspace;
   });
   handle("providerInfo", (_, provider) => accounts.readInfo(provider));
+  registerOperations(scoped);
   scoped("saveDraft", ({ store }, key, value) =>
     saveDraft(store.db, key, value),
   );
-  scoped("office", ({ store }) => store.office());
-  scoped("officeActivity", ({ store }) => officeActivity(store.db));
-  scoped("progress", ({ store }) => store.progress.read());
-  scoped("changeProgress", ({ store, changed }, command) => {
-    store.progress.change(command);
-    changed("progress");
-  });
-  scoped("workBoard", ({ store }) => store.work.board());
-  scoped("changeWork", ({ dispatcher }, command) => dispatcher.change(command));
-  scoped("changeOffice", ({ store }, command) => store.change(command));
   scoped("signIn", ({ store }, address) =>
     accounts.signIn(store.checkAddress(address).provider ?? defaultProvider),
   );
-  scoped("accessRequests", ({ service }) => service.requests.list());
-  scoped("decideAccess", ({ service }, id, decision) =>
-    service.requests.decide(id, decision),
-  );
-  scoped("selectLocation", ({ store, changed }, address, location) => {
-    const locations = store.selectLocation(address, location);
-    changed(chatTopic(address.agentId), "history");
-    return locations;
-  });
-  scoped("changeAccess", ({ store, changed }, command) => {
-    const locations = store.access.change(command);
-    for (const { agent } of store.office().assignments)
-      changed(chatTopic(agent.id));
-    return locations;
-  });
   scoped("addProject", async ({ store, changed }, address, team, select) => {
     store.checkAddress(address);
     const result = await dialog.showOpenDialog(activeWindow(), {
@@ -216,10 +223,6 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
     if (select) changed(chatTopic(address.agentId), "history");
     return locations;
   });
-  scoped("sharedFiles", ({ dataDir }) => listSharedFiles(dataDir));
-  scoped("previewSharedFile", ({ dataDir }, path) =>
-    previewSharedFile(dataDir, path),
-  );
   scoped("showTicketFolder", async ({ store, dataDir }, id) => {
     const project = store.work.tickets.get(id).worktreeProject;
     if (!project || !store.locations().projects.includes(project))
@@ -292,55 +295,8 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
     changed(chatTopic(address.agentId), "history");
     return true;
   });
-  scoped("removeFile", async ({ store, dataDir, changed }, address, id) => {
-    if (!store.removeDraftFile(address, id))
-      throw new Error("Unknown draft attachment");
-    changed(chatTopic(address.agentId), "history");
-    await rm(join(dataDir, "attachments", id), {
-      recursive: true,
-      force: true,
-    });
-  });
-  scoped("review", async ({ store, dataDir }, address, turnId) => {
-    const review = store.conversations.review(address, turnId);
-    const window = store.conversations.reviewWindow(turnId);
-    if (!window || !store.access.canUse(address)) return review;
-    try {
-      const { directory } = store.access.workspace(dataDir, address);
-      const ticket = store.work.tickets.forWorkerThread(
-        address.thread,
-        address.project,
-      );
-      const tree =
-        ticket &&
-        (await ticketCheckout(dataDir, address.project, ticket.id, false));
-      const commits = await reviewCommits(
-        tree?.directory ?? directory,
-        review,
-        window.start,
-        window.end,
-      );
-      return { ...review, commits };
-    } catch {
-      return review;
-    }
-  });
-  scoped("history", ({ store }, ticket) => store.conversations.history(ticket));
-  scoped("chat", ({ store }, agentId, thread) =>
-    store.chat({ agentId, project: store.access.current(agentId) }, thread),
-  );
-  scoped("memories", ({ store }, address) => store.memories(address));
-  scoped("newChat", ({ store }, address) => store.newChat(address));
-  scoped("retryMessage", ({ service }, address, turnId, confirmed) =>
-    service.retryMessage(address, turnId, confirmed),
-  );
-  scoped("sendMessage", ({ service }, request) => service.sendMessage(request));
-  scoped("stop", ({ service }, address, id) => service.stop(address, id));
-  scoped("updateMemory", ({ store, changed }, address, id, text) => {
-    store.updateMemory(address, id, text);
-    changed("memory");
-  });
   app.on("before-quit", () => {
+    remote.close();
     loginController.abort();
     host?.shutdown();
     directory.close();

@@ -1,4 +1,5 @@
 import { officeOwnerId } from "#shared/office/team";
+import { pendingCommand } from "@office-bot/client";
 import type { ComponentType } from "react";
 import type { ReviewEntryProps } from "../workspace/ReviewEntry";
 import { Dialog } from "radix-ui";
@@ -48,6 +49,9 @@ export const contentStyle =
   "mx-auto max-w-4xl space-y-6 px-4 py-6 pr-7 @md:px-8 @md:py-9";
 
 export function useWorkAction() {
+  const [submission] = useState(() =>
+    pendingCommand(() => crypto.randomUUID()),
+  );
   const [error, setError] = useState(false);
   const [pending, setPending] = useState(false);
   function submit(command: WorkCommand, after?: () => void) {
@@ -57,8 +61,11 @@ export function useWorkAction() {
     setError(false);
     setPending(true);
     void window.officeBot
-      .changeWork(command)
-      .then(after)
+      .changeWork(command, submission.idFor(command))
+      .then(() => {
+        submission.clear();
+        after?.();
+      })
       .catch(() => setError(true))
       .finally(() => setPending(false));
   }
