@@ -8,16 +8,19 @@ import {
   DraftContext,
   createDraftStore,
 } from "../../../shared/workspace/drafts";
-import { ProjectComposer } from "./ProjectComposer";
+import { ProjectComposer, type OutgoingMessage } from "./ProjectComposer";
 
-it("keeps an IME or multiline draft and sends exactly once on a plain Enter", async () => {
+it("ignores composing and multiline Enter, then retries a failed send with the same draft and ID", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("officeBot", {
     saveDraft: vi.fn().mockResolvedValue(undefined),
   });
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  const onSend = vi.fn().mockResolvedValue(undefined);
+  const onSend = vi
+    .fn<(message: OutgoingMessage) => Promise<void>>()
+    .mockRejectedValueOnce(new Error("Connection lost"))
+    .mockResolvedValue(undefined);
   try {
     act(() =>
       root.render(
@@ -69,11 +72,21 @@ it("keeps an IME or multiline draft and sends exactly once on a plain Enter", as
       enter();
       await Promise.resolve();
     });
-    expect(onSend).toHaveBeenCalledExactlyOnceWith(
-      "team",
-      expect.any(String),
-      [],
-    );
+    expect(onSend).toHaveBeenCalledOnce();
+    const [request] = onSend.mock.calls[0]!;
+    expect(request.id).toBeTruthy();
+    expect(request).toMatchObject({
+      text: "team",
+      fileIds: [],
+      ticketIds: [],
+    });
+    expect(input.value).toBe(" team ");
+    await act(async () => {
+      enter();
+      await Promise.resolve();
+    });
+    expect(onSend).toHaveBeenCalledTimes(2);
+    expect(onSend).toHaveBeenLastCalledWith(request);
     expect(input.value).toBe("");
   } finally {
     act(() => root.unmount());

@@ -7,7 +7,11 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { chatLimits, type ChatFile } from "#shared/chat/conversation";
+import {
+  chatLimits,
+  type ChatFile,
+  type SendRequest,
+} from "#shared/chat/conversation";
 import type { Ticket } from "#shared/work/tickets";
 import { TicketChips, TicketPicker } from "../attachments/ChatTickets";
 import type { ChatDraft } from "#shared/workspace/drafts";
@@ -23,11 +27,16 @@ import { ChatFiles } from "../attachments/ChatFiles";
 import { IconButton } from "../../../ui/Controls";
 import { MentionInput } from "../../../shared/mentions/MentionInput";
 import { useMentionText } from "../../../shared/mentions/MentionText";
-import { trimmedMentions, type Mention } from "#shared/office/mentions";
+import { trimmedMentions } from "#shared/office/mentions";
 
 export interface DraftHandle {
   append(notes: string[]): boolean;
 }
+
+export type OutgoingMessage = Pick<
+  SendRequest,
+  "id" | "text" | "fileIds" | "ticketIds" | "mentions"
+>;
 
 interface ProjectComposerProps {
   ref?: Ref<DraftHandle>;
@@ -40,13 +49,7 @@ interface ProjectComposerProps {
   onRemoveFile: (id: string) => Promise<void>;
   thread: string;
   busy: boolean;
-  onSend: (
-    text: string,
-    id: string,
-    fileIds: string[],
-    ticketIds?: number[],
-    mentions?: Mention[],
-  ) => Promise<void>;
+  onSend: (message: OutgoingMessage) => Promise<void>;
   onStop: () => void;
 }
 
@@ -147,13 +150,13 @@ export function ProjectComposer({
       if (request.current.key !== key) {
         request.current = { key, id: crypto.randomUUID() };
       }
-      if (mentions?.length) {
-        await onSend(message, request.current.id, fileIds, picked, mentions);
-      } else if (picked.length) {
-        await onSend(message, request.current.id, fileIds, picked);
-      } else {
-        await onSend(message, request.current.id, fileIds);
-      }
+      await onSend({
+        text: message,
+        id: request.current.id,
+        fileIds,
+        ticketIds: picked,
+        mentions: mentions?.length ? mentions : undefined,
+      });
       discard();
       request.current = { key: "", id: "" };
 

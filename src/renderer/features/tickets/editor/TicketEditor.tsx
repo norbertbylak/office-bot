@@ -1,24 +1,14 @@
-import { officeOwnerId } from "#shared/office/team";
-import { GoalSelect } from "../GoalSelect";
-import { TicketChats } from "./TicketChats";
-import { useState } from "react";
-import { TicketTitle } from "./TicketTitle";
-import { AttachFiles, TicketFiles } from "./TicketFiles";
-import { MarkdownReply } from "../../../shared/markdown/MarkdownReply";
-import { editableFields } from "../editableFields";
-import { useDraft } from "../../../shared/workspace/drafts";
+import { useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { GitBranch, Ticket as TicketIcon, Pause } from "lucide-react";
+import { Ticket as TicketIcon, Pause } from "lucide-react";
+import { officeOwnerId } from "#shared/office/team";
 import { revisionOf } from "#shared/work/revision";
 import { ownerReply } from "#shared/work/decision";
 import {
-  ticketLimits,
   ticketLocked,
-  isAutomaticStatus,
-  pendingQuestion,
-  rejected,
   type Ticket,
   type TicketDraft,
+  type TicketFile,
 } from "#shared/work/tickets";
 import {
   remainingDependencies,
@@ -26,109 +16,36 @@ import {
   sameProject,
   retainedProject,
 } from "#shared/work/dependencies";
-import { MentionInput } from "../../../shared/mentions/MentionInput";
 import { useMentionText } from "../../../shared/mentions/MentionText";
-import { TicketDiscussion } from "./TicketDiscussion";
-import { Dependencies } from "./Dependencies";
-import { RecoveryNotice } from "./RecoveryNotice";
-import { TicketConsultation } from "./TicketConsultation";
-import { stageLabel } from "../../../shared/work/stageLabel";
-import { StageMark } from "../../../shared/work/StageMark";
-import { WorkSelect } from "../../../shared/work/WorkSelect";
-import { DeleteButton } from "../../../ui/DeleteButton";
-import { Button } from "../../../ui/Controls";
+import { useDraft } from "../../../shared/workspace/drafts";
 import {
-  Owner,
   Sheet,
   WorkError,
-  caption,
   useWorkAction,
   type WorkProps,
 } from "../../../shared/work/WorkUI";
-import { AnswerTicket, ApprovalStatus } from "./TicketQuestions";
+import { DeleteButton } from "../../../ui/DeleteButton";
+import { Button } from "../../../ui/Controls";
+import { editableFields } from "../editableFields";
+import { TicketTitle } from "./TicketTitle";
+import { TicketDescription } from "./TicketDescription";
+import { TicketProperties } from "./TicketProperties";
+import { AttachFiles, TicketFiles } from "./TicketFiles";
+import { TicketDiscussion } from "./TicketDiscussion";
+import { Dependencies } from "./Dependencies";
+import { RecoveryNotice } from "./RecoveryNotice";
 
-interface EditorProps extends Pick<
+export interface TicketEditorProps extends Pick<
   WorkProps,
   "assignments" | "locations" | "board" | "onChat" | "Review"
 > {
   item: Ticket | TicketDraft | undefined;
   onCreated?: (status: string) => void;
   onClose: () => void;
-}
-
-interface EditProps extends EditorProps {
   onOpenDependency: (ticket: Ticket) => void;
 }
 
-export function TicketEditor(props: EditorProps) {
-  const [path, setPath] = useState<Ticket[]>([]);
-  const linked = path.at(-1);
-
-  return (
-    <TicketDetails
-      key={linked?.id}
-      {...props}
-      item={linked ?? props.item}
-      onOpenDependency={(ticket) => setPath([...path, ticket])}
-      onClose={linked ? () => setPath(path.slice(0, -1)) : props.onClose}
-      onChat={(address) => {
-        props.onChat(address);
-        if (linked) {
-          props.onClose();
-        }
-      }}
-    />
-  );
-}
-
-function TicketDetails(props: EditProps) {
-  const { board, assignments, onClose } = props;
-  const item = props.item && "id" in props.item ? props.item : undefined;
-  const live = item
-    ? (board.tickets.find((ticket) => ticket.id === item.id) ?? item)
-    : undefined;
-  if (live?.status === "consulting") {
-    return (
-      <TicketConsultation
-        ticket={live}
-        question={live.questions!.at(-1)!}
-        onChat={props.onChat}
-        assignments={assignments}
-        onClose={onClose}
-      />
-    );
-  }
-  const question = live && pendingQuestion(live);
-  if (live && question) {
-    return (
-      <AnswerTicket
-        key={live.version}
-        ticket={live}
-        question={question}
-        onChat={props.onChat}
-        assignments={assignments}
-        onClose={onClose}
-      />
-    );
-  }
-
-  if (live && (live.approval || rejected(live))) {
-    return (
-      <ApprovalStatus
-        ticket={live}
-        assignments={assignments}
-        onChat={props.onChat}
-        onClose={onClose}
-      />
-    );
-  }
-
-  return (
-    <EditTicket key={live?.version} {...props} item={live ?? props.item} />
-  );
-}
-
-function EditTicket({
+export function TicketEditor({
   item: initial,
   onCreated,
   onOpenDependency,
@@ -138,15 +55,13 @@ function EditTicket({
   locations,
   board,
   onChat,
-}: EditProps) {
+}: TicketEditorProps) {
   const { t } = useTranslation();
-  const [folderError, setFolderError] = useState(false);
   const saved = initial && "id" in initial ? initial : undefined;
   const createKey = initial ? "ticket:guide" : "ticket:new";
   const key = saved
     ? (`ticket:${saved.id}:${saved.version}` as const)
     : createKey;
-  const [editingDescription, setEditingDescription] = useState(!saved);
   const [choosing, setChoosing] = useState(false);
   const {
     value: stored,
@@ -192,19 +107,54 @@ function EditTicket({
     />
   );
   const queue = Boolean(!mine && draft.agentId && draft.status === "todo");
-  const patch = (change: Partial<TicketDraft>) =>
+  const patch = (change: Partial<typeof stored>) =>
     setDraft({ ...draft, ...change });
 
   const referencedBy =
     saved && referencingTicket(board.tickets, new Set([saved.id]));
   const disabled = locked || pending || choosing;
   const saveLabel = saved ? t("jobs.save") : t("jobs.create");
-  const stages = board.statuses.filter(
-    ({ id }) => !isAutomaticStatus(id) || id === draft.status,
-  );
-  const waitingStage = waiting.length
-    ? board.statuses.find(({ id }) => id === "waiting")
-    : undefined;
+  const canSave = !disabled && !invalid && !!draft.title.trim();
+
+  function removeFile(file: TicketFile, staged: boolean) {
+    if (staged) {
+      patch({
+        uploads: draft.uploads?.filter((item) => item.id !== file.id) ?? [],
+      });
+    } else {
+      patch({ removedFiles: [...(draft.removedFiles ?? []), file.id] });
+    }
+  }
+
+  function save(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const finish =
+      event.nativeEvent.submitter?.getAttribute("value") === "done";
+    if (!canSave || (finish && waiting.length > 0)) {
+      return;
+    }
+    submit(
+      {
+        type: "ticket",
+        draft: editableFields(finish ? { ...draft, status: "done" } : draft),
+        ...(draft.newGoal && { newGoal: draft.newGoal }),
+        ...(draft.removedFiles?.length && {
+          removedFiles: draft.removedFiles,
+        }),
+        ...(draft.uploads?.length && {
+          uploads: { key, ids: draft.uploads.map((file) => file.id) },
+        }),
+        ...(saved && { current: revisionOf(saved) }),
+      },
+      () => {
+        discard();
+        if (!saved) {
+          onCreated?.(finish ? "done" : draft.status);
+        }
+        onClose();
+      },
+    );
+  }
 
   return (
     <Sheet
@@ -217,39 +167,7 @@ function EditTicket({
       }
       onClose={onClose}
     >
-      <form
-        className="flex min-h-0 flex-col"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!disabled && !invalid && draft.title.trim()) {
-            const finish =
-              event.nativeEvent.submitter?.getAttribute("value") === "done";
-            submit(
-              {
-                type: "ticket",
-                draft: editableFields(
-                  finish ? { ...draft, status: "done" } : draft,
-                ),
-                ...(draft.newGoal && { newGoal: draft.newGoal }),
-                ...(draft.removedFiles?.length && {
-                  removedFiles: draft.removedFiles,
-                }),
-                ...(draft.uploads?.length && {
-                  uploads: { key, ids: draft.uploads.map((file) => file.id) },
-                }),
-                ...(saved && { current: revisionOf(saved) }),
-              },
-              () => {
-                discard();
-                if (!saved) {
-                  onCreated?.(finish ? "done" : draft.status);
-                }
-                onClose();
-              },
-            );
-          }
-        }}
-      >
+      <form className="flex min-h-0 flex-col" onSubmit={save}>
         <div className="min-h-0 overflow-y-auto scrollbar-none">
           <div className="grid sm:grid-cols-[minmax(0,1fr)_16rem]">
             <div className="flex min-w-0 flex-col gap-5 p-6 sm:p-7">
@@ -279,47 +197,13 @@ function EditTicket({
                     }
                   />
                 )}
-              <div className="space-y-2">
-                {saved && (
-                  <h3 className="text-xs font-medium text-muted">
-                    {t("jobs.description")}
-                  </h3>
-                )}
-                {editingDescription && !locked ? (
-                  <MentionInput
-                    inline={!saved}
-                    focusOnMount={Boolean(saved)}
-                    label={t("jobs.description")}
-                    mentions={draft.mentions}
-                    disabled={disabled}
-                    maxLength={ticketLimits.description}
-                    value={draft.description}
-                    onChange={(description, mentions) =>
-                      patch({ description, mentions })
-                    }
-                    placeholder={t("jobs.describe")}
-                  />
-                ) : (
-                  <div className="relative rounded text-sm leading-relaxed has-[button:hover]:bg-raised [&_.chat-markdown_a]:relative [&_.chat-markdown_a]:z-10 [&_.chat-markdown_button]:relative [&_.chat-markdown_button]:z-10">
-                    {draft.description ? (
-                      <MarkdownReply
-                        text={draft.description}
-                        mentions={draft.mentions}
-                      />
-                    ) : (
-                      t("jobs.describe")
-                    )}
-                    {!disabled && (
-                      <button
-                        type="button"
-                        className="absolute inset-0 rounded"
-                        aria-label={t("jobs.editDescription")}
-                        onClick={() => setEditingDescription(true)}
-                      />
-                    )}
-                  </div>
-                )}
-              </div>
+              <TicketDescription
+                draft={draft}
+                creating={!saved}
+                disabled={disabled}
+                locked={locked}
+                onChange={patch}
+              />
               <TicketFiles
                 owner={saved?.id ?? key}
                 files={
@@ -329,26 +213,7 @@ function EditTicket({
                 }
                 uploads={draft.uploads ?? []}
                 draftKey={key}
-                onRemove={
-                  disabled
-                    ? undefined
-                    : (file, staged) =>
-                        staged
-                          ? setDraft({
-                              ...draft,
-                              uploads:
-                                draft.uploads?.filter(
-                                  (item) => item.id !== file.id,
-                                ) ?? [],
-                            })
-                          : setDraft({
-                              ...draft,
-                              removedFiles: [
-                                ...(draft.removedFiles ?? []),
-                                file.id,
-                              ],
-                            })
-                }
+                onRemove={disabled ? undefined : removeFile}
               />
               {!locked && (
                 <AttachFiles
@@ -356,7 +221,7 @@ function EditTicket({
                   draft={draft}
                   disabled={disabled}
                   onChoosing={setChoosing}
-                  onUploads={(uploads) => setDraft({ ...draft, uploads })}
+                  onUploads={(uploads) => patch({ uploads })}
                 />
               )}
               <Dependencies
@@ -380,73 +245,18 @@ function EditTicket({
                   <p className="text-xs text-accent">{t("jobs.prFailed")}</p>
                 )}
             </div>
-            <aside className="min-w-0 space-y-5 border-t border-line/70 bg-stage/30 p-5 sm:border-t-0 sm:border-l sm:py-7">
-              <Owner
-                assignments={assignments}
-                locations={locations}
-                optional
-                disabled={disabled}
-                value={draft.agentId}
-                onChange={(agentId) => patch({ agentId: agentId || null })}
-              />
-              <div className={caption}>
-                {t("jobs.stage")}
-                <WorkSelect
-                  label={t("jobs.stage")}
-                  value={draft.status}
-                  disabled={disabled}
-                  choices={stages.map((stage) => {
-                    const display =
-                      stage.id === "todo" && waitingStage
-                        ? waitingStage
-                        : stage;
-
-                    return {
-                      value: stage.id,
-                      label: stageLabel(t, display.id, display.label),
-                      icon: <StageMark status={display.id} />,
-                    };
-                  })}
-                  onChange={(status) => patch({ status })}
-                />
-              </div>
-              <GoalSelect
-                goals={board.goals}
-                goalId={draft.goalId}
-                newGoal={draft.newGoal}
-                disabled={disabled}
-                onSelect={(goalId) =>
-                  setDraft({ ...draft, goalId, newGoal: undefined })
-                }
-                onCreate={(newGoal) => setDraft({ ...draft, newGoal })}
-              />
-              {saved?.worktreeProject && (
-                <div>
-                  <button
-                    type="button"
-                    className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-muted hover:bg-hover hover:text-ink"
-                    onClick={() => {
-                      setFolderError(false);
-                      void window.officeBot
-                        .showTicketFolder(saved.id)
-                        .catch(() => setFolderError(true));
-                    }}
-                  >
-                    <GitBranch size={15} />
-                    {t("jobs.openWorktree")}
-                  </button>
-                  {folderError && <WorkError />}
-                </div>
-              )}
-              {saved && (
-                <TicketChats
-                  ticket={saved}
-                  assignments={assignments}
-                  onChat={onChat}
-                  onClose={onClose}
-                />
-              )}
-            </aside>
+            <TicketProperties
+              assignments={assignments}
+              locations={locations}
+              board={board}
+              saved={saved}
+              draft={draft}
+              disabled={disabled}
+              waiting={waiting.length > 0}
+              onChange={patch}
+              onChat={onChat}
+              onClose={onClose}
+            />
           </div>
         </div>
         {error && (
@@ -528,7 +338,7 @@ function EditTicket({
                 tone="primary"
                 type="submit"
                 className="h-9"
-                disabled={disabled || invalid || !draft.title.trim()}
+                disabled={!canSave}
               >
                 {queue && !held ? t("jobs.queue") : saveLabel}
               </Button>
@@ -537,12 +347,7 @@ function EditTicket({
                   type="submit"
                   value="done"
                   className="h-9"
-                  disabled={
-                    disabled ||
-                    invalid ||
-                    waiting.length > 0 ||
-                    !draft.title.trim()
-                  }
+                  disabled={!canSave || waiting.length > 0}
                 >
                   {t("jobs.markDone")}
                 </Button>

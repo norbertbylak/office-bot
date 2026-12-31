@@ -15,7 +15,7 @@ const stageOrder = [
   "backlog",
 ];
 
-interface Filter {
+export interface TicketFilter {
   done: boolean;
   goalId?: number | null;
   agentId: string;
@@ -32,7 +32,7 @@ function latestCompletedFirst(a: Ticket, b: Ticket) {
 
 export function ticketGroups(
   board: Pick<WorkBoard, "tickets" | "statuses">,
-  filter: Filter,
+  filter: TicketFilter,
 ) {
   const matches = ticketSearch(filter.search);
   const tickets =
