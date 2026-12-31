@@ -1,8 +1,13 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { emptyChat } from "../../shared/workspace/chatDraft";
+import { chatLimits } from "#shared/chat/conversation";
 import { chatTopic } from "#shared/workspace/bridge";
 import type { ChatAddress, ThreadAddress } from "#shared/workspace/locations";
+import {
+  emptyChat,
+  draftMessage,
+  appendNotes,
+} from "../../shared/workspace/chatDraft";
 import { useDraftStore } from "../../shared/workspace/drafts";
 import { useWorkspaceQuery } from "../../shared/workspace/useWorkspaceQuery";
 
@@ -26,12 +31,18 @@ export function useChatSession(project: string, agentId: string) {
     return view;
   }, [agentId, selected, drafts, t]);
   const { data: view, failed } = useWorkspaceQuery(chatTopic(agentId), read);
-  const hasDraft = useSyncExternalStore(drafts.subscribe, () =>
-    Boolean(view && drafts.read(`chat:${view.thread}`)),
+  const hasContent = useSyncExternalStore(drafts.subscribe, () =>
+    Boolean(
+      view &&
+      (view.turns.length ||
+        view.draftFiles.length ||
+        drafts.read(`chat:${view.thread}`)),
+    ),
   );
-  const canCreate =
-    !creating &&
-    Boolean(view && (view.turns.length || view.draftFiles.length || hasDraft));
+  const canCreate = !creating && hasContent;
+  const unavailable =
+    failed ||
+    (creationError?.project === project && creationError.agentId === agentId);
 
   async function newChat() {
     if (!canCreate) return;
@@ -51,11 +62,34 @@ export function useChatSession(project: string, agentId: string) {
     }
   }
 
+  function insertIntoChat(content: { reference: string } | { text: string }) {
+    if (!view || unavailable) {
+      return false;
+    }
+    const key = `chat:${view.thread}` as const;
+    const current = drafts.read(key) ?? emptyChat();
+    const next =
+      "reference" in content
+        ? {
+            ...current,
+            references: [
+              ...new Set([...current.references, content.reference]),
+            ],
+          }
+        : { ...current, text: appendNotes(current.text, [content.text]) };
+    if (draftMessage(next).length > chatLimits.message) {
+      return false;
+    }
+    drafts.write(key, next);
+
+    return true;
+  }
+
   return {
     view,
-    failed:
-      failed ||
-      (creationError?.project === project && creationError.agentId === agentId),
+    project: view?.project ?? project,
+    failed: unavailable,
+    insertIntoChat,
     selectThread({ agentId, thread }: ThreadAddress) {
       setThreads((current) => ({ ...current, [agentId]: thread }));
     },

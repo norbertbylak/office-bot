@@ -1,4 +1,5 @@
-import type { TicketDraft } from "#shared/work/tickets";
+import { revisionOf } from "#shared/work/revision";
+import type { Ticket, TicketDraft } from "#shared/work/tickets";
 
 export function editableFields({
   title,
@@ -17,5 +18,13 @@ export function editableFields({
     dependsOn: dependsOn ?? [],
     agentId,
     goalId: goalId ?? null,
+  };
+}
+
+export function stageChange(ticket: Ticket, status: string) {
+  return {
+    type: "ticket" as const,
+    current: revisionOf(ticket),
+    draft: { ...editableFields(ticket), status },
   };
 }
