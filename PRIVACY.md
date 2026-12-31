@@ -2,6 +2,14 @@
 
 **Keep passwords, private keys, tokens and sensitive documents out of messages, tickets, attachments, Shared and visible windows.** Check the folder and provider before sending. A local app and a local CLI can still send information over the network.
 
+## Remote offices and phones
+
+Local use starts no remote listener by default. When you [enable remote access](docs/self-hosting.md), the host stores office data and executes requests. Paired clients transfer the selected messages, files and decisions over the configured connection. A trusted HTTPS proxy can see this traffic. The host stores a device name, role, office, credential digest and optional push token in `devices.sqlite`. A desktop remembers grants in `paired-hosts.bin` using Electron safe storage when available. The phone uses Expo SecureStore. The desktop stores the sharing origin in `sharing.json`. Remote uploads and staged files can remain on the host.
+
+A phone is limited to chats and tickets in the paired office. Agents can still act with the permissions of that office and its CLI. A paired desktop has administrative access across that server. New standalone offices start with **Workspace** and **Ask when needed**. The defaults below apply to local desktop offices. Check older offices before sharing them.
+
+Ticket alerts are opt-in. The host sends Expo the push token, a generic alert, host and workspace identifiers and a ticket number. The push infrastructure includes Apple or Google. Message bodies, ticket titles and login credentials are excluded. Disable alerts in the phone's office picker or revoke the device at the host. A queued alert can still arrive.
+
 ## Who can reach a file?
 
 An office is a workspace with its own team and records. An agent starts in its own folder unless you choose a project. A project points to your original files. Two offices that use the same path can change the same files.

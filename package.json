@@ -14,20 +14,24 @@
   "scripts": {
     "postinstall": "install-electron",
     "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "build": "electron-vite build && pnpm build:server",
     "start": "electron-vite preview",
     "package": "pnpm build && electron-builder --dir --publish never",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -b && tsc -p apps/mobile",
     "lint": "eslint . --max-warnings=0",
-    "arch": "depcruise --config .dependency-cruiser.cjs src",
+    "arch": "depcruise --config .dependency-cruiser.cjs src packages apps/server apps/mobile",
     "test": "vitest run",
+    "test:server": "node --test tests/server.mjs",
     "test:desktop": "node tests/desktop.mjs",
     "evals": "node evals/run.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "pnpm typecheck && pnpm lint && pnpm arch && pnpm test && pnpm format:check",
     "package:mac": "pnpm build && electron-builder --mac dmg --arm64 --x64 --publish never",
-    "package:mac:signed": "pnpm build && node scripts/sign-mac.mjs"
+    "package:mac:signed": "pnpm build && node scripts/sign-mac.mjs",
+    "host": "node out/server/index.cjs",
+    "mobile": "pnpm --filter @office-bot/mobile start",
+    "build:server": "vite build --config apps/server/vite.config.ts"
   },
   "dependencies": {
     "@react-three/fiber": "^9.0.0",
@@ -51,7 +55,10 @@
     "remark-gfm": "^4.0.1",
     "three": "^0.182.0",
     "unist-util-visit": "5.2.0",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "@office-bot/shared": "workspace:*",
+    "@office-bot/client": "workspace:*",
+    "@office-bot/host": "workspace:*"
   },
   "devDependencies": {
     "@electron/asar": "3.4.1",
@@ -97,6 +104,7 @@
     },
     "files": [
       "out/**/*",
+      "!out/server/**/*",
       "!node_modules/**/*",
       "!out/**/licenses.json",
       "!out/renderer/models/**/*.{txt,md}",

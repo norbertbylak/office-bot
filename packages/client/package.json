@@ -1,0 +1,9 @@
+{
+  "name": "@office-bot/client",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "@office-bot/shared": "workspace:*"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "@office-bot/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node ../../out/server/index.cjs"
+  },
+  "dependencies": {
+    "@office-bot/host": "workspace:*",
+    "@office-bot/shared": "workspace:*"
+  }
+}

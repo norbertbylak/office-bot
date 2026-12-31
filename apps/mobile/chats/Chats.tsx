@@ -1,0 +1,189 @@
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import type { OfficeClient } from "@office-bot/client";
+import type { Summary } from "@office-bot/shared";
+import type { Live } from "../data";
+import { explain, t } from "../strings";
+import { Avatar } from "../ui/Avatar";
+import { colors, shared } from "../ui/theme";
+import { ChatThread, type SelectedChat } from "./ChatThread";
+import type { Draft } from "./Composer";
+import { HistoryFooter } from "./HistoryFooter";
+import { useHistory } from "./useHistory";
+
+type Agent = Summary["agents"][number];
+
+interface TeamProps {
+  agents: Agent[];
+  onSelect: (agent: Agent) => void;
+}
+
+function Team({ agents, onSelect }: TeamProps) {
+  return (
+    <ScrollView
+      horizontal
+      accessibilityLabel={t.team}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.team}
+      style={styles.strip}
+    >
+      {agents.map((agent) => (
+        <Pressable
+          key={agent.id}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.agent, pressed && shared.pressed]}
+          onPress={() => onSelect(agent)}
+        >
+          <Avatar name={agent.name} index={agent.avatar} size={64} />
+          <Text numberOfLines={1} style={styles.name}>
+            {agent.name}
+          </Text>
+          {!!agent.jobTitle && (
+            <Text numberOfLines={1} style={styles.job}>
+              {agent.jobTitle}
+            </Text>
+          )}
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+
+interface ThreadRowProps {
+  agent: Agent;
+  thread: Summary["threads"][number];
+  onPress: () => void;
+}
+
+function ThreadRow({ agent, thread, onPress }: ThreadRowProps) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.thread, pressed && shared.pressed]}
+      onPress={onPress}
+    >
+      <Avatar name={agent.name} index={agent.avatar} />
+      <View style={styles.preview}>
+        <View style={shared.row}>
+          <Text numberOfLines={1} style={[shared.name, shared.flex]}>
+            {thread.title || agent.name}
+          </Text>
+          {!!thread.title && (
+            <Text numberOfLines={1} style={styles.author}>
+              {agent.name}
+            </Text>
+          )}
+        </View>
+        <Text style={shared.caption} numberOfLines={2}>
+          {thread.preview || t.typing}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+interface ChatsProps {
+  client: OfficeClient;
+  live: Live;
+  summary: Summary;
+  drafts: Map<string, Draft>;
+}
+
+export function Chats({ client, live, summary, drafts }: ChatsProps) {
+  const [selected, select] = useState<SelectedChat>();
+  const [error, setError] = useState("");
+  const [opening, setOpening] = useState(false);
+  const { rows, ...history } = useHistory(
+    summary.threads,
+    summary.more,
+    async (before) => {
+      const page = await client.summary(before);
+
+      return { rows: page.threads, more: page.more };
+    },
+  );
+
+  async function open(agent: Agent, thread?: string, fresh = false) {
+    if (opening) {
+      return;
+    }
+    setOpening(true);
+    setError("");
+    try {
+      const view = await client.chat(agent.id, thread, fresh);
+      select({ agent, thread: view.thread, location: view.location });
+    } catch (error) {
+      setError(explain(error));
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  if (selected) {
+    return (
+      <ChatThread
+        key={selected.thread}
+        selected={selected}
+        onBack={() => select(undefined)}
+        onStart={() => void open(selected.agent, undefined, true)}
+        client={client}
+        live={live}
+        drafts={drafts}
+      />
+    );
+  }
+
+  const agents = new Map(summary.agents.map((agent) => [agent.id, agent]));
+  const header = (
+    <View style={styles.header}>
+      <Text style={shared.title}>{t.chats}</Text>
+      <Team agents={summary.agents} onSelect={(agent) => void open(agent)} />
+      {opening && <ActivityIndicator color={colors.mint} />}
+      {!!error && <Text style={shared.error}>{error}</Text>}
+      <Text style={shared.label}>{t.recent}</Text>
+    </View>
+  );
+
+  return (
+    <FlatList
+      contentContainerStyle={styles.list}
+      data={rows}
+      keyExtractor={(thread) => thread.id}
+      ListHeaderComponent={header}
+      ListEmptyComponent={<Text style={shared.caption}>{t.empty}</Text>}
+      ListFooterComponent={<HistoryFooter {...history} />}
+      renderItem={({ item }) => {
+        const agent = agents.get(item.agentId);
+
+        return agent ? (
+          <ThreadRow
+            agent={agent}
+            thread={item}
+            onPress={() => void open(agent, item.id)}
+          />
+        ) : null;
+      }}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  list: { padding: 20 },
+  header: { gap: 16, paddingBottom: 8 },
+  team: { gap: 6, paddingHorizontal: 14 },
+  strip: { marginHorizontal: -20 },
+  agent: { alignItems: "center", width: 84, gap: 5 },
+  name: { ...shared.name, fontSize: 14, maxWidth: "100%" },
+  job: { ...shared.caption, fontSize: 12, maxWidth: "100%", marginTop: -4 },
+  thread: { ...shared.card, ...shared.row, gap: 12 },
+  preview: { flex: 1, gap: 3 },
+  author: { ...shared.caption, maxWidth: "35%", fontSize: 13 },
+});

@@ -53,7 +53,11 @@ export class WorkspaceDirectory {
     return { current, entries };
   }
 
-  change(command: WorkspaceChange, prepare: (id: string) => void): Directory {
+  change(
+    command: WorkspaceChange,
+    prepare: (id: string) => void,
+    select = true,
+  ): Directory {
     return transaction(this.db, () => {
       const directory = this.read();
       let id: string;
@@ -82,6 +86,10 @@ export class WorkspaceDirectory {
           .run(id, name);
       }
       prepare(id);
+      if (!select) {
+        const { entries } = this.read();
+        return { entries, current: entries.find((entry) => entry.id === id)! };
+      }
       this.db.exec("UPDATE workspaces SET selected=0 WHERE selected=1");
       this.db.prepare("UPDATE workspaces SET selected=1 WHERE id=?").run(id);
       return this.read();

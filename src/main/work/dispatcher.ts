@@ -1,3 +1,4 @@
+import type { CommandContext } from "./work-service";
 import { isLocalStep } from "#shared/work/workflows";
 import type { WorkCommand } from "#shared/work/board";
 import { canUseFlow } from "../tools/projects";
@@ -38,8 +39,13 @@ export class Dispatcher {
     this.timer = undefined;
   }
 
-  change(command: WorkCommand) {
-    const interruptedThread = this.work.change(command);
+  change(command: WorkCommand, context?: CommandContext) {
+    const interruptedThread = this.work.change(
+      command,
+      Date.now(),
+      null,
+      context,
+    );
     if (interruptedThread) this.chat.stopJob(interruptedThread);
     this.changed();
     this.tick();

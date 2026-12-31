@@ -1,0 +1,15 @@
+{
+  "name": "@office-bot/host",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "@office-bot/shared": "workspace:*",
+    "ws": "8.23.4",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.2",
+    "@types/qrcode": "1.5.6"
+  }
+}

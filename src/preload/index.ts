@@ -18,13 +18,15 @@ function invoke<K extends keyof Operations>(
 }
 
 const bridge: WorkspaceBridge = {
+  connections: (cmd) => invoke("connections", cmd),
+  devices: (cmd) => invoke("devices", cmd),
   saveDraft: (key, value) => invoke("saveDraft", key, value),
   office: () => invoke("office"),
   officeActivity: () => invoke("officeActivity"),
   progress: () => invoke("progress"),
   changeProgress: (command) => invoke("changeProgress", command),
   workBoard: () => invoke("workBoard"),
-  changeWork: (command) => invoke("changeWork", command),
+  changeWork: (command, requestId) => invoke("changeWork", command, requestId),
   openWebLink: (url) => invoke("openWebLink", url),
   providerInfo: (provider) => invoke("providerInfo", provider),
   connect: (provider) => invoke("connect", provider),
@@ -36,7 +38,8 @@ const bridge: WorkspaceBridge = {
   async open(action) {
     const result = await invoke("open", action);
     if (result.step !== "setup")
-      workspaceId ??= result.workspace.directory.current.id;
+      workspaceId ??=
+        result.workspace.scope ?? result.workspace.directory.current.id;
     return result;
   },
   changeOffice: (command) => invoke("changeOffice", command),
@@ -84,8 +87,11 @@ const bridge: WorkspaceBridge = {
     const channel = "workspace:changed:" + topic;
     const listener = () => callback();
     ipcRenderer.on(channel, listener);
+    if (topic.startsWith("chat:"))
+      ipcRenderer.on("workspace:reconnected", listener);
     return () => {
       ipcRenderer.removeListener(channel, listener);
+      ipcRenderer.removeListener("workspace:reconnected", listener);
     };
   },
 };

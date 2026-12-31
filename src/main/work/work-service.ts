@@ -13,7 +13,7 @@ import {
 } from "#shared/work/tickets";
 import type { ThreadAddress } from "#shared/workspace/locations";
 import { answerKey } from "#shared/workspace/drafts";
-import { saveDraft } from "../db/drafts";
+import { fileKey, saveDraft } from "../db/drafts";
 import { commitTicketFiles, moveDraftFiles } from "../db/ticket-files";
 import { transaction } from "../db/database";
 import { stepTitle, workflowJob, type Job } from "./job";
@@ -28,6 +28,11 @@ import { TicketExecution } from "./tickets/ticket-execution";
 import { TicketService } from "./tickets/ticket-service";
 import { validateReply } from "./validation";
 import { WorkflowService } from "./workflows/workflow-service";
+
+export interface CommandContext {
+  device: string;
+  receipt: { id: string; digest: string };
+}
 
 // Coordinates operations that span tickets, workflow runs and conversations.
 // claim and finish participate in the transaction owned by the chat turn.
@@ -96,8 +101,22 @@ export class WorkService {
     command: WorkCommand,
     now = Date.now(),
     authorId: string | null = null,
+    context?: CommandContext,
   ): string | undefined {
     return transaction(this.db, () => {
+      const receipt = context?.receipt;
+      if (receipt) {
+        const previous = this.db
+          .prepare("SELECT digest FROM accepted_commands WHERE id=?")
+          .get(receipt.id);
+        if (previous) {
+          if (previous.digest !== receipt.digest) throw new TicketConflict();
+          return;
+        }
+        this.db
+          .prepare("INSERT INTO accepted_commands VALUES(?,?)")
+          .run(receipt.id, receipt.digest);
+      }
       switch (command.type) {
         case "statuses":
           this.ticketService.setStatuses(command.previous, command.statuses);
@@ -118,7 +137,13 @@ export class WorkService {
                 throw new Error("Missing ticket file");
             }
             const files = command.uploads
-              ? commitTicketFiles(this.db, id, command.current, command.uploads)
+              ? commitTicketFiles(
+                  this.db,
+                  id,
+                  command.current,
+                  command.uploads,
+                  context?.device,
+                )
               : [];
             this.tickets.save({
               ...ticket,
@@ -142,7 +167,12 @@ export class WorkService {
           return this.ticketService.takeQuestion(command.current);
         case "answerTicket":
           if (authorId !== null) throw new Error("Only the user can answer");
-          this.answer(command.current, command.reply, command.uploadIds);
+          this.answer(
+            command.current,
+            command.reply,
+            command.uploadIds,
+            context?.device,
+          );
           break;
         case "resumeTicket":
           this.execution.resume(command.current);
@@ -178,11 +208,12 @@ export class WorkService {
     expected: Revision,
     reply: TicketReply,
     uploadIds: number[] = [],
+    device?: string,
   ) {
     const ticket = this.tickets.current(expected);
     const question = pendingQuestion(ticket);
     if (!question) throw new Error("No pending question");
-    const key = answerKey(ticket, question.id);
+    const key = fileKey(answerKey(ticket, question.id), device);
     const files = uploadIds.length
       ? moveDraftFiles(this.db, ticket.id, key, uploadIds)
       : [];

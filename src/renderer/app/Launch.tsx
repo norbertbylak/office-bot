@@ -1,3 +1,4 @@
+import { ConnectionDialog } from "../features/workspaces/Connections";
 import { Tooltip } from "radix-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +13,7 @@ type LaunchState = LaunchResult | { step: "checking" } | { step: "error" };
 
 export function Launch() {
   const { t } = useTranslation();
+  const [connections, setConnections] = useState(false);
   const [state, setState] = useState<LaunchState>({ step: "checking" });
   const splash = useRef<HTMLDivElement>(null);
   const [introDone, setIntroDone] = useState(false);
@@ -76,6 +78,9 @@ export function Launch() {
   return (
     <>
       {open && <App initial={state.workspace} />}
+      <Tooltip.Provider>
+        <ConnectionDialog open={connections} onOpenChange={setConnections} />
+      </Tooltip.Provider>
       {!dismissed && (
         <div
           ref={splash}
@@ -104,6 +109,16 @@ export function Launch() {
                 />
               </Tooltip.Provider>
             )}
+            {introDone &&
+              (state.step === "setup" || state.step === "error") && (
+                <Button
+                  tone="ghost"
+                  className="mt-3"
+                  onClick={() => setConnections(true)}
+                >
+                  {t("remote.connect")}
+                </Button>
+              )}
             {introDone && state.step === "error" && (
               <>
                 <p role="alert" className="my-4 text-muted">
