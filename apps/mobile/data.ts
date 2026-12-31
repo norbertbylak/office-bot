@@ -20,6 +20,14 @@ export function useConnection(client: OfficeClient) {
 
   const [probe, setProbe] = useState(0);
   const listeners = useRef(new Set<(event?: Event) => void>());
+  const subscribe = useCallback((listener: (event?: Event) => void) => {
+    const current = listeners.current;
+    current.add(listener);
+
+    return () => {
+      current.delete(listener);
+    };
+  }, []);
   const refresh = useCallback((event?: Event) => {
     if (event?.topics.includes("probe")) {
       setProbe((n) => n + 1);
@@ -38,13 +46,14 @@ export function useConnection(client: OfficeClient) {
       subscription.remove();
     };
   }, [client, refresh]);
-  return { probe, status, refresh, listeners: listeners.current };
+
+  return { probe, status, refresh, subscribe };
 }
 
 export type Live = ReturnType<typeof useConnection>;
 
 export function useLive<T>(load: () => Promise<T>, live: Live, topic: string) {
-  const { listeners } = live;
+  const { subscribe } = live;
   const store = useMemo(
     () =>
       liveQuery(
@@ -60,15 +69,13 @@ export function useLive<T>(load: () => Promise<T>, live: Live, topic: string) {
             )
               reload();
           }
-          listeners.add(refresh);
-          return () => {
-            listeners.delete(refresh);
-          };
+
+          return subscribe(refresh);
         },
         load,
         topic,
       ),
-    [load, listeners, topic],
+    [load, subscribe, topic],
   );
   const snapshot = useSyncExternalStore(store.subscribe, store.read);
   return {

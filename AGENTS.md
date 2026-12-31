@@ -23,7 +23,8 @@ Office Bot is an Electron desktop workspace for AI teams. It runs local CLI prov
 
 - Write formatted, readable code from the first edit. Separate imports, props, handlers and the rendered view. Use named types for multi-field props. Use names that describe what an event changes.
 - Handle user input with React event props on the owning element. Derive values during render. Use an Effect for synchronization with an external system when React event handlers and render logic cannot express the behavior.
-- Keep token definitions in the Tailwind theme. Put draft state with its input and extract a component when it owns a distinct interaction.
+- Put draft state with its input and extract a component when it owns a distinct interaction.
+- Keep desktop tokens in the Tailwind theme. In `apps/mobile`, group screens and hooks by feature, define static styles with `StyleSheet.create` beside the component and keep shared controls and tokens in `ui/`.
 - Verify event changes through their actual input device or keyboard path, including the boundary or failure case.
 
 ## Verification

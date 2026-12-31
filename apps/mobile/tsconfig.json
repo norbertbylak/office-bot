@@ -6,5 +6,6 @@
     "noImplicitReturns": true,
     "types": ["react", "react-native"]
   },
-  "include": ["*.ts", "*.tsx"]
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["node_modules", ".expo", "ios", "android"]
 }

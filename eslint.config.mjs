@@ -21,7 +21,7 @@ export default ts.config(
   { files: ["**/*.{mjs,cjs,js}"], extends: [js.configs.recommended] },
   {
     files: [
-      "apps/mobile/*.{ts,tsx}",
+      "apps/mobile/**/*.{ts,tsx}",
       "packages/**/*.ts",
       "apps/server/**/*.ts",
       "src/**/*.{ts,tsx}",
@@ -43,7 +43,7 @@ export default ts.config(
     rules: { "@typescript-eslint/switch-exhaustiveness-check": "error" },
   },
   {
-    files: ["src/renderer/**/*.{ts,tsx}"],
+    files: ["src/renderer/**/*.{ts,tsx}", "apps/mobile/**/*.{ts,tsx}"],
     extends: [effectRules.configs.recommended],
     plugins: { "react-hooks": hooks },
     rules: {
@@ -53,10 +53,14 @@ export default ts.config(
   },
   {
     files: ["src/renderer/**/*.tsx"],
-    plugins: { react, "jsx-a11y": a11y },
+    plugins: { "jsx-a11y": a11y },
+    rules: a11y.flatConfigs.recommended.rules,
+  },
+  {
+    files: ["src/renderer/**/*.tsx", "apps/mobile/**/*.tsx"],
+    plugins: { react },
     settings: { react: { version: "detect" } },
     rules: {
-      ...a11y.flatConfigs.recommended.rules,
       curly: ["error", "all"],
       "no-nested-ternary": "error",
       "max-statements-per-line": ["error", { max: 1 }],
