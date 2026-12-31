@@ -20,6 +20,8 @@ Office Bot is an Electron desktop workspace for AI teams. It runs local CLI prov
 
 ## React components
 
+- Before writing JSX, decide which component owns each interaction and which state should survive switching items. Keep shared UI state in the closest common parent.
+- Keep simple event bindings inline. Use named handlers for multi-step actions. Route equivalent inputs such as a button and a keyboard shortcut through the same action.
 - Write formatted, readable code from the first edit. Separate imports, props, handlers and the rendered view. Use named types for multi-field props. Use names that describe what an event changes.
 - Handle user input with React event props on the owning element. Derive values during render. Use an Effect for synchronization with an external system when React event handlers and render logic cannot express the behavior.
 - Keep token definitions in the Tailwind theme. Put draft state with its input and extract a component when it owns a distinct interaction.
