@@ -1,5 +1,11 @@
 import { useRef, useState } from "react";
-import { FlatList, StyleSheet, Text, View } from "react-native";
+import {
+  FlatList,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+} from "react-native";
 import type {
   Action,
   DiscussionEntry,
@@ -68,6 +74,13 @@ function TicketAction({ ticket, busy, onSave }: TicketActionProps) {
 
 interface ReplyProps extends TicketActionProps {
   status: string;
+  agents: Summary["agents"];
+}
+
+interface TicketReplyProps extends ReplyProps {
+  onEditorLayout: (event: LayoutChangeEvent) => void;
+  onFocus: () => void;
+  onBlur: () => void;
 }
 
 function TicketReply({
@@ -76,7 +89,10 @@ function TicketReply({
   busy,
   onSave,
   agents,
-}: ReplyProps & { agents: Summary["agents"] }) {
+  onEditorLayout,
+  onFocus,
+  onBlur,
+}: TicketReplyProps) {
   const [comment, setComment] = useState("");
   const [choice, setChoice] = useState<string | null>(null);
   const { question } = ticket;
@@ -86,7 +102,7 @@ function TicketReply({
   const reply = { choice, comment };
 
   return (
-    <View style={shared.stack}>
+    <>
       <View style={shared.panel}>
         <Text style={shared.accent}>{status}</Text>
         {question.isOutput && (
@@ -110,27 +126,31 @@ function TicketReply({
           />
         ))}
       </View>
-      <Field
-        value={comment}
-        onChangeText={setComment}
-        placeholder={t.answer}
-        multiline
-        maxLength={ticketLimits.reply}
-      />
-      <Button
-        primary
-        title={t.respond}
-        disabled={busy || !canAnswer(question, reply)}
-        onPress={() =>
-          onSave({ type: "answerTicket", current: revisionOf(ticket), reply })
-        }
-      />
-    </View>
+      <View style={shared.stack} onLayout={onEditorLayout}>
+        <Field
+          style={styles.answer}
+          onFocus={onFocus}
+          onBlur={onBlur}
+          value={comment}
+          onChangeText={setComment}
+          placeholder={t.answer}
+          multiline
+          maxLength={ticketLimits.reply}
+        />
+        <Button
+          primary
+          title={t.respond}
+          disabled={busy || !canAnswer(question, reply)}
+          onPress={() =>
+            onSave({ type: "answerTicket", current: revisionOf(ticket), reply })
+          }
+        />
+      </View>
+    </>
   );
 }
 
 interface TicketDetailsProps extends ReplyProps {
-  agents: Summary["agents"];
   onBack: () => void;
   onEdit: () => void;
 }
@@ -146,12 +166,26 @@ export function TicketDetails({
 }: TicketDetailsProps) {
   const list = useRef<FlatList<DiscussionEntry>>(null);
   const discussionTop = useRef(0);
-  const commentTop = useRef(0);
+  const editorTop = useRef(0);
   const [editing, setEditing] = useState(false);
 
-  function focusComment() {
+  function revealEditor() {
+    list.current?.scrollToOffset({
+      offset: editorTop.current,
+      animated: false,
+    });
+  }
+
+  function focusEditor() {
     setEditing(true);
-    list.current?.scrollToOffset({ offset: commentTop.current });
+    revealEditor();
+  }
+
+  function measureEditor({ nativeEvent }: LayoutChangeEvent) {
+    editorTop.current = nativeEvent.layout.y;
+    if (editing) {
+      revealEditor();
+    }
   }
 
   return (
@@ -174,6 +208,8 @@ export function TicketDetails({
       <FlatList
         ref={list}
         data={ticket.activity}
+        // The keyboard can shrink the list after the initial focus scroll.
+        onLayout={editing ? revealEditor : undefined}
         maintainVisibleContentPosition={
           editing ? undefined : { minIndexForVisible: 0 }
         }
@@ -205,22 +241,21 @@ export function TicketDetails({
                 agents={agents}
                 ticket={ticket}
                 status={status}
+                onEditorLayout={measureEditor}
+                onFocus={focusEditor}
+                onBlur={() => setEditing(false)}
                 busy={busy}
                 onSave={onSave}
               />
             ) : (
               !ticket.approval && (
-                <View
-                  onLayout={({ nativeEvent }) => {
-                    commentTop.current = nativeEvent.layout.y;
-                  }}
-                >
+                <View onLayout={measureEditor}>
                   <Comment
                     agents={agents}
                     ticket={ticket}
                     busy={busy}
                     onSave={onSave}
-                    onFocus={focusComment}
+                    onFocus={focusEditor}
                     onBlur={() => setEditing(false)}
                   />
                 </View>
@@ -245,5 +280,6 @@ export function TicketDetails({
 
 const styles = StyleSheet.create({
   list: { paddingBottom: 20 },
+  answer: { maxHeight: 96 },
   entry: { ...shared.card, marginHorizontal: 20 },
 });
