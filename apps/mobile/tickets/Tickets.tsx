@@ -1,12 +1,18 @@
-import { useCallback, useState, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { useCallback, useState } from "react";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { pendingCommand, type OfficeClient } from "@office-bot/client";
-import type { Action, Summary, Ticket } from "@office-bot/shared";
+import {
+  RemoteError,
+  type Action,
+  type Board,
+  type Summary,
+  type Ticket,
+} from "@office-bot/shared";
 import { useLive, type Live } from "../data";
-import { explain } from "../strings";
-import { Header } from "../ui/Controls";
-import { shared } from "../ui/theme";
+import { explain, t } from "../strings";
+import { Button, Header } from "../ui/Controls";
+import { colors, shared } from "../ui/theme";
 import { TicketDetails } from "./TicketDetails";
 import { TicketEditor } from "./TicketEditor";
 import { ticketStatus } from "./TicketFields";
@@ -19,18 +25,146 @@ interface TicketsProps {
   initialTicket?: number;
 }
 
-// Pin the revision that was opened for editing, even if a newer one arrives.
 type Screen =
-  | { kind: "list" }
   | { kind: "details"; id: number }
-  | { kind: "edit"; original?: Ticket };
+  | { kind: "edit"; original?: Ticket; statuses: Board["statuses"] };
 
-function selectedTicket(screen: Screen) {
-  if (screen.kind === "edit") {
-    return screen.original?.id;
+interface SelectionProps extends TicketsProps {
+  screen: Screen;
+  onBack: () => void;
+  onEdit: (screen: Screen) => void;
+}
+
+function Selection({
+  client,
+  live,
+  summary,
+  screen,
+  onBack,
+  onEdit,
+}: SelectionProps) {
+  const [failure, setFailure] = useState("");
+  const [sending, setSending] = useState(false);
+  const [pending, setPending] = useState<Action>();
+  const [submission] = useState(() => pendingCommand(randomUUID));
+  const selected = screen.kind === "details" ? screen.id : screen.original?.id;
+  const load = useCallback(
+    async () => (selected ? client.tickets(0, selected) : undefined),
+    [client, selected],
+  );
+  const { data: board, error } = useLive(load, live, "board");
+  const ticket = board?.tickets[0];
+  const busy = sending || live.status !== "online";
+  const stale =
+    screen.kind === "edit" &&
+    screen.original &&
+    board &&
+    screen.original.version !== ticket?.version;
+
+  async function save(action: Action) {
+    if (busy) {
+      return;
+    }
+    setSending(true);
+    setFailure("");
+    try {
+      await client.change(submission.idFor(action), action);
+      onBack();
+    } catch (error) {
+      // The response can disappear after commit. Keep the exact command, including
+      // its files, even if a board event has already replaced the answer form.
+      const lost = error instanceof RemoteError && error.reason === "offline";
+      setPending(lost ? action : undefined);
+      setFailure(lost ? t.uncertain : explain(error));
+    } finally {
+      setSending(false);
+      live.refresh();
+    }
   }
 
-  return screen.kind === "details" ? screen.id : undefined;
+  function back() {
+    if (!sending && !pending) {
+      onBack();
+    }
+  }
+
+  const onSave = (action: Action) => void save(action);
+
+  return (
+    <View style={shared.flex}>
+      {sending && (
+        <View style={styles.sending}>
+          <ActivityIndicator color={colors.mint} />
+          <Text style={shared.text}>{t.sending}</Text>
+        </View>
+      )}
+      {!!(failure || error || stale) && (
+        <Text style={shared.error}>{failure || error || t.conflict}</Text>
+      )}
+      {pending && !sending ? (
+        <View style={shared.wrap}>
+          <Button
+            title={t.retry}
+            disabled={busy}
+            onPress={() => onSave(pending)}
+          />
+          <Button
+            title={t.cancel}
+            onPress={() => {
+              setPending(undefined);
+              setFailure("");
+            }}
+          />
+        </View>
+      ) : (
+        error && <Button title={t.retry} onPress={() => live.refresh()} />
+      )}
+      <View
+        style={shared.flex}
+        pointerEvents={sending || pending ? "none" : "auto"}
+      >
+        {screen.kind === "edit" && (
+          <TicketEditor
+            ticket={screen.original}
+            statuses={screen.statuses}
+            agents={summary.agents}
+            onBack={back}
+            busy={busy || !!pending || !!stale}
+            onSave={onSave}
+          />
+        )}
+        {screen.kind === "details" && ticket && board && (
+          <TicketDetails
+            client={client}
+            ticket={ticket}
+            status={ticketStatus(ticket, board)}
+            agents={summary.agents}
+            busy={busy || !!pending || !!error}
+            onSave={onSave}
+            onBack={back}
+            onEdit={() => {
+              setFailure("");
+              onEdit({
+                kind: "edit",
+                original: ticket,
+                statuses: board.statuses,
+              });
+            }}
+          />
+        )}
+        {screen.kind === "details" && !ticket && (
+          <>
+            <Header title={"TASK-" + screen.id} back={back} />
+            {board ? (
+              <Text style={shared.error}>{t.unavailable}</Text>
+            ) : (
+              !error && <ActivityIndicator color={colors.mint} />
+            )}
+          </>
+        )}
+      </View>
+    </View>
+  );
 }
 
 export function Tickets({
@@ -39,98 +173,41 @@ export function Tickets({
   summary,
   initialTicket,
 }: TicketsProps) {
-  const [screen, setScreen] = useState<Screen>(
-    initialTicket ? { kind: "details", id: initialTicket } : { kind: "list" },
+  const [screen, setScreen] = useState<Screen | undefined>(
+    initialTicket ? { kind: "details", id: initialTicket } : undefined,
   );
-  const [offset, setOffset] = useState(0);
-  const [filter, setFilter] = useState("");
-  const [failure, setFailure] = useState("");
-  const [sending, setSending] = useState(false);
-  const [submission] = useState(() => pendingCommand(randomUUID));
-  const selected = selectedTicket(screen);
-  const load = useCallback(
-    () => client.tickets(offset, selected),
-    [client, offset, selected],
-  );
-  const { data: board, error } = useLive(load, live, "board");
-  const busy = sending || live.status !== "online";
-
-  function back() {
-    setScreen({ kind: "list" });
-    setFailure("");
-    submission.clear();
-  }
-
-  async function save(action: Action) {
-    if (busy) {
-      return;
-    }
-    setSending(true);
-    try {
-      await client.change(submission.idFor(action), action);
-      back();
-    } catch (error) {
-      setFailure(explain(error));
-    } finally {
-      setSending(false);
-      live.refresh();
-    }
-  }
-
-  const onSave = (action: Action) => void save(action);
-  let content: ReactNode;
-  switch (screen.kind) {
-    case "list":
-      content = (
-        <TicketList
-          board={board}
-          agents={summary.agents}
-          offset={offset}
-          filter={filter}
-          onFilter={setFilter}
-          onPage={setOffset}
-          onNew={() => setScreen({ kind: "edit" })}
-          onOpen={(id) => setScreen({ kind: "details", id })}
-        />
-      );
-      break;
-    case "edit":
-      content = (
-        <TicketEditor
-          ticket={screen.original}
-          statuses={board?.statuses ?? []}
-          agents={summary.agents}
-          onBack={back}
-          busy={busy || !board}
-          onSave={onSave}
-        />
-      );
-      break;
-    case "details": {
-      const ticket = board?.tickets.find((item) => item.id === screen.id);
-      content = ticket ? (
-        <TicketDetails
-          key={[ticket.id, ticket.version, ticket.position].join("-")}
-          ticket={ticket}
-          status={ticketStatus(ticket, board)}
-          agents={summary.agents}
-          busy={busy}
-          onSave={onSave}
-          onBack={back}
-          onEdit={() => setScreen({ kind: "edit", original: ticket })}
-        />
-      ) : (
-        <Header title={"TASK-" + screen.id} back={back} />
-      );
-    }
-  }
 
   return (
     <View style={shared.flex}>
-      {!!(failure || error) && (
-        <Text style={shared.error}>{failure || error}</Text>
+      <View
+        style={screen ? styles.behind : shared.flex}
+        pointerEvents={screen ? "none" : "auto"}
+        accessibilityElementsHidden={!!screen}
+        importantForAccessibility={screen ? "no-hide-descendants" : "auto"}
+      >
+        <TicketList
+          client={client}
+          live={live}
+          agents={summary.agents}
+          onNew={(statuses) => setScreen({ kind: "edit", statuses })}
+          onOpen={(id) => setScreen({ kind: "details", id })}
+        />
+      </View>
+      {screen && (
+        <Selection
+          client={client}
+          live={live}
+          summary={summary}
+          screen={screen}
+          onBack={() => setScreen(undefined)}
+          onEdit={setScreen}
+        />
       )}
-      {content}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  behind: { ...StyleSheet.absoluteFill, opacity: 0 },
+  sending: { ...shared.row, ...shared.center, padding: 8 },
+});

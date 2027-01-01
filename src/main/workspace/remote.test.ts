@@ -9,6 +9,7 @@ import {
   pendingCommand,
   readInvitation,
 } from "@office-bot/client";
+import { outputQuestion } from "#shared/work/decision";
 import { providerFor } from "../providers";
 import { WorkspaceDirectory } from "./directory";
 import { WorkspaceHost } from "./host";
@@ -325,6 +326,87 @@ it("rejects an old approval when desktop already accepted that output", async ()
   expect((await phone.tickets()).tickets[0]?.status).toBe("done");
 });
 
+it("requires a fresh decision for a revised result and never accepts uploads as approval", async () => {
+  const { host, pair } = await start();
+  const phone = await pair();
+  const { store } = host.runtime("home");
+  const { work } = store;
+  work.change({
+    type: "ticket",
+    draft: {
+      title: "Review",
+      description: "",
+      status: "backlog",
+      agentId: null,
+    },
+  });
+  const first = outputQuestion(1, "mira", "First draft");
+  work.tickets.update(work.tickets.get(1), {
+    status: "question",
+    approval: { runId: null },
+    questions: [first],
+  });
+  const read = async () => (await phone.tickets(0, 1)).tickets[0]!;
+  const ticket = await read();
+  expect(ticket).toMatchObject({
+    agentId: null,
+    canComment: false,
+    editable: false,
+    question: { outputVersion: 1, agentId: "mira", acceptsFiles: false },
+  });
+  const answer = {
+    type: "answerTicket" as const,
+    current: { id: 1, version: ticket.version },
+    question: first.id,
+    reply: { choice: "approve", comment: "" },
+  };
+  await expect(
+    phone.change("invalid-files", {
+      ...answer,
+      files: [{ name: "notes.md", data: "YQ==" }],
+    }),
+  ).rejects.toThrow("unavailable");
+  await expect(
+    phone.change("missing-notes", {
+      ...answer,
+      reply: { choice: "changes", comment: "  " },
+    }),
+  ).rejects.toThrow("unavailable");
+  expect(store.db.prepare("SELECT id FROM ticket_files").all()).toHaveLength(0);
+  work.tickets.update(work.tickets.get(1), {
+    questions: [
+      { ...first, reply: { choice: "changes", comment: "Revise the date" } },
+      outputQuestion(2, "mira", "New draft"),
+    ],
+  });
+  await expect(phone.change("stale", answer)).rejects.toThrow("conflict");
+  const revised = await read();
+  expect(revised.question).toMatchObject({
+    outputVersion: 2,
+    text: "New draft",
+  });
+  const current = { id: 1, version: revised.version };
+  await phone.change("reject", {
+    ...answer,
+    current,
+    question: 2,
+    reply: { choice: "reject", comment: "" },
+  });
+  const blocked = await read();
+  expect(blocked).toMatchObject({
+    status: "blocked",
+    editable: false,
+    reason: "rejected",
+  });
+  expect(blocked.operation).toBeUndefined();
+  await expect(
+    phone.change("resume", {
+      type: "resumeTicket",
+      current: { id: 1, version: blocked.version },
+    }),
+  ).rejects.toThrow("unavailable");
+});
+
 it("keeps staged uploads private to a desktop until its ticket is submitted", async () => {
   const { pair } = await start();
   const left = await pair("desktop");
@@ -444,4 +526,200 @@ it("keeps a scheduled workflow running after the desktop disconnects and routes 
   await phone.change("decision", answer);
   expect(store.work.runs.get(1).status).toBe("complete");
   expect(provider).toHaveBeenCalledOnce();
+});
+
+it("searches descriptions and pending requests before paging and preserves direct lookup", async () => {
+  const { host, pair } = await start();
+  const phone = await pair();
+  const { work } = host.runtime("home").store;
+  for (let i = 1; i <= 42; i++) {
+    work.change({
+      type: "ticket",
+      draft: {
+        title: "Item " + i,
+        description: i === 1 ? "Hidden lighthouse" : "",
+        agentId: null,
+        status: "backlog",
+      },
+    });
+  }
+  const first = await phone.tickets();
+  expect(first.more).toBe(true);
+  expect(first.tickets.map((item) => item.id)).not.toContain(1);
+  expect(
+    (await phone.tickets(0, undefined, " LIGHTHOUSE ")).tickets,
+  ).toMatchObject([{ id: 1 }]);
+  expect((await phone.tickets(0, undefined, "TASK-42")).tickets).toMatchObject([
+    { id: 42 },
+  ]);
+  expect((await phone.tickets(0, undefined, "Item 42")).tickets).toHaveLength(
+    1,
+  );
+  expect(
+    (await phone.tickets(0, undefined, "lighthouse", true)).tickets,
+  ).toEqual([]);
+  work.tickets.update(work.tickets.get(1), {
+    status: "question",
+    questions: [
+      {
+        id: 1,
+        agentId: "mira",
+        text: "Which date?",
+        suggestions: [],
+        reply: null,
+      },
+    ],
+  });
+  expect(
+    (await phone.tickets(0, undefined, "lighthouse", true)).tickets,
+  ).toMatchObject([{ id: 1, agentId: null, question: { agentId: "mira" } }]);
+  expect((await phone.tickets(40, 1)).tickets).toMatchObject([{ id: 1 }]);
+});
+
+it("distinguishes impossible actions from stale commands and projects waiting dependencies", async () => {
+  const { host, pair } = await start();
+  const phone = await pair();
+  const { work } = host.runtime("home").store;
+  const draft = {
+    title: "Brief",
+    description: "",
+    status: "backlog",
+    agentId: null,
+  };
+  work.change({ type: "ticket", draft });
+  work.change({
+    type: "ticket",
+    draft: { ...draft, agentId: "me", status: "todo" },
+  });
+  work.change({
+    type: "ticket",
+    draft: { ...draft, agentId: "mira", status: "todo", dependsOn: [1] },
+  });
+  const read = async (id: number) => (await phone.tickets(0, id)).tickets[0]!;
+  expect(await read(1)).toMatchObject({
+    reason: "assignAgent",
+    editable: true,
+  });
+  expect(await read(2)).toMatchObject({ reason: "ownerTask" });
+  expect(await read(3)).toMatchObject({
+    reason: "dependencies",
+    waitingOn: [1],
+    status: "waiting",
+    editable: true,
+  });
+  const current = { id: 1, version: 1 };
+  await expect(
+    phone.change("run", { type: "queue", tickets: [current] }),
+  ).rejects.toThrow("unavailable");
+  await expect(
+    phone.change("pause", {
+      type: "pauseTicket",
+      current: { id: 3, version: 1 },
+    }),
+  ).rejects.toThrow("unavailable");
+  work.change({
+    type: "ticket",
+    current,
+    draft: { ...draft, agentId: "mira" },
+  });
+  expect((await read(1)).operation).toBe("queue");
+  await expect(
+    phone.change("run", { type: "queue", tickets: [current] }),
+  ).rejects.toThrow("conflict");
+});
+
+it("commits mobile uploads once with creation, edits and a file-only answer after a lost response", async () => {
+  const { host, pair } = await start();
+  const phone = await pair();
+  const desktop = await pair("desktop");
+  const other = await desktop.create("Studio");
+  const provider = vi
+    .spyOn(providerFor("codex"), "sendMessage")
+    .mockResolvedValueOnce({
+      reply: "Send a brief",
+      outcome: "blocked",
+      question: {
+        text: "Send a brief",
+        requestType: "materials",
+        suggestions: [],
+      },
+    })
+    .mockResolvedValueOnce({ reply: "Brief received", outcome: "done" });
+  const draft = {
+    title: "Brief",
+    description: "",
+    status: "backlog",
+    agentId: "mira",
+  };
+  const file = { name: "brief.txt", data: "YQ==" };
+  const create = { type: "ticket" as const, draft, files: [file] };
+  await phone.change("create", create);
+  await phone.change("create", create);
+  await phone.change("edit", {
+    ...create,
+    current: { id: 1, version: 1 },
+    draft: { ...draft, status: "todo" },
+    files: [{ ...file, name: "edit.txt" }],
+  });
+  const { store } = host.runtime("home");
+  await vi.waitFor(() =>
+    expect(store.work.tickets.get(1).status).toBe("question"),
+  );
+  const read = async () => (await phone.tickets(0, 1)).tickets[0]!;
+  const ticket = await read();
+  expect(ticket.files).toMatchObject([
+    { name: "brief.txt", bytes: 1 },
+    { name: "edit.txt" },
+  ]);
+  expect(ticket.question?.acceptsFiles).toBe(true);
+  const question = ticket.question!.id;
+  const answer = {
+    type: "answerTicket" as const,
+    question,
+    current: { id: 1, version: ticket.version },
+    reply: { choice: null, comment: "" },
+    files: [{ ...file, name: "answer.txt" }],
+  };
+  await expect(
+    phone.change("wrong", { ...answer, question: question + 1 }),
+  ).rejects.toThrow("conflict");
+  const realFetch = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (...args) => {
+    const response = await realFetch(...args);
+    await response.text();
+    throw new Error("Lost response");
+  });
+  await expect(phone.change("answer", answer)).rejects.toThrow("offline");
+  await phone.change("answer", answer);
+  await vi.waitFor(() => expect(store.work.tickets.get(1).status).toBe("done"));
+  expect(provider).toHaveBeenCalledTimes(2);
+  const { answers } = await read();
+  expect(answers).toMatchObject([
+    { files: [{ name: "answer.txt", question, bytes: 1 }] },
+  ]);
+  const material = answers[0]!.files[0]!;
+  expect(
+    store.db.prepare("SELECT id FROM ticket_files WHERE ticket=1").all(),
+  ).toHaveLength(3);
+  expect(await phone.ticketFile(1, material)).toEqual({
+    kind: "text",
+    content: "a",
+  });
+  expect(
+    await desktop.call("previewTicketFile", [1, material.id]),
+  ).toMatchObject({ content: "a" });
+  await expect(phone.ticketFile(1, { id: material.id })).rejects.toThrow(
+    "denied",
+  );
+  await expect(phone.ticketFile(2, material)).rejects.toThrow("denied");
+  await expect(
+    phone.ticketFile(1, { ...material, question: question + 1 }),
+  ).rejects.toThrow("denied");
+  await expect(
+    phone.call(
+      "ticketFile",
+      [{ ticket: 1, file: material.id, question }],
+      other.id,
+    ),
+  ).rejects.toThrow("denied");
 });

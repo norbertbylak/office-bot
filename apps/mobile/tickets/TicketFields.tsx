@@ -6,6 +6,17 @@ import { t, ticketStages } from "../strings";
 import { Avatar } from "../ui/Avatar";
 import { colors, shared } from "../ui/theme";
 
+export function requestLabel(question: NonNullable<Ticket["question"]>) {
+  if (question.isOutput) {
+    return t.reviewOutput;
+  }
+  if (question.requestType === "materials") {
+    return t.provide;
+  }
+
+  return question.requestType === "decision" ? t.decide : t.respond;
+}
+
 export function statusName(id: string, label?: string) {
   return stageLabel(id, label, (stage) => ticketStages[stage]);
 }

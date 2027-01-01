@@ -106,6 +106,7 @@ export const errors = z.enum([
   "expired",
   "invalid",
   "conflict",
+  "unavailable",
   "offline",
   "incompatible",
   "limit",
@@ -183,7 +184,56 @@ const revision = z.strictObject({
   id: z.int().positive(),
   version: z.int().nonnegative(),
 });
+export const maxUploadBytes = 6 * 1024 * 1024;
+export const attachment = z.strictObject({
+  name: z
+    .string()
+    .min(1)
+    .max(200)
+    .regex(/^[^/\\\p{Cc}]+$/u),
+  data: z
+    .string()
+    .max((4 * maxUploadBytes) / 3)
+    .pipe(z.base64()),
+});
+export const maxTicketFiles = 12;
+const uploads = z.array(attachment).min(1).max(maxTicketFiles).optional();
+export type Upload = z.infer<typeof attachment>;
+export const ticketPageSize = 40;
+export const ticketQuery = z.strictObject({
+  offset: z.int().nonnegative(),
+  selected: z.int().positive().optional(),
+  query: z.string().max(500).default(""),
+  decisions: z.boolean().default(false),
+});
+export const fileRequest = z.strictObject({
+  ticket: z.int().positive(),
+  file: z.int().positive(),
+  question: z.int().nonnegative().optional(),
+});
+export const ticketPreview = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.enum(["image", "markdown", "text"]),
+    content: z.string(),
+  }),
+  z.object({ kind: z.enum(["unsupported", "large"]) }),
+]);
+const ticketFile = z.object({
+  id: z.int().positive(),
+  name: z.string(),
+  bytes: z.int().nonnegative().nullable(),
+  type: z.string(),
+  question: z.int().nonnegative().optional(),
+});
+export type TicketFile = z.infer<typeof ticketFile>;
+const activity = z.object({
+  text: z.string(),
+  at: z.number(),
+  authorId: z.string().nullable(),
+  kind: z.string(),
+});
 export const board = z.object({
+  more: z.boolean(),
   statuses: z.array(z.object({ id, label: z.string() })),
   tickets: z.array(
     revision.strip().extend({
@@ -193,9 +243,45 @@ export const board = z.object({
       status: id,
       position: z.number(),
       editable: z.boolean(),
-      activity: z.array(z.object({ text: z.string(), at: z.number() })),
+      activity: z.array(activity),
+      result: activity.optional(),
+      files: z.array(ticketFile),
+      answers: z.array(
+        z.object({
+          id: z.number(),
+          agentId: z.string(),
+          text: z.string(),
+          outputVersion: z.number().optional(),
+          choice: z.string().nullable(),
+          comment: z.string(),
+          files: z.array(ticketFile),
+        }),
+      ),
+      canComment: z.boolean(),
+      operation: z.enum(["queue", "pauseTicket", "resumeTicket"]).optional(),
+      reason: z
+        .enum([
+          "assignAgent",
+          "ownerTask",
+          "noProject",
+          "dependencies",
+          "rejected",
+          "activeWork",
+          "approval",
+          "noChat",
+          "queued",
+          "reporting",
+        ])
+        .optional(),
+      waitingOn: z.array(z.number()),
+      unavailableAgents: z.array(z.string()),
       question: z
         .object({
+          id: z.int().nonnegative(),
+          agentId: z.string(),
+          outputVersion: z.number().optional(),
+          workflow: z.boolean(),
+          acceptsFiles: z.boolean(),
           text: z.string(),
           suggestions: z.array(z.string()),
           requestType: z.enum(["question", "decision", "materials"]).optional(),
@@ -212,6 +298,7 @@ export const action = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("ticket"),
     current: revision.optional(),
+    files: uploads,
     draft: z.strictObject({
       title: z.string(),
       description: z.string(),
@@ -227,6 +314,8 @@ export const action = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     type: z.literal("answerTicket"),
+    question: z.int().nonnegative().optional(),
+    files: uploads,
     ...current,
     reply: z.strictObject({
       choice: z.string().nullable(),
@@ -241,18 +330,6 @@ export const action = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("resumeTicket"), ...current }),
 ]);
 export type Action = z.infer<typeof action>;
-export const maxUploadBytes = 6 * 1024 * 1024;
-export const attachment = z.strictObject({
-  name: z
-    .string()
-    .min(1)
-    .max(200)
-    .regex(/^[^/\\\p{Cc}]+$/u),
-  data: z
-    .string()
-    .max((4 * maxUploadBytes) / 3)
-    .pipe(z.base64()),
-});
 export const message = z.strictObject({
   agentId: id,
   thread: id,

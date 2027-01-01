@@ -1,3 +1,4 @@
+import { applyTicket, previewTicket, readTickets } from "./remote-tickets";
 import { readDrafts, fileKey, saveDraft } from "../db/drafts";
 import type { FileDraftKey } from "#shared/workspace/drafts";
 import { realpathSync } from "node:fs";
@@ -12,7 +13,6 @@ import { hash } from "node:crypto";
 import { OfficeServer, type LocalRoute } from "@office-bot/host";
 import {
   z,
-  board,
   pushToken,
   conversation,
   id,
@@ -21,23 +21,16 @@ import {
   RemoteError,
   stop,
   summary,
-  ticketCommand,
   type Control,
   type Device,
   type Operation,
 } from "@office-bot/shared";
-import {
-  pendingQuestion,
-  ticketLocked,
-  isAutomaticStatus,
-} from "#shared/work/tickets";
+import { pendingQuestion } from "#shared/work/tickets";
 import { isProvider } from "#shared/chat/providers";
-import type { WorkCommand } from "#shared/work/board";
 import { providerAccounts } from "../providers/accounts";
 import { receiveFiles, previewUpload } from "./remote-files";
 import { importFiles } from "./chat-files";
 import {
-  commandContext,
   registerOperations,
   type Execute,
   type Operations,
@@ -128,34 +121,6 @@ async function send(
     // A simultaneous retry may have committed while the file was being copied.
     if (!recorded()) throw error;
   });
-  return accepted;
-}
-
-function apply(runtime: WorkspaceRuntime, device: Device, input: unknown) {
-  const { action, id } = ticketCommand.parse(input);
-  let command: WorkCommand;
-  if (action.type === "ticket") {
-    const current = action.current;
-    const previous = current
-      ? runtime.store.work.tickets.find(current.id)
-      : undefined;
-    command = {
-      type: "ticket",
-      ...(current && { current }),
-      draft: {
-        ...action.draft,
-        ...(previous && {
-          goalId: previous.goalId,
-          dependsOn: previous.dependsOn ?? [],
-        }),
-      },
-    };
-  } else command = action;
-  try {
-    runtime.dispatcher.change(command, commandContext(device.id, id, action));
-  } catch {
-    throw new RemoteError("conflict");
-  }
   return accepted;
 }
 
@@ -347,41 +312,12 @@ export function serveOffice(
           service.stop(threadAddress(runtime, agentId, thread), id);
           return accepted;
         }
-        case "tickets": {
-          const offset = z.int().nonnegative().parse(input);
-          const selected =
-            args[1] === undefined
-              ? undefined
-              : z.int().positive().parse(args[1]);
-          const { tickets, statuses } = store.work.board();
-          const priority = (t: (typeof tickets)[number]) =>
-            Number(Boolean(pendingQuestion(t)));
-          return board.parse({
-            statuses: statuses.filter((s) => !isAutomaticStatus(s.id)),
-            tickets: tickets
-              .filter(
-                (ticket) => selected === undefined || ticket.id === selected,
-              )
-              .sort((a, b) => priority(b) - priority(a) || b.id - a.id)
-              .slice(offset, offset + 40)
-              .map((ticket) => {
-                const question = pendingQuestion(ticket);
-                return {
-                  ...ticket,
-                  editable:
-                    !ticketLocked(ticket) && !isAutomaticStatus(ticket.status),
-                  position: ticket.activity?.length ?? 0,
-                  activity: ticket.activity?.slice(-25) ?? [],
-                  question:
-                    question?.requestType === "decision"
-                      ? { ...question, suggestions: ["approve", "reject"] }
-                      : question,
-                };
-              }),
-          });
-        }
+        case "tickets":
+          return readTickets(store, args);
+        case "ticketFile":
+          return previewTicket(runtime, device.id, input);
         case "ticketAction":
-          return apply(runtime, device, input);
+          return applyTicket(runtime, device.id, input);
       }
       if (!owner) throw new RemoteError("denied");
       if (name === "snapshot")

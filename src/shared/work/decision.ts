@@ -91,7 +91,9 @@ export function outputQuestion(
 
 export function canAnswer(
   question: Pick<TicketQuestion, "requestType" | "suggestions" | "isOutput">,
-  reply: TicketReply,
+  reply: Pick<TicketReply, "choice" | "comment"> & {
+    files?: readonly { name: string }[];
+  },
 ) {
   const { choice, comment } = reply;
   if (reply.files?.length && question.requestType !== "materials") return false;

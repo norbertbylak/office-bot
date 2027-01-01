@@ -10,6 +10,8 @@ import {
   accept,
   summary,
   board,
+  ticketPreview,
+  type TicketFile,
   conversation,
   id,
   offices,
@@ -145,9 +147,17 @@ export class OfficeClient {
   async summary(before?: string) {
     return summary.parse(await this.call("summary", before ? [before] : []));
   }
-  async tickets(offset = 0, selected?: number) {
+  async tickets(offset = 0, selected?: number, query = "", decisions = false) {
     return board.parse(
-      await this.call("tickets", selected ? [0, selected] : [offset]),
+      await this.call("tickets", [{ offset, selected, query, decisions }]),
+    );
+  }
+  async ticketFile(
+    ticket: number,
+    { id, question }: Pick<TicketFile, "id" | "question">,
+  ) {
+    return ticketPreview.parse(
+      await this.call("ticketFile", [{ ticket, file: id, question }]),
     );
   }
   async chat(agentId: string, thread?: string, fresh = false, before?: string) {

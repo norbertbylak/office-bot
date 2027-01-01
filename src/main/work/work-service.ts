@@ -14,7 +14,11 @@ import {
 import type { ThreadAddress } from "#shared/workspace/locations";
 import { answerKey } from "#shared/workspace/drafts";
 import { fileKey, saveDraft } from "../db/drafts";
-import { commitTicketFiles, moveDraftFiles } from "../db/ticket-files";
+import {
+  commitTicketFiles,
+  insertTicketFiles,
+  moveDraftFiles,
+} from "../db/ticket-files";
 import { transaction } from "../db/database";
 import { stepTitle, workflowJob, type Job } from "./job";
 import { displayTickets } from "#shared/work/dependencies";
@@ -32,6 +36,8 @@ import { WorkflowService } from "./workflows/workflow-service";
 export interface CommandContext {
   device: string;
   receipt: { id: string; digest: string };
+  files?: { name: string; content: Buffer }[];
+  question?: number;
 }
 
 // Coordinates operations that span tickets, workflow runs and conversations.
@@ -123,7 +129,11 @@ export class WorkService {
           break;
         case "ticket": {
           const id = this.ticketService.save(command, undefined, authorId);
-          if (command.uploads || command.removedFiles?.length) {
+          if (
+            command.uploads ||
+            command.removedFiles?.length ||
+            context?.files
+          ) {
             const removed = new Set(command.removedFiles);
             const ticket = this.tickets.get(id);
             for (const file of removed) {
@@ -144,7 +154,7 @@ export class WorkService {
                   command.uploads,
                   context?.device,
                 )
-              : [];
+              : insertTicketFiles(this.db, id, context?.files ?? []);
             this.tickets.save({
               ...ticket,
               files: [
@@ -171,7 +181,7 @@ export class WorkService {
             command.current,
             command.reply,
             command.uploadIds,
-            context?.device,
+            context,
           );
           break;
         case "resumeTicket":
@@ -208,15 +218,24 @@ export class WorkService {
     expected: Revision,
     reply: TicketReply,
     uploadIds: number[] = [],
-    device?: string,
+    context?: CommandContext,
   ) {
     const ticket = this.tickets.current(expected);
     const question = pendingQuestion(ticket);
     if (!question) throw new Error("No pending question");
-    const key = fileKey(answerKey(ticket, question.id), device);
+    if (context?.question !== undefined && context.question !== question.id)
+      throw new TicketConflict();
+    if (
+      context?.files &&
+      (context.question !== question.id ||
+        question.requestType !== "materials" ||
+        ticket.chat?.agentId !== question.agentId)
+    )
+      throw new Error("Invalid material request");
+    const key = fileKey(answerKey(ticket, question.id), context?.device);
     const files = uploadIds.length
       ? moveDraftFiles(this.db, ticket.id, key, uploadIds)
-      : [];
+      : insertTicketFiles(this.db, ticket.id, context?.files ?? []);
     const change = answerQuestion(ticket, {
       ...validateReply(reply),
       ...(files.length && { files }),

@@ -32,6 +32,14 @@
           "recordAudioAndroid": false
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Select photos to attach to your tickets.",
+          "microphonePermission": false,
+          "cameraPermission": "Scan an invitation from your Office Bot host."
+        }
+      ],
       "expo-secure-store",
       "expo-localization"
     ]

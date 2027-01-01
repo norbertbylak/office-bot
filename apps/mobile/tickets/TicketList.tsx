@@ -1,173 +1,184 @@
 import Feather from "@expo/vector-icons/Feather";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import type { Board, Summary, Ticket } from "@office-bot/shared";
+import { useCallback, useState } from "react";
+import {
+  ActivityIndicator,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import type { OfficeClient } from "@office-bot/client";
+import { ticketPageSize, type Board, type Summary } from "@office-bot/shared";
+import { type Live, useLive } from "../data";
 import { t } from "../strings";
 import { Button, Field } from "../ui/Controls";
 import { colors, shared } from "../ui/theme";
-import { Owner, ticketStatus } from "./TicketFields";
-
-const pageSize = 40;
-
-function badge(ticket: Ticket) {
-  if (ticket.question) {
-    return { icon: "help-circle", color: colors.peach } as const;
-  }
-  if (ticket.status === "done") {
-    return { icon: "check-circle", color: colors.mint } as const;
-  }
-
-  return {
-    icon: "circle",
-    color: ticket.status === "backlog" ? colors.muted : colors.lilac,
-  } as const;
-}
-
-interface TicketRowProps {
-  ticket: Ticket;
-  agents: Summary["agents"];
-  label: string;
-  onOpen: () => void;
-}
-
-function TicketRow({ ticket, agents, label, onOpen }: TicketRowProps) {
-  const { icon, color } = badge(ticket);
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onOpen}
-      style={({ pressed }) => [
-        ticket.question ? styles.attention : styles.row,
-        pressed && shared.pressed,
-      ]}
-    >
-      <View style={shared.row}>
-        <Text style={styles.number}>TASK-{ticket.id}</Text>
-        <View style={shared.flex} />
-        <Feather size={15} name={icon} color={color} />
-        <Text numberOfLines={1} style={[styles.status, { color }]}>
-          {ticket.question ? t.respond : label}
-        </Text>
-      </View>
-      <Text numberOfLines={3} style={shared.name}>
-        {ticket.title}
-      </Text>
-      {ticket.question ? (
-        <Text numberOfLines={2} style={shared.caption}>
-          {ticket.question.text}
-        </Text>
-      ) : (
-        <Owner agentId={ticket.agentId} agents={agents} />
-      )}
-    </Pressable>
-  );
-}
+import { Choice, ticketStatus, requestLabel } from "./TicketFields";
 
 interface TicketListProps {
-  board?: Board;
+  client: OfficeClient;
+  live: Live;
   agents: Summary["agents"];
-  filter: string;
-  offset: number;
-  onFilter: (filter: string) => void;
-  onPage: (offset: number) => void;
-  onNew: () => void;
+  onNew: (statuses: Board["statuses"]) => void;
   onOpen: (id: number) => void;
 }
 
 export function TicketList({
-  board,
+  client,
+  live,
   agents,
-  filter,
-  offset,
-  onFilter,
-  onPage,
   onNew,
   onOpen,
 }: TicketListProps) {
-  const query = filter.trim().toLowerCase();
-  const tickets =
-    board?.tickets.filter((item) =>
-      (item.title + " TASK-" + item.id).toLowerCase().includes(query),
-    ) ?? [];
-  const firstRegular = tickets.find((item) => !item.question);
+  const [offset, setOffset] = useState(0);
+  const [filter, setFilter] = useState("");
+  const [search, setSearch] = useState(false);
+  const [decisions, setDecisions] = useState(false);
+  // A new query has its own live store. Late pages cannot publish to it.
+  const load = useCallback(
+    () => client.tickets(offset, undefined, filter, decisions),
+    [client, offset, filter, decisions],
+  );
+  const { data: board, error } = useLive(load, live, "board");
+
+  function changeFilter(text: string) {
+    setFilter(text);
+    setOffset(0);
+  }
+
+  function changeView(next: boolean) {
+    setDecisions(next);
+    setOffset(0);
+  }
+
+  function toggleSearch() {
+    if (search) {
+      changeFilter("");
+    }
+    setSearch(!search);
+  }
 
   return (
-    <ScrollView
-      contentContainerStyle={shared.body}
-      keyboardShouldPersistTaps="handled"
-    >
+    <View style={styles.container}>
       <View style={shared.row}>
-        <Text style={[shared.title, shared.flex]}>{t.tickets}</Text>
+        {search ? (
+          <Field
+            autoFocus
+            style={shared.flex}
+            placeholder={t.search}
+            value={filter}
+            maxLength={500}
+            onChangeText={changeFilter}
+            returnKeyType="search"
+          />
+        ) : (
+          <Text style={[shared.title, shared.flex]}>{t.tickets}</Text>
+        )}
         <Button
           compact
-          primary
-          icon="plus"
-          title={t.newTicket}
-          onPress={onNew}
+          title={search ? t.cancel : t.search}
+          icon={search ? "x" : "search"}
+          onPress={toggleSearch}
         />
       </View>
-      <View style={styles.search}>
-        <Feather name="search" size={18} color={colors.muted} />
-        <Field
-          style={styles.input}
-          placeholder={t.search}
-          value={filter}
-          onChangeText={onFilter}
-          returnKeyType="search"
+      <View style={shared.wrap}>
+        <Choice
+          title={t.needs}
+          selected={decisions}
+          onPress={() => changeView(true)}
+        />
+        <Choice
+          title={t.all}
+          selected={!decisions}
+          onPress={() => changeView(false)}
         />
       </View>
-      <View>
-        {!!tickets[0]?.question && <Text style={styles.needs}>{t.needs}</Text>}
-        {tickets.map((ticket) => (
-          <View key={ticket.id}>
-            {ticket === firstRegular && (
-              <Text style={shared.label}>{t.all}</Text>
-            )}
-            <TicketRow
-              ticket={ticket}
-              agents={agents}
-              label={ticketStatus(ticket, board)}
-              onOpen={() => onOpen(ticket.id)}
-            />
+      <ScrollView
+        key={JSON.stringify([filter, decisions, offset])}
+        style={shared.flex}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
+        {!!error && (
+          <View style={shared.panel}>
+            <Text style={shared.error}>{error}</Text>
+            <Button title={t.retry} onPress={() => live.refresh()} />
           </View>
-        ))}
-      </View>
-      {!tickets.length && board && (
-        <Text style={shared.caption}>{filter ? t.noResult : t.none}</Text>
-      )}
-      <View style={shared.row}>
-        {offset > 0 && (
-          <Button
-            title={t.previous}
-            onPress={() => onPage(offset - pageSize)}
+        )}
+        {!board && !error && (
+          <ActivityIndicator
+            accessibilityLabel={t.loading}
+            color={colors.mint}
           />
         )}
-        {board?.tickets.length === pageSize && (
-          <Button title={t.next} onPress={() => onPage(offset + pageSize)} />
+        {board && !error && !board.tickets.length && (
+          <Text style={shared.caption}>{filter ? t.noResult : t.none}</Text>
         )}
-      </View>
-    </ScrollView>
+        {board?.tickets.map((ticket) => {
+          const owner =
+            agents.find((item) => item.id === ticket.agentId)?.name ??
+            (ticket.agentId === "me" ? t.me : t.unassigned);
+
+          const metadata = [
+            `TASK-${ticket.id}`,
+            ticketStatus(ticket, board),
+            owner,
+          ].join(" · ");
+          const action = ticket.question && requestLabel(ticket.question);
+
+          return (
+            <Pressable
+              key={ticket.id}
+              accessibilityRole="button"
+              accessibilityLabel={[ticket.title, action, metadata]
+                .filter(Boolean)
+                .join(", ")}
+              onPress={() => {
+                Keyboard.dismiss();
+                onOpen(ticket.id);
+              }}
+              style={({ pressed }) => [shared.card, pressed && shared.pressed]}
+            >
+              <View style={shared.row}>
+                <Text numberOfLines={2} style={[shared.name, shared.flex]}>
+                  {ticket.title}
+                </Text>
+                <Feather name="chevron-right" color={colors.muted} size={18} />
+              </View>
+              {action && <Text style={styles.action}>{action}</Text>}
+              <Text style={shared.caption}>{metadata}</Text>
+            </Pressable>
+          );
+        })}
+        <View style={shared.row}>
+          {offset > 0 && (
+            <Button
+              title={t.previous}
+              onPress={() => setOffset(offset - ticketPageSize)}
+            />
+          )}
+          {board?.more && (
+            <Button
+              title={t.next}
+              onPress={() => setOffset(offset + ticketPageSize)}
+            />
+          )}
+        </View>
+      </ScrollView>
+      <Button
+        primary
+        title={t.newTicket}
+        icon="plus"
+        disabled={!board}
+        onPress={() => board && onNew(board.statuses)}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  search: {
-    ...shared.row,
-    backgroundColor: colors.panel,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-  },
-  input: { flex: 1, paddingHorizontal: 0 },
-  needs: { ...shared.label, color: colors.peach },
-  row: { ...shared.card, gap: 8 },
-  attention: {
-    ...shared.panel,
-    gap: 8,
-    marginTop: 12,
-    backgroundColor: colors.peach + "10",
-    borderWidth: 1,
-    borderColor: colors.peach + "32",
-  },
-  number: { ...shared.caption, fontSize: 13 },
-  status: { ...shared.caption, flexShrink: 1 },
+  container: { flex: 1, paddingHorizontal: 18, paddingVertical: 10, gap: 10 },
+  action: { ...shared.caption, color: colors.peach, fontWeight: "600" },
 });

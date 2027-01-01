@@ -6,6 +6,7 @@ import { ticketLimits } from "../../../src/shared/work/tickets";
 import { t } from "../strings";
 import { Button, Field, Header } from "../ui/Controls";
 import { shared } from "../ui/theme";
+import { Attach, useUploads } from "./TicketFiles";
 import { Choice, statusName } from "./TicketFields";
 
 interface TicketEditorProps {
@@ -28,7 +29,16 @@ export function TicketEditor({
   const [title, setTitle] = useState(ticket?.title ?? "");
   const [description, setDescription] = useState(ticket?.description ?? "");
   const [agentId, setAgent] = useState(ticket?.agentId ?? null);
-  const [status, setStatus] = useState(ticket?.status ?? "backlog");
+  const [status, setStatus] = useState(
+    ticket?.status === "waiting" ? "todo" : (ticket?.status ?? "backlog"),
+  );
+  const draft = useUploads();
+  const dependencies =
+    status === "done" && ticket?.waitingOn.length ? t.dependencies : "";
+  const blocked =
+    agentId && ticket?.unavailableAgents.includes(agentId)
+      ? t.noProject
+      : dependencies;
   const assignees = [
     { id: null, name: t.unassigned },
     { id: "me", name: t.me },
@@ -39,6 +49,7 @@ export function TicketEditor({
     onSave({
       type: "ticket",
       ...(ticket && { current: revisionOf(ticket) }),
+      ...draft.payload,
       draft: { agentId, status, title, description },
     });
   }
@@ -64,6 +75,7 @@ export function TicketEditor({
           placeholder={t.description}
           maxLength={ticketLimits.description}
         />
+        <Attach draft={draft} busy={busy} />
         <Text style={shared.label}>{t.assignee}</Text>
         <View style={shared.wrap}>
           {assignees.map((item) => (
@@ -86,11 +98,12 @@ export function TicketEditor({
             />
           ))}
         </View>
+        {!!blocked && <Text style={shared.error}>{blocked}</Text>}
         <Button
           title={t.save}
           icon="check"
           primary
-          disabled={busy || !title.trim()}
+          disabled={busy || draft.busy || !!blocked || !title.trim()}
           onPress={save}
         />
       </ScrollView>
