@@ -369,6 +369,37 @@ function fixture(provider: "codex" | "claude") {
   return { dir, send };
 }
 
+cli.each(["codex", "claude"] as const)(
+  "switches the %s schema when a desktop conversation continues on a phone and back",
+  async (provider) => {
+    const { dir, send } = fixture(provider);
+    const bind = vi.fn<ProviderTurn["bind"]>();
+    const modes = ["manager", "mobile", "manager"] as const;
+    for (const [index, mode] of modes.entries()) {
+      const prompt = "Delete TASK-1";
+      const response = answerFormats[mode];
+      await send(prompt, {
+        bind,
+        response,
+        sessionId: bind.mock.calls[0]?.[0],
+      });
+      const row = requests(dir)[index]!;
+      if (provider === "codex") {
+        expect(row).toMatchObject({
+          params: { input: [{ text: prompt }], outputSchema: response.schema },
+        });
+      } else {
+        expect(row.input).toMatchObject({
+          message: { content: [{ text: prompt }] },
+        });
+        expect(
+          JSON.parse(row.args[row.args.indexOf("--json-schema") + 1]!),
+        ).toEqual(response.schema);
+      }
+    }
+  },
+);
+
 cli(
   "keeps a one-off Codex consultation out of history beside a read-only chat",
   async () => {

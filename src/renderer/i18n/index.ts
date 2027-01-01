@@ -8,6 +8,13 @@ declare module "i18next" {
     resources: { translation: typeof en };
   }
 }
+window.addEventListener("office-language", (event) => {
+  if (
+    event instanceof CustomEvent &&
+    (event.detail === "en" || event.detail === "pl")
+  )
+    void i18n.changeLanguage(event.detail as string);
+});
 const preference = "office-bot.language";
 i18n.on("languageChanged", (language) => {
   document.documentElement.lang = language;

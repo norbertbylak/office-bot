@@ -5,7 +5,7 @@ import cat from "../../../src/renderer/public/models/pets/portraits/cat.png";
 import dog from "../../../src/renderer/public/models/pets/portraits/dog.png";
 import pig from "../../../src/renderer/public/models/pets/portraits/pig.png";
 import tiger from "../../../src/renderer/public/models/pets/portraits/tiger.png";
-import { colors, shared } from "./theme";
+import { avatarSize, colors, shared } from "./theme";
 
 const portraits = { bunny, cat, dog, pig, tiger };
 const tints = [colors.peach, colors.lilac, colors.mint, colors.coral];
@@ -16,7 +16,11 @@ interface AvatarProps {
   size?: number;
 }
 
-export function Avatar({ name, index = 0, size = 48 }: AvatarProps) {
+export function Avatar({
+  name,
+  index = 0,
+  size = avatarSize.profile,
+}: AvatarProps) {
   const model = avatarModels[index % avatarModels.length];
   const color = tints[index % tints.length] ?? colors.peach;
   const frame = {

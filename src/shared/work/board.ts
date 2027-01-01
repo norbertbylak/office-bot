@@ -55,7 +55,11 @@ export type WorkCommand =
   | { type: "queue"; tickets: Revision[] }
   | { type: "statuses"; statuses: TicketStatus[]; previous: TicketStatus[] }
   | { type: "workflow"; draft: FlowDraft; enabled: boolean; current?: Revision }
-  | { type: "run" | "pause" | "resume" | "delete"; current: Revision }
+  | {
+      type: "run" | "pause" | "resume" | "delete";
+      current: Revision;
+      input?: string;
+    }
   | { type: "cancel"; runId: number };
 
 export interface WorkAnswer {

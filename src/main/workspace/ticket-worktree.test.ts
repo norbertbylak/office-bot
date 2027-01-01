@@ -251,3 +251,34 @@ it("rechecks the linked source registration before reopening an existing checkou
   await idle();
   expect(provider).toHaveBeenCalledTimes(1);
 });
+
+it("identifies a prerequisite's separate branch without inheriting its uncommitted edits", async () => {
+  const { path, store, dispatch, idle, provider } = setup();
+  const { project, git } = repository(path);
+  writeFileSync(join(project, "notes"), "baseline");
+  git("add", ".");
+  git("commit", "-qm", "base");
+  store.addProject(
+    { agentId: "dev", project: store.access.current("dev") },
+    project,
+  );
+  provider
+    .mockImplementationOnce(({ workspace }) => {
+      writeFileSync(join(workspace.directory, "notes"), "in progress");
+      return Promise.resolve({ reply: "Ready", outcome: "done" });
+    })
+    .mockResolvedValueOnce({ reply: "Checked", outcome: "done" });
+  dispatch.change({ type: "ticket", draft: { ...task, project } });
+  await idle();
+  dispatch.change({
+    type: "ticket",
+    draft: { ...task, project, dependsOn: [1] },
+  });
+  await idle();
+  const [first, second] = provider.mock.calls.map(([call]) => call);
+  expect(first!.prompt).not.toContain("otherTicketBranches");
+  expect(second!.prompt).toContain(first!.workspace.worktree!.branch);
+  expect(readFileSync(join(second!.workspace.directory, "notes"), "utf8")).toBe(
+    "baseline",
+  );
+});

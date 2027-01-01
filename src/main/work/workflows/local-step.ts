@@ -100,6 +100,8 @@ export function runScript(
         LANG: process.env.LANG ?? "en_US.UTF-8",
         OFFICE_BOT_STATE: JSON.stringify(run.pendingState ?? flow.state ?? {}),
         OFFICE_BOT_INPUT: run.summary,
+        OFFICE_BOT_TRIGGER: run.trigger,
+        OFFICE_BOT_RUN_INPUT: run.input ?? "",
       },
     },
   );

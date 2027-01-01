@@ -181,7 +181,14 @@ export class OfficeServer {
           req.headers.authorization!.slice(7),
         );
         data = await this.handle(current, cmd);
-        if (cmd.name !== "disconnect")
+        // A confirmed removal revokes every phone, including the caller.
+        const removed =
+          cmd.name === "officeRequest" &&
+          data &&
+          typeof data === "object" &&
+          "removed" in data &&
+          data.removed === true;
+        if (cmd.name !== "disconnect" && !removed)
           this.devices.authenticate(req.headers.authorization!.slice(7));
       }
       res.end(JSON.stringify({ data: data ?? null }));

@@ -49,6 +49,58 @@ function fixture(agentId = "lead") {
 }
 
 it.each(["lead", "dev"])(
+  "limits %s's phone tools and restores desktop confirmation in the same thread",
+  async (agentId) => {
+    const { chat, work, request, provider, idle, last, confirm } =
+      fixture(agentId);
+    const answer = {
+      reply: "Use desktop chat to delete this ticket.",
+      memories: [],
+      tickets: [],
+      approvalTitle: null,
+      tool: null,
+    };
+    provider.mockImplementationOnce(({ response }) =>
+      Promise.resolve(response.parse(answer)),
+    );
+    chat.sendMessage(request, undefined, undefined, {
+      digest: "phone",
+      canManage: () => false,
+    });
+    await idle();
+    const phone = provider.mock.calls[0]![0];
+    expect(JSON.stringify(phone.response.schema)).not.toContain(
+      "delete_tickets",
+    );
+    expect(() => phone.response.parse({ ...answer, tool: remove })).toThrow();
+    expect(last()).toMatchObject({ status: "complete", reply: answer.reply });
+
+    provider.mockResolvedValueOnce({ reply: "Deleted", tool: remove });
+    chat.sendMessage({ ...request, id: "desktop" });
+    chat.requests.decide(await confirm(), "deny");
+    await idle();
+    expect(last().status).toBe("deleteCancelled");
+    expect(work.tickets.count()).toBe(1);
+
+    provider.mockImplementationOnce(({ response }) =>
+      Promise.resolve(
+        response.parse({
+          ...answer,
+          reply: "Updated",
+          tool: { name: "update_tickets", changes: [change] },
+        }),
+      ),
+    );
+    chat.sendMessage({ ...request, id: "edit" }, undefined, undefined, {
+      digest: "edit",
+      canManage: () => false,
+    });
+    await idle();
+    expect(work.tickets.get(1).title).toBe(change.title);
+  },
+);
+
+it.each(["lead", "dev"])(
   "lets %s see explicitly referenced descriptions and edit existing assignments without starting the backlog",
   async (agentId) => {
     const { work, store, provider, chat, request, idle, folder } =
@@ -698,4 +750,34 @@ it("returns the running assignment to the owner in review without losing the wor
     activity: [{ authorId: "dev", text: "Updated the brief" }],
   });
   expect(provider).toHaveBeenCalledTimes(1);
+});
+
+it("returns the blockers of an invalid batch without applying any part of it and accepts a corrected order", async () => {
+  const { provider, chat, work, request, idle, last } = fixture();
+  work.change({ type: "ticket", draft: { ...draft, dependsOn: [1] } });
+  const parent = { ...change, status: "done", agentId: null };
+  const child = { ...parent, key: "TASK-2" };
+  const update = (changes: (typeof parent)[]) => ({
+    reply: "Ready",
+    tool: { name: "update_tickets" as const, changes },
+  });
+  provider
+    .mockResolvedValueOnce(update([{ ...parent, status: "backlog" }, child]))
+    .mockImplementationOnce(({ prompt }) => {
+      expect(prompt).toContain("unfinished_dependencies");
+      expect(prompt).toContain("TASK-1");
+      expect(work.tickets.get(1).title).toBe(draft.title);
+      return Promise.resolve(update([parent, child]));
+    });
+  chat.sendMessage({
+    ...request,
+    text: "Complete TASK-2 and its dependency TASK-1",
+  });
+  await idle();
+  expect(provider).toHaveBeenCalledTimes(2);
+  expect(last().status).toBe("complete");
+  expect(work.tickets.list().map((ticket) => ticket.status)).toEqual([
+    "done",
+    "done",
+  ]);
 });

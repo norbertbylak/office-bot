@@ -1,7 +1,6 @@
-import { officeOwnerId } from "#shared/office/team";
 import type { WorkBoard } from "#shared/work/board";
-import { assignedToMe, queueOrder, type Ticket } from "#shared/work/tickets";
-import { ticketSearch } from "../../shared/work/ticketSearch";
+import { queueOrder, type Ticket } from "#shared/work/tickets";
+import { matchesTicket, ticketSearch } from "#shared/work/ticketSearch";
 
 const stageOrder = [
   "question",
@@ -40,13 +39,9 @@ export function ticketGroups(
       ? board.tickets
       : board.tickets.filter((ticket) => ticket.goalId === filter.goalId);
   const completed = tickets.filter((ticket) => ticket.status === "done").length;
-  const visible = tickets.filter((ticket) => {
-    if (filter.done !== (ticket.status === "done")) return false;
-    const owner = assignedToMe(ticket)
-      ? officeOwnerId
-      : (ticket.agentId ?? "-");
-    return (!filter.agentId || filter.agentId === owner) && matches(ticket);
-  });
+  const visible = tickets.filter(
+    (ticket) => matchesTicket(ticket, filter) && matches(ticket),
+  );
   const byStatus = Map.groupBy(visible, (ticket) => ticket.status);
 
   const order = new Set([...stageOrder, ...board.statuses.map(({ id }) => id)]);

@@ -56,9 +56,31 @@ it("shows progress over a slow connection without publishing superseded decision
       await Promise.resolve();
     }
     expect(query.read().data).toBe(topic === "board" ? undefined : "working");
+    if (topic === "chat:lead") expect(query.read().stale).toBe(true);
     responses.shift()!("complete");
     await Promise.resolve();
     expect(query.read().data).toBe("complete");
     close();
   }
+});
+
+it("disables mobile decisions until a refresh completes and keeps the last board on failure", async () => {
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce("original")
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce("revised");
+  const query = liveQuery(() => () => {}, read, "board", true);
+  const notify = vi.fn();
+  const close = query.subscribe(notify);
+  await Promise.resolve();
+  query.refresh();
+  expect(notify).toHaveBeenCalledTimes(2);
+  expect(query.read()).toMatchObject({ data: "original", stale: true });
+  await Promise.resolve();
+  expect(query.read()).toMatchObject({ data: "original", failed: true });
+  query.refresh();
+  await Promise.resolve();
+  expect(query.read()).toEqual({ data: "revised", failed: false });
+  close();
 });

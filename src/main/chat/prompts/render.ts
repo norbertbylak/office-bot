@@ -14,6 +14,7 @@ import base from "./agent.md?raw";
 import workspace from "./workspace.md?raw";
 import provider from "./provider.md?raw";
 import board from "./board.md?raw";
+import mobile from "./mobile.md?raw";
 import tools from "./tools.md?raw";
 import team from "./team.md?raw";
 import automation from "./automation.md?raw";
@@ -33,7 +34,7 @@ import revision from "./revision.md?raw";
 import approval from "./approval.md?raw";
 
 export type PromptMode =
-  "repair" | "chat" | "manager" | "peer" | "delegated" | Job["kind"];
+  "repair" | "mobile" | "chat" | "manager" | "peer" | "delegated" | Job["kind"];
 
 const hiring = [
   manager,
@@ -53,6 +54,7 @@ const agent = [base, workspace];
 const interactive = [...agent, chat, projects, tools, board];
 const sections = {
   repair: [repair],
+  mobile: [...agent, chat, mobile, board, tickets],
   chat: [...interactive, team, tickets, automation],
   manager: [...interactive, ...hiring, tickets, automation],
   peer: [...agent, peer],

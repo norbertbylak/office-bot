@@ -1,3 +1,5 @@
+import { remainingDependencies } from "#shared/work/dependencies";
+import { selectTickets, TicketConflict } from "../work/tickets/ticket-changes";
 import { prices, rewards } from "#shared/office/progress";
 import type { Directory } from "#shared/workspace/directory";
 import { ProviderFailure } from "../providers/contract";
@@ -47,16 +49,50 @@ export class ToolExecutor {
     this.team = new TeamTools(session.store.office().assignments);
   }
 
+  private blockedUpdate(tool: OfficeTool) {
+    if (tool.name !== "update_tickets" || !Array.isArray(tool.changes)) return;
+    const { store, selection, request } = this.session;
+    if (store.access.require(request) !== "write") return;
+    const tickets = selectTickets(
+      selection,
+      tool.changes.map((edit) => edit.key),
+    );
+    const records = store.work.tickets;
+    const completed = new Set<number>();
+    for (const [index, edit] of tool.changes.entries()) {
+      const ticket = tickets[index]!;
+      if (records.find(ticket.id)?.version !== ticket.version)
+        throw new TicketConflict();
+      if (edit.status !== "done") continue;
+      // The transaction applies updates in order, so earlier completions count.
+      const missing = remainingDependencies(ticket.dependsOn, (id) =>
+        records.find(id),
+      ).filter((id) => !completed.has(id));
+      if (missing.length)
+        return {
+          code: "unfinished_dependencies",
+          ticket: edit.key,
+          waitingFor: missing.map((id) => "TASK-" + id),
+          applied: false,
+        };
+      completed.add(ticket.id);
+    }
+    return undefined;
+  }
+
   // Invalid requests consume the same budget as successful tool calls.
   reportInputError(tool: OfficeTool) {
-    const error = inputIssue(tool);
+    const error = inputIssue(tool) ?? this.blockedUpdate(tool);
     if (!error) return false;
     if (this.remaining <= 0) throw new ProviderFailure("operationFailed");
     const operation = tool.name.replaceAll("_", " ");
     this.results.push({ tool: tool.name, operation, result: { error } });
     this.session.activity({
       kind: "toolError",
-      detail: `${operation} · ${error.field} (${error.actual}/${error.limit})`,
+      detail:
+        "waitingFor" in error
+          ? error.ticket + " ← " + error.waitingFor.join(", ")
+          : `${operation} · ${error.field} (${error.actual}/${error.limit})`,
     });
     return true;
   }

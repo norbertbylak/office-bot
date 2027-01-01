@@ -46,6 +46,10 @@ export const en = {
       "Forward a private HTTPS address to 127.0.0.1:4781. For example, run “tailscale serve 4781” and enter the address it shows.",
     origin: "Private HTTPS address",
     newPhone: "Pair a phone",
+    management: "Allow management",
+    stopManagement: "Stop management",
+    managementHint:
+      "Until sharing stops, this phone can delete tickets, change team permissions, run scripts and approve host operations in {{office}}. Verify the phone ID.",
     revoke: "Revoke",
     disable: "Stop sharing this computer",
     offline: "Server offline. Reconnecting…",

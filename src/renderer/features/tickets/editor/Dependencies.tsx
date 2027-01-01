@@ -5,7 +5,7 @@ import { Popover } from "radix-ui";
 import { descendants, sameProject } from "#shared/work/dependencies";
 import { ticketLimits, type Ticket } from "#shared/work/tickets";
 import { StageMark } from "../../../shared/work/StageMark";
-import { ticketSearch } from "../../../shared/work/ticketSearch";
+import { ticketSearch } from "#shared/work/ticketSearch";
 
 interface DependenciesProps {
   tickets: Ticket[];

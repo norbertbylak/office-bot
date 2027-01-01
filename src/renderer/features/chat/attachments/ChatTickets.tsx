@@ -14,7 +14,7 @@ import type { WorkBoard } from "#shared/work/board";
 import { revisionOf } from "#shared/work/revision";
 import { TicketPlan } from "./TicketPlan";
 import type { Ticket } from "#shared/work/tickets";
-import { ticketSearch } from "../../../shared/work/ticketSearch";
+import { ticketSearch } from "#shared/work/ticketSearch";
 import type { ChatWorkIndex } from "./chatWork";
 import { PetPortrait } from "../../../shared/avatars/PetPortrait";
 import { Button, IconButton } from "../../../ui/Controls";

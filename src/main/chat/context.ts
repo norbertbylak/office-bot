@@ -1,3 +1,4 @@
+import { ticketBranch } from "../workspace/ticket-worktree";
 import { skills, toolsForSkills, type SkillTool } from "#shared/office/skills";
 import { recommendations, specialists } from "#shared/office/specialists";
 import { ticketSummary } from "../tools/ticket-summary";
@@ -203,6 +204,7 @@ function assignmentContext(
   selection: Map<string, Ticket>,
   provider: Provider,
   job?: Job,
+  mobile = false,
 ) {
   const tickets = store.work.tickets;
   if (job?.kind === "consultation") {
@@ -229,7 +231,11 @@ function assignmentContext(
     Boolean(assigned?.inputs?.some((input) => input.id === ticket.id));
   const mode: PromptMode =
     job?.kind ??
-    (officeManager(team).id === request.agentId ? "manager" : "chat");
+    (mobile
+      ? "mobile"
+      : officeManager(team).id === request.agentId
+        ? "manager"
+        : "chat");
   // Keep the original revisions for tool calls even when the worker only
   // needs its own plan and references in the prompt.
   const index = supportsToolLoop(mode)
@@ -322,6 +328,8 @@ function assignmentContext(
   const step =
     job && "run" in job
       ? {
+          trigger: job.run.trigger,
+          runInput: job.run.input,
           workflowState: job.run.pendingState ?? job.flow.state,
           previousOutput: previousOutput(job),
         }
@@ -332,9 +340,11 @@ function assignmentContext(
   for (const ticket of [...(index?.items ?? []), ...referenced])
     selection.set("TASK-" + ticket.id, ticket);
   const ticketIndex = assigned ? undefined : index?.items.map(summary);
-  const flows = store.work.flows
-    .list()
-    .filter((flow) => canUseFlow(flow, locations, request.agentId));
+  const flows = mobile
+    ? []
+    : store.work.flows
+        .list()
+        .filter((flow) => canUseFlow(flow, locations, request.agentId));
   return {
     mode,
     flows,
@@ -402,6 +412,7 @@ export function prepareTurn(
   agent: Agent,
   request: SendRequest,
   job?: Job,
+  mobile = false,
 ) {
   const locations = store.locations();
   const allowed = [request.project];
@@ -434,8 +445,32 @@ export function prepareTurn(
     selection,
     provider,
     job,
+    mobile,
   );
   const { mode, work } = assignment;
+  // Only surface branches in the connected repository. An input may be
+  // completed on its own branch while the owner's checkout is unchanged.
+  const related =
+    job?.kind === "ticket" && locations.projects.includes(request.project)
+      ? store.work.tickets
+          .list()
+          .filter(
+            (item) =>
+              item.id !== job.ticket.id &&
+              item.project === request.project &&
+              item.worktreeProject === request.project &&
+              (job.ticket.dependsOn?.includes(item.id) ||
+                item.status === "review" ||
+                item.status === "running"),
+          )
+          .sort(
+            (a, b) =>
+              Number(!!job.ticket.dependsOn?.includes(b.id)) -
+                Number(!!job.ticket.dependsOn?.includes(a.id)) || b.id - a.id,
+          )
+          .slice(0, 8)
+      : [];
+
   const memories = store.memory.recall(
     request,
     job && "ticket" in job
@@ -480,6 +515,15 @@ export function prepareTurn(
             images: images.length > 0,
           }),
           worktree: workspace.worktree?.branch,
+          otherTicketBranches:
+            workspace.worktree && related.length
+              ? related.map(({ id, title, status }) => ({
+                  key: "TASK-" + id,
+                  title,
+                  status,
+                  branch: ticketBranch(workspace.worktree!.repositoryKey, id),
+                }))
+              : undefined,
           readOnly: Boolean(workspace.readOnly),
         },
         work,

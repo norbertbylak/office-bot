@@ -1,3 +1,4 @@
+import { applyTicket, previewTicket, readTickets } from "./remote-tickets";
 import { readDrafts, fileKey, saveDraft } from "../db/drafts";
 import type { FileDraftKey } from "#shared/workspace/drafts";
 import { realpathSync } from "node:fs";
@@ -8,36 +9,34 @@ import {
   privateSpace,
 } from "#shared/workspace/locations";
 import { chatTopic } from "#shared/workspace/bridge";
+import { retryMode } from "#shared/chat/conversation";
+import { manage, managementView, type HostActions } from "./management";
 import { hash } from "node:crypto";
 import { OfficeServer, type LocalRoute } from "@office-bot/host";
 import {
   z,
-  board,
   pushToken,
   conversation,
   id,
   message,
+  maxUploadBytes,
   readChat,
+  chatSearch,
   RemoteError,
+  officeRequest,
   stop,
   summary,
-  ticketCommand,
   type Control,
   type Device,
   type Operation,
 } from "@office-bot/shared";
-import {
-  pendingQuestion,
-  ticketLocked,
-  isAutomaticStatus,
-} from "#shared/work/tickets";
+import { visibleInProject, pendingQuestion } from "#shared/work/tickets";
 import { isProvider } from "#shared/chat/providers";
-import type { WorkCommand } from "#shared/work/board";
 import { providerAccounts } from "../providers/accounts";
 import { receiveFiles, previewUpload } from "./remote-files";
+import { visibleChats, searchChats } from "./remote-chats";
 import { importFiles } from "./chat-files";
 import {
-  commandContext,
   registerOperations,
   type Execute,
   type Operations,
@@ -82,6 +81,7 @@ async function send(
   runtime: WorkspaceRuntime,
   input: unknown,
   authorize: () => void,
+  canManage: () => boolean,
 ) {
   const { store, service, dataDir } = runtime;
   const request = message.parse(input);
@@ -100,20 +100,43 @@ async function send(
     throw new RemoteError("conflict");
   const deliver = (fileIds: string[]) => {
     authorize();
+    if (
+      request.ticketIds &&
+      store.work
+        .attached(request.ticketIds)
+        .some((ticket) => !visibleInProject(ticket, address.project))
+    )
+      throw new RemoteError("project");
     service.sendMessage(
-      { ...address, id, text, fileIds },
+      {
+        ...address,
+        id,
+        text,
+        fileIds,
+        ...(request.ticketIds && { ticketIds: request.ticketIds }),
+        mentions: request.mentions,
+      },
       undefined,
       undefined,
-      { digest },
+      { digest, canManage },
     );
   };
-  if (!file) {
+  const attachments = [...(file ? [file] : []), ...(request.files ?? [])];
+  if (
+    attachments.reduce((n, f) => n + Buffer.byteLength(f.data, "base64"), 0) >
+    maxUploadBytes
+  )
+    throw new RemoteError("limit");
+  if (!attachments.length) {
     deliver([]);
     return accepted;
   }
   await importFiles(
     dataDir,
-    [{ name: file.name, read: () => Buffer.from(file.data, "base64") }],
+    attachments.map((item) => ({
+      name: item.name,
+      read: () => Buffer.from(item.data, "base64"),
+    })),
     (files) => {
       authorize();
       store.addDraftFiles(address, files);
@@ -131,38 +154,11 @@ async function send(
   return accepted;
 }
 
-function apply(runtime: WorkspaceRuntime, device: Device, input: unknown) {
-  const { action, id } = ticketCommand.parse(input);
-  let command: WorkCommand;
-  if (action.type === "ticket") {
-    const current = action.current;
-    const previous = current
-      ? runtime.store.work.tickets.find(current.id)
-      : undefined;
-    command = {
-      type: "ticket",
-      ...(current && { current }),
-      draft: {
-        ...action.draft,
-        ...(previous && {
-          goalId: previous.goalId,
-          dependsOn: previous.dependsOn ?? [],
-        }),
-      },
-    };
-  } else command = action;
-  try {
-    runtime.dispatcher.change(command, commandContext(device.id, id, action));
-  } catch {
-    throw new RemoteError("conflict");
-  }
-  return accepted;
-}
-
 export function serveOffice(
   host: WorkspaceHost,
   origin: string | LocalRoute,
   projects: readonly string[] = [],
+  local?: HostActions,
 ) {
   const controller = new AbortController();
   const accounts = providerAccounts(controller.signal);
@@ -240,6 +236,10 @@ export function serveOffice(
         if (!here) throw new RemoteError("denied");
         server.devices.cancel();
         break;
+      case "management":
+        server.devices.manage(workspace, command.id, command.enabled);
+        host.runtime(workspace).changed("team");
+        break;
       case "revoke":
         if (!server.phones(workspace).some((phone) => phone.id === command.id))
           throw new RemoteError("denied");
@@ -272,6 +272,53 @@ export function serveOffice(
     const { store, service } = runtime;
     if (owner && name === "removeAgent")
       return removeAgent(runtime, id.parse(args[0]));
+    const canManage = () =>
+      device.management === true && server.devices.manages(device.id);
+    const manager = owner || canManage();
+    if (name === "officeRequest") {
+      if (!canManage()) throw new RemoteError("management");
+      if (!local) throw new RemoteError("hostOnly");
+      const command = officeRequest.parse(args[0]);
+      const verify = () => {
+        if (!canManage()) throw new RemoteError("management");
+        const current = host.directory.read().current;
+        if (current.id !== workspace) throw new RemoteError("activeOffice");
+        if (current.name !== args[1]) throw new RemoteError("conflict");
+      };
+      verify();
+      if (!(await local.confirmOffice(entry.name, device.name, command)))
+        throw new RemoteError("cancelled");
+      verify();
+      switch (command.type) {
+        case "remove":
+          if (host.remove(workspace) === "busy") throw new RemoteError("busy");
+          for (const phone of server.phones(workspace)) server.revoke(phone.id);
+          local.reload();
+          return { removed: true };
+        case "create":
+        case "rename":
+          host.change(workspace, { type: command.type, name: command.name });
+          runtime.changed("team");
+          break;
+        case "switch": {
+          const target = host.directory
+            .read()
+            .entries.find((item) => item.name === command.name);
+          if (!target) throw new RemoteError("invalid");
+          host.change(workspace, { type: "switch", id: target.id });
+          break;
+        }
+        case "language":
+          local.language(command.language);
+          return accepted;
+      }
+      local.reload();
+      return accepted;
+    }
+    if (name === "manage") {
+      if (!manager) throw new RemoteError("management");
+      return manage(runtime, args, projects, local, canManage);
+    }
     runtime.pending++;
     try {
       const input = args[0];
@@ -286,17 +333,30 @@ export function serveOffice(
             pending.set(workspace, waiting(workspace));
           return accepted;
         }
+        case "searchChats": {
+          const { query, before } = chatSearch.parse(input);
+          return searchChats(store, query, before);
+        }
         case "summary": {
-          const history = store.conversations
-            .history()
-            .filter((row) => row.last);
-          const cursor = id.optional().parse(input);
+          const conversations = store.conversations.history();
+          const history = visibleChats(store);
+          // Match only the requesting phone's local drafts. Empty threads
+          // from other devices must not appear or change the history cursor.
+          const drafts = new Set(z.array(id).optional().parse(args[1]));
+          const cursor = id.nullish().parse(input);
           const offset = cursor
             ? history.findIndex((row) => row.thread === cursor) + 1
             : 0;
           if (cursor && !offset) throw new RemoteError("conflict");
           return summary.parse({
             more: history.length > offset + 60,
+            ...(drafts.size && {
+              draftThreads: conversations
+                .filter(({ thread }) => drafts.has(thread))
+                .map(({ thread, agentId }) => ({ id: thread, agentId })),
+            }),
+            deviceId: device.id,
+            management: manager,
             notifications: server.devices.notifications(device.id),
             office: entry,
             waiting: service.requests.list().length,
@@ -312,13 +372,20 @@ export function serveOffice(
               id: row.thread,
               agentId: row.agentId,
               title: row.title,
-              preview: row.last?.preview ?? "",
+              preview: row.last.preview,
+              at: row.last.at,
+              status: row.last.status,
             })),
           });
         }
         case "conversation": {
-          const { agentId, thread, fresh, before } = readChat.parse(input);
-          if (before && (!thread || fresh)) throw new RemoteError("invalid");
+          const { agentId, thread, fresh, before, through } =
+            readChat.parse(input);
+          if (
+            (before && through) ||
+            ((before || through) && (!thread || fresh))
+          )
+            throw new RemoteError("invalid");
           const address = { agentId, project: store.access.current(agentId) };
           if (thread) threadAddress(runtime, agentId, thread);
           const view = store.chat(
@@ -326,64 +393,105 @@ export function serveOffice(
             fresh ? store.newChat(address) : thread,
           );
           if (view.projectUnavailable) throw new RemoteError("denied");
-          const end = before
-            ? view.turns.findIndex((turn) => turn.id === before)
+          const cursor = before ?? through;
+          const index = cursor
+            ? view.turns.findIndex((turn) => turn.id === cursor)
             : view.turns.length;
-          if (end < 0) throw new RemoteError("conflict");
+          if (index < 0) throw new RemoteError("conflict");
+          const end = through ? index + 1 : index;
+          const created = Map.groupBy(
+            store.work.tickets.list(),
+            (ticket) => ticket.source,
+          );
           return conversation.parse({
             ...view,
             location: location(agentId, view.project),
             more: end > 80,
-            turns: view.turns.slice(Math.max(0, end - 80), end),
+            turns: view.turns.slice(Math.max(0, end - 80), end).map((turn) => ({
+              ...turn,
+              retry: turn === view.turns.at(-1) && !!retryMode(turn),
+              review: !!turn.review,
+              steps: manager ? turn.steps : undefined,
+              created: created.get(turn.id)?.map((ticket) => ticket.id) ?? [],
+              updated: [
+                ...new Set(
+                  turn.steps.flatMap((step) => step.updatedTicketIds ?? []),
+                ),
+              ],
+            })),
           });
         }
         case "send":
-          return await send(runtime, input, () => {
-            if (!server.devices.devices().some((item) => item.id === device.id))
-              throw new RemoteError("denied");
-          });
+          return await send(
+            runtime,
+            input,
+            () => {
+              if (
+                !server.devices.devices().some((item) => item.id === device.id)
+              )
+                throw new RemoteError("denied");
+            },
+            canManage,
+          );
         case "stopTurn": {
           const { agentId, thread, id } = stop.parse(input);
           service.stop(threadAddress(runtime, agentId, thread), id);
           return accepted;
         }
-        case "tickets": {
-          const offset = z.int().nonnegative().parse(input);
-          const selected =
-            args[1] === undefined
-              ? undefined
-              : z.int().positive().parse(args[1]);
-          const { tickets, statuses } = store.work.board();
-          const priority = (t: (typeof tickets)[number]) =>
-            Number(Boolean(pendingQuestion(t)));
-          return board.parse({
-            statuses: statuses.filter((s) => !isAutomaticStatus(s.id)),
-            tickets: tickets
-              .filter(
-                (ticket) => selected === undefined || ticket.id === selected,
-              )
-              .sort((a, b) => priority(b) - priority(a) || b.id - a.id)
-              .slice(offset, offset + 40)
-              .map((ticket) => {
-                const question = pendingQuestion(ticket);
-                return {
-                  ...ticket,
-                  editable:
-                    !ticketLocked(ticket) && !isAutomaticStatus(ticket.status),
-                  position: ticket.activity?.length ?? 0,
-                  activity: ticket.activity?.slice(-25) ?? [],
-                  question:
-                    question?.requestType === "decision"
-                      ? { ...question, suggestions: ["approve", "reject"] }
-                      : question,
-                };
-              }),
-          });
+        case "tickets":
+          return readTickets(store, args);
+        case "ticketFile":
+          return previewTicket(runtime, device.id, input);
+        case "receipt": {
+          const command = id.parse(input);
+          const key =
+            args[1] === "turn" ? "turn/" + command : device.id + "/" + command;
+          return !!store.db
+            .prepare("SELECT 1 FROM accepted_commands WHERE id=?")
+            .get(key);
         }
+        case "previewTicketFile":
+          if (!manager) throw new RemoteError("management");
+          return previewUpload(runtime, device.id, args);
         case "ticketAction":
-          return apply(runtime, device, input);
+          return applyTicket(runtime, device, input);
       }
-      if (!owner) throw new RemoteError("denied");
+      if (name === "management") {
+        if (!manager) throw new RemoteError("management");
+        return managementView(runtime, projects, !!local);
+      }
+      if (manager && name === "agentContext") {
+        const agentId = id.parse(input);
+        const address = args[1]
+          ? threadAddress(runtime, agentId, id.parse(args[1]))
+          : { agentId, project: store.access.current(agentId) };
+        return { project: address.project, memories: store.memories(address) };
+      }
+      if (name === "reviewTurn" && !manager)
+        throw new RemoteError("management");
+      if (manager && name === "reviewTurn") {
+        const address = threadAddress(
+          runtime,
+          id.parse(input),
+          id.parse(args[1]),
+        );
+        return await desktop.get("review")!({ ...runtime, device: device.id }, [
+          address,
+          id.parse(args[2]),
+        ]);
+      }
+      if (
+        !owner &&
+        (!manager ||
+          ![
+            "upload",
+            "providerInfo",
+            "sharedFiles",
+            "previewSharedFile",
+            "officeActivity",
+          ].includes(name))
+      )
+        throw new RemoteError("denied");
       if (name === "snapshot")
         return {
           office: store.office(),
@@ -403,13 +511,15 @@ export function serveOffice(
         );
         return accepted;
       }
+      if (name === "upload" && !owner) {
+        z.object({ key: z.literal("addSharedFiles") }).parse(input);
+      }
       if (name === "upload")
         return await receiveFiles(runtime, device.id, input, () => {
           if (!server.devices.devices().some((row) => row.id === device.id))
             throw new RemoteError("denied");
         });
-      if (name === "previewTicketFile")
-        return previewUpload(runtime, device.id, args);
+
       if (name === "devices") {
         const cmd = z
           .discriminatedUnion("type", [
@@ -418,6 +528,11 @@ export function serveOffice(
             z.strictObject({ type: z.literal("invite"), origin: z.string() }),
             z.strictObject({ type: z.literal("approve"), code: z.string() }),
             z.strictObject({ type: z.literal("revoke"), id }),
+            z.strictObject({
+              type: z.literal("management"),
+              id,
+              enabled: z.boolean(),
+            }),
           ])
           .parse(input);
         return await control(workspace, cmd);

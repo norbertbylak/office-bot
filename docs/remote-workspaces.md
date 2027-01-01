@@ -27,7 +27,7 @@ The preview supports desktop administration on Linux and phone access to a Linux
 
 The desktop switcher groups offices by host, with a connection state and a clear destination when creating an office. Each device remembers its own selection. Removing a connection leaves the remote office intact. An unavailable office stays visible with a reconnect action. Never send work to a different machine as a fallback.
 
-**Desktop** keeps the 3D office, team, projects, workflows, review and settings. **Mobile** has two native tabs, **Chats** and **Tickets**. Put pending questions and approvals first in Tickets. A notification opens the exact conversation or ticket in its original office. Leave administrative changes and permanent access grants on desktop.
+**Desktop** keeps the 3D office, team, projects, workflows, review and settings. **Mobile** has two native tabs, **Chats** and **Tickets**. Put pending questions and approvals first in Tickets. A notification opens the exact conversation or ticket in its original office. A trusted host can enable **Office tools** for a paired phone in one office until sharing stops. The phone cannot grant itself access or pair other devices. Desktop dialogs, local files and CLI execution remain on the host.
 
 ## Pairing and reachability
 
@@ -128,4 +128,4 @@ Document Linux service installation, upgrades, backup and recovery. Exercise mix
 
 ## What stays out of the first release
 
-Shared ownership between different people, replication between hosts, automatic migration of local repositories, offline execution queues, a hosted Office Bot account service and a mobile workflow editor can wait. A new remote workspace starts with the projects and CLI access available on that host.
+Shared ownership between different people, replication between hosts, automatic migration of local repositories, offline execution queues, and a hosted Office Bot account service can wait. A new remote workspace starts with the projects and CLI access available on that host.

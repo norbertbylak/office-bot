@@ -78,8 +78,14 @@ For direct access, follow [Pair over Wi-Fi](#pair-over-wi-fi). For proxy access,
 
 1. Use the invitation already on screen. For another one, choose **Connections → Devices → Pair a phone**. Alternatively use `node out/server/index.cjs offices` and `node out/server/index.cjs invite mobile WORKSPACE_ID` on Linux.
 2. On the phone, tap **Scan QR code** or **Paste an invitation** and enter the invitation JSON. A host has one current invitation. It expires after two minutes. Compare the code, then approve on desktop or in the host terminal. Never share the invitation or a screenshot of the code.
-3. **Chats** lets you select an agent, send a message or file, follow a reply and stop it. **Tickets** prioritizes pending questions. Create, edit, assign, start, pause, comment and respond to a specific result. Check the destination below the agent’s name. If the desktop moves the conversation while you type, review the new destination before sending. A provider permission request still requires desktop. A phone can trigger real changes through the office's agents.
-4. Tap the office header to add or switch offices. A phone grant applies to a single office. Each upload is limited to 6 MiB over the remote connection. Draft text is kept in memory during editing. Do not rely on unsent edits surviving navigation or restart. Commands are never queued for automatic delivery while offline.
+3. **Chats** lets you select an agent, send a message or file, follow a reply and stop it. **Tickets** prioritizes pending questions. Create, edit, assign, start, pause, comment and respond to a specific result. Check the destination below the agent’s name. If the desktop moves the conversation while you type, review the new destination before sending. Provider authentication and CLI approvals stay with the host provider. A phone can trigger real changes through the office's agents.
+4. Tap the office header to add or switch offices. A phone grant applies to a single office. Each upload is limited to 6 MiB over the remote connection. The phone saves drafts by office, conversation, ticket and question in local secure storage. You can keep writing offline. After reconnecting, wait for the current state before deciding. For an unconfirmed ticket action use **Check delivery** before retrying. Nothing sends automatically.
+
+### Allow a phone to manage an office
+
+Match the device ID under **Chats → Office tools** with **Connections → Devices** on desktop. Choose **Allow management** and confirm the scope. On a standalone host use `node out/server/index.cjs devices` and `node out/server/index.cjs manage DEVICE_ID on`. Grant this only to a trusted owner. The phone can delete tickets, change agent and project access, respond to office permission requests and schedule workflows that execute on the host. Its chat can use the same office tools as desktop.
+
+Use **Stop management** or `node out/server/index.cjs manage DEVICE_ID off` to return to standard phone access. Stopping the listener also clears management. Review previously started work separately. An embedded desktop must confirm workspace and language changes locally. A new office requires a separate pairing.
 
 ![Devices in an example office after pairing a phone on a loopback test host](media/remote-devices.png)
 

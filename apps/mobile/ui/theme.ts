@@ -12,8 +12,14 @@ export const colors = {
   lilac: "#c2b1ff",
 };
 
+export const avatarSize = { author: 32, header: 40, profile: 48, team: 60 };
+export const target = 48;
+
 export const shared = StyleSheet.create({
   flex: { flex: 1 },
+  shrink: { flexShrink: 1 },
+  stack: { gap: 10 },
+  accent: { color: colors.peach, fontSize: 15, fontWeight: "600" },
   screen: { flex: 1, backgroundColor: colors.bg },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   body: { padding: 20, gap: 16 },

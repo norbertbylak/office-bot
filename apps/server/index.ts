@@ -27,7 +27,7 @@ const { values, positionals } = parseArgs({
 const help =
   "Start with --origin https://your-private-host [--data path] [--port 4781] [--project path] [--provider codex|claude] [--probe]";
 const commands =
-  "offices | invite desktop|mobile [workspace ID] | pending | approve CODE | cancel | devices | revoke ID";
+  "offices | invite desktop|mobile [workspace ID] | pending | approve CODE | cancel | devices | manage ID on|off | revoke ID";
 if (values.help) {
   console.log(help + "\n" + commands);
   process.exit(0);
@@ -137,6 +137,19 @@ async function start() {
         return "Cancelled";
       case "devices":
         return JSON.stringify(devices.devices());
+      case "manage": {
+        const phone = devices
+          .devices()
+          .find((item) => item.id === value && item.role === "mobile");
+        if (!office || !phone || (workspace !== "on" && workspace !== "off"))
+          throw new Error("Invalid phone or management setting");
+        await office.control(phone.workspace, {
+          type: "management",
+          id: phone.id,
+          enabled: workspace === "on",
+        });
+        return "Updated";
+      }
       case "revoke":
         server.revoke(value ?? "");
         return "Revoked";

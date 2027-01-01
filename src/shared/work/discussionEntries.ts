@@ -1,4 +1,4 @@
-import type { Ticket, TicketEntry, TicketQuestion } from "#shared/work/tickets";
+import type { Ticket, TicketEntry, TicketQuestion } from "./tickets";
 
 export function discussionEntries(ticket: Ticket) {
   const entries: (TicketEntry | TicketQuestion)[] = [

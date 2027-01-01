@@ -161,6 +161,10 @@ export function pendingQuestion(ticket: Ticket) {
     : undefined;
 }
 
+export function hasAgent(agentId: string | null): agentId is string {
+  return !!agentId && agentId !== officeOwnerId;
+}
+
 export function assignedToMe(ticket: Ticket) {
   return ticket.agentId === officeOwnerId || Boolean(pendingQuestion(ticket));
 }

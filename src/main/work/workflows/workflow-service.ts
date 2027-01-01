@@ -138,7 +138,16 @@ export class WorkflowService {
     action: "run" | "pause" | "resume" | "delete",
     expected: Revision,
     now: number,
+    input?: string,
   ) {
+    if (
+      input !== undefined &&
+      (action !== "run" ||
+        typeof input !== "string" ||
+        input.length > 2000 ||
+        input.includes("\0"))
+    )
+      throw new Error("Invalid workflow input");
     const flow = this.flows.current(expected);
     if (
       (action === "run" || action === "resume") &&
@@ -149,7 +158,7 @@ export class WorkflowService {
       throw new Error("Review scripts in the workflow editor first");
     if (action === "run") {
       if (this.runs.busy(flow.id)) throw new Error("Already running");
-      this.enqueue(flow, now, "manual");
+      this.enqueue(flow, now, "manual", input);
     } else if (action === "delete") {
       if (this.runs.busy(flow.id)) throw new Error("Workflow active");
       this.db.prepare("DELETE FROM workflows WHERE id=?").run(flow.id);
@@ -170,11 +179,17 @@ export class WorkflowService {
     return run;
   }
 
-  private enqueue(flow: Workflow, now: number, trigger: Run["trigger"]) {
+  private enqueue(
+    flow: Workflow,
+    now: number,
+    trigger: Run["trigger"],
+    input?: string,
+  ) {
     this.runs.add({
       flowId: flow.id,
       started: now,
       trigger,
+      ...(input && { input }),
       status: "queued",
       index: 0,
       chats: [],

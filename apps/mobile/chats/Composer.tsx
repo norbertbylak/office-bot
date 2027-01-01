@@ -1,93 +1,87 @@
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View, ScrollView } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { File } from "expo-file-system";
-import { getDocumentAsync } from "expo-document-picker";
+import { Uploads } from "../tickets/Uploads";
+import { TicketPicker } from "../tickets/TicketPicker";
+import { useMentionEditor } from "../ui/useMentionEditor";
 import type { OfficeClient } from "@office-bot/client";
-import { maxUploadBytes, type Conversation } from "@office-bot/shared";
+import { type Summary, type Conversation } from "@office-bot/shared";
 import type { Live } from "../data";
 import { explain, t } from "../strings";
 import { Button, Field } from "../ui/Controls";
 import { colors, shared } from "../ui/theme";
 
-export type Draft = Omit<
-  Parameters<OfficeClient["send"]>[0],
-  "agentId" | "thread"
->;
+import { useDraft, type Drafts, type ChatDraft as Draft } from "../drafts";
+import { RemoteError } from "@office-bot/shared";
 
 interface ComposerProps {
   client: OfficeClient;
   live: Live;
-  agentId: string;
+  agentId?: string;
+  onSent?: () => void;
+  agents: Summary["agents"];
   thread: string;
   locationId: string;
   conversation?: Conversation;
-  drafts: Map<string, Draft>;
+  drafts: Drafts;
+  extras: boolean;
+  showExtras: (value: boolean) => void;
 }
 
 export function Composer({
   client,
   live,
   agentId,
+  onSent,
+  agents,
   thread,
   locationId,
   conversation,
   drafts,
+  extras,
+  showExtras,
 }: ComposerProps) {
-  const [draft, setDraft] = useState<Draft>(
-    () => drafts.get(thread) ?? { text: "", id: randomUUID(), locationId },
-  );
+  const key = `chat:${thread}` as const;
+  const [saved, setDraft] = useDraft(drafts, key);
+  const draft: Draft = saved ?? { text: "", id: "", locationId };
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const last = conversation?.turns.at(-1);
   const running = last?.status === "running";
-  const hasDraft = !!(draft.text || draft.file);
+  const files = draft.files ?? [];
+  const tickets = draft.ticketIds ?? [];
+  const count = files.length + tickets.length;
+  const hasDraft = !!(draft.text || count);
   const moved = hasDraft && draft.locationId !== locationId;
-  const canSend = !moved && !!(draft.text.trim() || draft.file);
+  const canSend = !moved && !!(draft.text.trim() || count);
+  const sendLabel = draft.uncertain ? t.retry : t.send;
   const disabled =
-    busy || !conversation || live.status !== "online" || (!running && !canSend);
+    busy ||
+    !agentId ||
+    !conversation ||
+    live.status !== "online" ||
+    (!running && !canSend);
 
-  function change(
-    text: string,
-    file?: Draft["file"],
-    destination = hasDraft ? draft.locationId : locationId,
-  ) {
-    const next = { text, file, locationId: destination, id: randomUUID() };
-    drafts.set(thread, next);
+  function change(patch: Partial<Draft>) {
+    const next = {
+      ...draft,
+      locationId: hasDraft ? draft.locationId : locationId,
+      ...patch,
+      uncertain: false,
+      id: randomUUID(),
+    };
+    setError("");
     setDraft(next);
   }
-
-  function confirmDestination() {
-    change(draft.text, draft.file, locationId);
-    setError("");
-  }
-
-  async function attach() {
-    setBusy(true);
-    try {
-      const result = await getDocumentAsync({ copyToCacheDirectory: true });
-      const asset = result.assets?.[0];
-      if (!asset) {
-        return;
-      }
-      const file = new File(asset.uri);
-      if (file.size > maxUploadBytes) {
-        setError(t.fileSize);
-
-        return;
-      }
-      const data = await file.base64();
-      change(draft.text, { name: asset.name, data });
-      setError("");
-    } catch (error) {
-      setError(explain(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  const editor = useMentionEditor({
+    text: draft.text,
+    mentions: draft.mentions,
+    limit: 20000,
+    agents,
+    update: (text, mentions) => change({ text, mentions }),
+  });
   async function submit() {
-    if (disabled) {
+    if (disabled || !agentId) {
       return;
     }
     setBusy(true);
@@ -96,14 +90,27 @@ export function Composer({
       if (running) {
         await client.stop(agentId, thread, last.id);
       } else {
-        await client.send({ ...draft, agentId, thread });
-        if (drafts.get(thread)?.id === draft.id) {
-          drafts.delete(thread);
+        const { uncertain, ...message } = draft;
+        setDraft({ ...message, uncertain: true });
+        await drafts.flush();
+        if (!uncertain || !(await client.received(message.id, "turn"))) {
+          await client.send({ ...message, agentId, thread });
         }
-        setDraft({ text: "", id: randomUUID(), locationId });
+        if (drafts.get(key)?.id === draft.id) {
+          showExtras(false);
+          setDraft();
+          onSent?.();
+        }
       }
     } catch (error) {
-      setError(explain(error));
+      if (!(error instanceof RemoteError && error.reason === "offline")) {
+        if (!running && drafts.get(key)?.id === draft.id) {
+          setDraft({ ...draft, uncertain: false });
+        }
+        setError(explain(error));
+      } else if (running) {
+        setError(t.unknown);
+      }
     } finally {
       live.refresh();
       setBusy(false);
@@ -113,46 +120,76 @@ export function Composer({
   return (
     <>
       {!!error && <Text style={shared.error}>{error}</Text>}
+      {draft.uncertain && <Text style={shared.error}>{t.unknown}</Text>}
       {moved && (
         <View style={shared.panel}>
           <Text style={shared.text}>{t.moved}</Text>
           <Button
             title={t.useLocation}
-            disabled={busy}
-            onPress={confirmDestination}
+            disabled={busy || !conversation || live.status !== "online"}
+            onPress={() => change({ locationId })}
           />
         </View>
       )}
-      {draft.file && (
-        <Button
-          title={draft.file.name}
-          icon="x"
-          disabled={busy}
-          onPress={() => change(draft.text)}
-        />
+      {extras && (
+        <ScrollView
+          style={styles.extras}
+          contentContainerStyle={shared.body}
+          keyboardShouldPersistTaps="handled"
+        >
+          {hasDraft && (
+            <Button
+              title={t.discard}
+              icon="trash-2"
+              disabled={busy}
+              onPress={() => {
+                setDraft();
+                setError("");
+              }}
+            />
+          )}
+          <Uploads
+            files={files}
+            onChange={(files) => change({ files })}
+            disabled={busy}
+          />
+          <TicketPicker
+            client={client}
+            live={live}
+            ids={tickets}
+            onChange={(ticketIds) => change({ ticketIds })}
+          />
+        </ScrollView>
+      )}
+      {!!editor.suggestions.length && (
+        <ScrollView
+          horizontal
+          keyboardShouldPersistTaps="handled"
+          style={styles.options}
+        >
+          {editor.suggestions}
+        </ScrollView>
       )}
       <View style={styles.composer}>
         <Button
-          title={t.attach}
-          icon="paperclip"
-          compact
+          title={count ? String(count) : t.attach}
+          icon={extras ? "x" : "paperclip"}
+          compact={!count}
           disabled={busy}
-          onPress={() => void attach()}
+          onPress={() => showExtras(!extras)}
         />
         <Field
           style={styles.input}
           multiline
           placeholder={t.reply}
-          value={draft.text}
           editable={!busy}
-          maxLength={20000}
-          onChangeText={(text) => change(text, draft.file)}
+          {...editor.input}
         />
         <Button
           primary
           compact
           icon={running ? "square" : "arrow-up"}
-          title={running ? t.stop : t.send}
+          title={running ? t.stop : sendLabel}
           disabled={disabled}
           onPress={() => void submit()}
         />
@@ -162,6 +199,8 @@ export function Composer({
 }
 
 const styles = StyleSheet.create({
+  options: { maxHeight: 56 },
+  extras: { maxHeight: 230 },
   composer: {
     ...shared.row,
     gap: 0,
@@ -175,7 +214,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    maxHeight: 156,
+    maxHeight: 108,
     paddingHorizontal: 6,
     textAlignVertical: "center",
   },

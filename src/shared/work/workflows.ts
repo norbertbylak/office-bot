@@ -51,6 +51,7 @@ export interface Run {
   flowId: number;
   started: number;
   trigger: "manual" | "schedule";
+  input?: string;
   status:
     | "queued"
     | "working"

@@ -32,7 +32,12 @@ async function exists(path: string) {
   }
 }
 
+export function ticketBranch(repositoryKey: string, ticket: number) {
+  return "office-bot/" + repositoryKey + "/task-" + ticket;
+}
+
 export interface TicketCheckout {
+  repositoryKey: string;
   directory: string;
   branch: string;
   gitDirectory: string;
@@ -55,7 +60,7 @@ export async function ticketCheckout(
     .digest("hex")
     .slice(0, 12);
   const target = join(root, key + "-TASK-" + id);
-  const branch = "office-bot/" + key + "/task-" + id;
+  const branch = ticketBranch(key, id);
   const found = await exists(target);
   if (!found && !create) return;
   if (!(await exists(join(project, ".git")))) {
@@ -103,5 +108,5 @@ export async function ticketCheckout(
   if (gitDirectory !== (await common(target)))
     throw new Error("Worktree repository changed");
 
-  return { directory: target, branch, gitDirectory };
+  return { directory: target, branch, gitDirectory, repositoryKey: key };
 }

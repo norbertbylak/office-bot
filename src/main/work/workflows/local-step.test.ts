@@ -244,3 +244,26 @@ it("requires fresh script approval when instructions supplying its input change"
   );
   expect(work.flows.get(1)).toMatchObject({ needsReview: true, next: null });
 });
+
+it("passes one manual target as data without changing later runs, script code or gates", async () => {
+  const { work, dispatch, idle, provider } = setup();
+  const steps = [
+    script('printf "%s/%s" "$OFFICE_BOT_TRIGGER" "$OFFICE_BOT_RUN_INPUT"'),
+    agent,
+  ];
+  work.change({ type: "workflow", draft: { ...flow, steps }, enabled: false });
+  const current = work.flows.get(1);
+  const input = "$(echo evaluated)";
+  provider.mockResolvedValue({ ...answer, outcome: "done" });
+  dispatch.change({ type: "run", current, input });
+  await idle();
+  dispatch.change({ type: "run", current });
+  await idle();
+  const [first, second] = provider.mock.calls.map(([call]) => call.prompt);
+  expect(first).toContain("manual/" + input);
+  expect(second).not.toContain(input);
+  expect(work.flows.get(1).steps[0]?.prompt).toBe(steps[0]?.prompt);
+  expect(() =>
+    dispatch.change({ type: "run", current, input: "x".repeat(2001) }),
+  ).toThrow();
+});
