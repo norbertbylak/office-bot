@@ -8,7 +8,7 @@ const english = {
   manual:
     "Copy the invitation from Office Bot on your computer. Use the same private network on both devices.",
   intro:
-    "In Office Bot on your computer, open Connections → Devices → Pair a phone.",
+    "On the same Wi-Fi, open Connections → Devices → Pair a phone on your computer.",
   scan: "Scan QR code",
   paste: "Paste an invitation",
   connect: "Continue",
@@ -98,7 +98,7 @@ const polish: Strings = {
   manual:
     "Skopiuj zaproszenie z Office Bota na komputerze. Połącz oba urządzenia z tą samą siecią prywatną.",
   intro:
-    "W Office Bot na komputerze wybierz Połączenia → Urządzenia → Sparuj telefon.",
+    "Połącz urządzenia z tą samą siecią Wi-Fi. Na komputerze wybierz Połączenia → Urządzenia → Sparuj telefon.",
   scan: "Zeskanuj kod QR",
   paste: "Wklej zaproszenie",
   connect: "Kontynuuj",

@@ -19,28 +19,60 @@ export const endpoint = z
   });
 export const id = z.string().regex(/^[\w-]{1,100}$/);
 export const secret = z.string().regex(/^[\w-]{43}$/);
-const token = { host: id, endpoint };
+// Proxy routes rely on normal HTTPS trust. A direct route must also match
+// the certificate seen on the computer's screen, including after a reconnect.
+export const lan = z.strictObject({
+  fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  hostname: z
+    .string()
+    .regex(/^[a-zA-Z0-9-]{1,63}\.local$/)
+    .optional(),
+});
+export type Lan = z.infer<typeof lan>;
+export const privateIPv4 = z
+  .ipv4()
+  .refine((address) =>
+    /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address),
+  );
+const token = { host: id, endpoint, lan: lan.optional() };
 export const role = z.enum(["mobile", "desktop"]);
 export type Role = z.infer<typeof role>;
-export const invitation = z.strictObject({
-  ...token,
-  invite: secret,
-  workspace: id,
-  role,
-  name: z.string().max(120),
-  version: z.literal(protocolVersion),
-});
+function validRoute(route: {
+  endpoint: string;
+  role: Role;
+  lan?: Lan | undefined;
+}) {
+  if (!route.lan) return true;
+  const match = /^https:\/\/([\d.]+):\d+$/.exec(route.endpoint);
+  return (
+    route.role === "mobile" &&
+    !!match &&
+    privateIPv4.safeParse(match[1]).success
+  );
+}
+export const invitation = z
+  .strictObject({
+    ...token,
+    invite: secret,
+    workspace: id,
+    role,
+    name: z.string().max(120),
+    version: z.literal(protocolVersion),
+  })
+  .refine(validRoute);
 export type Invitation = z.infer<typeof invitation>;
 export const pairing = z.strictObject({
   code: z.string().regex(/^\d{6}$/),
   claim: secret,
 });
-export const session = z.strictObject({
-  ...token,
-  token: secret,
-  role,
-  workspace: id,
-});
+export const session = z
+  .strictObject({
+    ...token,
+    token: secret,
+    role,
+    workspace: id,
+  })
+  .refine(validRoute);
 export type Session = z.infer<typeof session>;
 export const linkRequest = z.discriminatedUnion("type", [
   z.strictObject({
@@ -93,6 +125,7 @@ export interface Device {
 }
 export interface PairingState {
   origin: string;
+  direct?: boolean;
   devices: Device[];
   invitation?: {
     value: string;
@@ -103,9 +136,10 @@ export interface PairingState {
 }
 export type Control =
   | { type: "status" }
+  | { type: "wifi" }
   | { type: "invite"; origin: string }
   | { type: "approve"; code: string }
-  | { type: "cancel" }
+  | { type: "cancel"; expires?: number }
   | { type: "revoke"; id: string }
   | { type: "disable" };
 

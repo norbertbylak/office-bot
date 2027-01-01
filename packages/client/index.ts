@@ -24,22 +24,22 @@ import {
   type message,
 } from "@office-bot/shared";
 
-async function post(origin: string, payload: unknown, token?: string) {
-  const abort = new AbortController();
-  const timeout = setTimeout(() => abort.abort(), 20000);
+import { transport, type PinnedTransport, type Transport } from "./transport";
+export type { PinnedTransport, Transport } from "./transport";
+
+async function post(
+  connection: Transport,
+  origin: string,
+  payload: unknown,
+  token?: string,
+) {
   try {
-    const response = await fetch(origin + (token ? "/v1/call" : "/v1/pair"), {
-      method: "POST",
-      redirect: "error",
-      credentials: "omit",
-      signal: abort.signal,
-      headers: {
-        "Content-Type": "application/json",
-        ...(token && { Authorization: "Bearer " + token }),
-      },
-      body: JSON.stringify({ version: protocolVersion, payload }),
-    });
-    const data: unknown = await response.json();
+    const response = await connection.post(
+      origin + (token ? "/v1/call" : "/v1/pair"),
+      JSON.stringify({ version: protocolVersion, payload }),
+      token,
+    );
+    const { data } = response;
     if (!response.ok) {
       const reason = errors.safeParse(
         data && typeof data === "object" && "reason" in data
@@ -52,8 +52,6 @@ async function post(origin: string, payload: unknown, token?: string) {
   } catch (e) {
     if (e instanceof RemoteError) throw e;
     throw new RemoteError("offline");
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -68,19 +66,34 @@ export function readInvitation(text: string, role: Role) {
   return value;
 }
 
-export async function beginPairing(invite: Invitation, device: string) {
+export async function beginPairing(
+  invite: Invitation,
+  device: string,
+  pinned?: PinnedTransport,
+) {
+  const connection = transport(invite, pinned);
   const { endpoint, host } = invite;
   const { code, claim } = pairing.parse(
-    await post(endpoint, { type: "join", invite: invite.invite, host, device }),
+    await post(connection, endpoint, {
+      type: "join",
+      invite: invite.invite,
+      host,
+      device,
+    }),
   );
   return {
     code,
     async poll() {
-      const response = await post(endpoint, { type: "claim", claim });
+      const response = await post(connection, endpoint, {
+        type: "claim",
+        claim,
+      });
       if (response === null) return null;
       const grant = session.parse(response);
       if (
         grant.endpoint !== endpoint ||
+        grant.lan?.fingerprint !== invite.lan?.fingerprint ||
+        grant.lan?.hostname !== invite.lan?.hostname ||
         grant.host !== host ||
         grant.workspace !== invite.workspace ||
         grant.role !== invite.role
@@ -109,10 +122,19 @@ export function pendingCommand(newId: () => string) {
 }
 
 export class OfficeClient {
-  constructor(readonly grant: Session) {}
+  private readonly connection: Transport;
+  private origin: string;
+
+  constructor(
+    readonly grant: Session,
+    pinned?: PinnedTransport,
+  ) {
+    this.connection = transport(grant, pinned);
+    this.origin = grant.endpoint;
+  }
   call(name: string, args: unknown[] = [], workspace = this.grant.workspace) {
     const command: Operation = { workspace, name, args };
-    return post(this.grant.endpoint, command, this.grant.token);
+    return post(this.connection, this.origin, command, this.grant.token);
   }
   async offices() {
     return offices.parse(await this.call("offices"));
@@ -151,23 +173,40 @@ export class OfficeClient {
   ) {
     let active = true;
     let retry: ReturnType<typeof setTimeout>;
-    let socket: WebSocket | undefined;
+    let disconnect: (() => void) | undefined;
     let delay = 500;
     const connect = () => {
       if (!active) return;
       state("connecting");
-      const ws = new WebSocket(
-        this.grant.endpoint.replace(/^http/, "ws") + "/v1/events",
-      );
-      socket = ws;
-      let watchdog = setTimeout(() => ws.close(), 15000);
-      ws.onopen = () => {
-        if (active) ws.send(this.grant.token);
-      };
-      ws.onmessage = ({ data }) => {
-        if (!active || typeof data !== "string") return;
+      let watchdog: ReturnType<typeof setTimeout>;
+      let finished = false;
+      let stop = () => {};
+      const close = (code = 0) => {
+        if (finished) return;
+        finished = true;
         clearTimeout(watchdog);
-        watchdog = setTimeout(() => ws.close(), 42000);
+        stop();
+        if (!active) return;
+        if (code === 4003) {
+          state("denied");
+          return;
+        }
+        // Only retry the subscription. Never resubmit a command after a lost reply.
+        const hostname = this.grant.lan?.hostname;
+        if (hostname) {
+          this.origin =
+            this.origin === this.grant.endpoint
+              ? this.grant.endpoint.replace(/\/\/[\d.]+/, "//" + hostname)
+              : this.grant.endpoint;
+        }
+        state("offline");
+        retry = setTimeout(connect, delay);
+        delay = Math.min(delay * 2, 10000);
+      };
+      const receive = (data: string) => {
+        if (!active || finished) return;
+        clearTimeout(watchdog);
+        watchdog = setTimeout(close, 42000);
         if (data === "ping") return;
         if (data === "ready") {
           delay = 500;
@@ -178,27 +217,24 @@ export class OfficeClient {
         try {
           refresh(topics.parse(JSON.parse(data)));
         } catch {
-          ws.close();
+          close();
         }
       };
-      ws.onerror = () => ws.close();
-      ws.onclose = ({ code }) => {
-        clearTimeout(watchdog);
-        if (!active) return;
-        if (code === 4003) {
-          state("denied");
-          return;
-        }
-        state("offline");
-        retry = setTimeout(connect, delay);
-        delay = Math.min(delay * 2, 10000);
-      };
+      watchdog = setTimeout(close, 15000);
+      stop = this.connection.events(
+        this.origin.replace(/^http/, "ws") + "/v1/events",
+        this.grant.token,
+        receive,
+        close,
+      );
+      if (finished) stop();
+      disconnect = close;
     };
     connect();
     return () => {
       active = false;
       clearTimeout(retry);
-      socket?.close();
+      disconnect?.();
     };
   }
 }

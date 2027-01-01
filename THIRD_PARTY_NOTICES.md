@@ -12,6 +12,8 @@ Obtain `Office-Bot-0.1.0-FFmpeg-source.tar.gz` alongside either DMG from the sam
 
 ## Self-hosted and mobile source previews
 
+Desktop Wi-Fi sharing creates a local certificate with [node-forge](https://github.com/digitalbazaar/forge) under its BSD-3-Clause option. See `licenses/main.json`. The Android client uses [OkHttp](https://square.github.io/okhttp/) under Apache-2.0.
+
 The Node server build produces `out/server/licenses.json`, including notices for the bundled WebSocket and QR code libraries. Keep the inventory with the server. The React Native source uses Expo, React Native and Feather icons from Expo Vector Icons. Preserve the upstream packages' license files and generate a complete native dependency inventory before distributing signed mobile builds.
 
 ## JavaScript and CSS

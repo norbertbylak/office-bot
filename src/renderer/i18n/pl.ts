@@ -39,6 +39,14 @@ export const pl = {
     qr: "Jednorazowy kod QR do parowania",
     scan: "Otwórz Office Bot na telefonie i wybierz Zeskanuj kod QR. Oba urządzenia muszą być w Twojej sieci prywatnej.",
     copy: "Kopiuj zaproszenie",
+    wifi: "Połącz oba urządzenia z tą samą siecią Wi-Fi. Telefon może prowadzić rozmowy, zarządzać ticketami i uruchamiać agentów z uprawnieniami tego biura.",
+    scanWifi:
+      "Otwórz Office Bot na telefonie i wybierz Zeskanuj kod QR. Każdy, kto zeskanuje ten kod, uzyska dostęp do biura.",
+    wifiActive: "Sieć lokalna",
+    wifiError:
+      "Nie udało się udostępnić biura. Sprawdź połączenie z Wi-Fi i dostępność portu 4781.",
+    advanced: "Zaawansowane · Tailscale lub prywatny HTTPS",
+    useProxy: "Użyj HTTPS",
     network:
       "Przekieruj prywatny adres HTTPS na 127.0.0.1:4781. Możesz użyć „tailscale serve 4781” i wpisać otrzymany adres.",
     origin: "Prywatny adres HTTPS",

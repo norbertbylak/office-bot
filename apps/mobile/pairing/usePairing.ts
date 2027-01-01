@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { useCameraPermissions } from "expo-camera";
 import { beginPairing, readInvitation } from "@office-bot/client";
-import type { Session } from "@office-bot/shared";
+import { RemoteError, type Session } from "@office-bot/shared";
+import { pinned } from "../lan";
 import { explain, t } from "../strings";
 
 type Step =
@@ -42,8 +43,15 @@ export function usePairing(onAccept: (session: Session) => Promise<void>) {
       const pending = await beginPairing(
         invite,
         Platform.OS === "ios" ? "iPhone" : "Android",
+        pinned,
       );
       if (current.current !== attempt) {
+        return;
+      }
+      if (invite.lan) {
+        const grant = await pending.poll();
+        if (!grant) throw new RemoteError("expired");
+        if (current.current === attempt) await onAccept(grant);
         return;
       }
       setStep({

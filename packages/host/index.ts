@@ -3,6 +3,8 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
+import { createServer as createSecureServer } from "node:https";
+import type { LocalRoute } from "./lan";
 import { WebSocketServer, type WebSocket } from "ws";
 import QRCode from "qrcode";
 import {
@@ -24,10 +26,8 @@ export type Handler = (device: Device, command: Operation) => unknown;
 export class OfficeServer {
   readonly devices: Devices;
   private readonly sockets = new Map<WebSocket, Device>();
-  private readonly http = createServer({
-    requestTimeout: 20000,
-    headersTimeout: 10000,
-  });
+  private readonly http;
+  readonly address: string;
   private readonly ws = new WebSocketServer({
     noServer: true,
     maxPayload: 128,
@@ -40,10 +40,23 @@ export class OfficeServer {
 
   constructor(
     root: string,
-    origin: string,
+    route: string | LocalRoute,
     private readonly handle: Handler,
   ) {
-    this.devices = new Devices(root, origin);
+    const options = { requestTimeout: 20000, headersTimeout: 10000 };
+    if (typeof route === "string") {
+      this.http = createServer(options);
+      this.address = loopback;
+      this.devices = new Devices(root, route);
+    } else {
+      this.http = createSecureServer({
+        ...options,
+        ...route.tls,
+        handshakeTimeout: 8000,
+      });
+      this.address = route.address;
+      this.devices = new Devices(root, route.origin, route.lan);
+    }
     this.http.maxConnections = 64;
     this.http.on("request", (req, res) => {
       void this.respond(req, res);
@@ -63,7 +76,7 @@ export class OfficeServer {
   async listen(port: number) {
     await new Promise<void>((resolve, reject) => {
       this.http.once("error", reject);
-      this.http.listen(port, loopback, () => {
+      this.http.listen(port, this.address, () => {
         this.http.off("error", reject);
         resolve();
       });
@@ -207,15 +220,17 @@ export class OfficeServer {
     const pending = offer?.pending;
     return {
       origin: this.devices.origin,
+      direct: !!this.devices.lan,
       devices: this.phones(workspace),
       ...(offer && {
         invitation: {
           qr: this.qr,
           value: JSON.stringify(offer.invitation),
           expires: offer.expires,
-          ...(pending && {
-            pending: { code: pending.code, device: pending.name },
-          }),
+          ...(pending &&
+            !this.devices.lan && {
+              pending: { code: pending.code, device: pending.name },
+            }),
         },
       }),
     };
@@ -241,6 +256,7 @@ export class OfficeServer {
 }
 
 export { Devices };
+export type { LocalRoute };
 export function terminalQR(invite: string) {
   return QRCode.toString(invite, { type: "terminal", small: true });
 }

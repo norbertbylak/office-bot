@@ -34,6 +34,8 @@ import type {
 import type { WorkspaceChange } from "#shared/workspace/directory";
 import type { WorkspaceHost } from "./host";
 import { serveOffice } from "./remote";
+import { localRoute, type LocalRoute } from "@office-bot/host/lan";
+import { bonjourName, wifiAddress } from "./wifi";
 
 const changes = new Set([
   "team",
@@ -61,6 +63,7 @@ export class DesktopConnections {
   private state: ConnectionState = "offline";
   private unsubscribe?: () => void;
   private local?: ReturnType<typeof serveOffice> | undefined;
+  private wifiTimer?: NodeJS.Timeout | undefined;
   private generation = 0;
   private readonly drafts = new Map<string, Map<string, unknown>>();
 
@@ -208,13 +211,17 @@ export class DesktopConnections {
     };
   }
 
-  private async share(host: WorkspaceHost, origin: string) {
-    const local = serveOffice(host, origin);
+  private async share(host: WorkspaceHost, route: string | LocalRoute) {
+    const local = serveOffice(host, route);
     this.local = local;
     try {
       await local.server.listen(defaultPort);
       if (this.local === local)
-        writeFileSync(this.sharing, JSON.stringify(origin), { mode: 0o600 });
+        writeFileSync(
+          this.sharing,
+          JSON.stringify(typeof route === "string" ? route : "wifi"),
+          { mode: 0o600 },
+        );
     } catch (error) {
       if (this.local === local) {
         local.close();
@@ -223,19 +230,49 @@ export class DesktopConnections {
       throw error;
     }
   }
+
+  private async refreshWifi(host: WorkspaceHost) {
+    const address = wifiAddress();
+    if (address && this.local?.server.address === address) return;
+    this.local?.close();
+    this.local = undefined;
+    if (address)
+      await this.share(
+        host,
+        localRoute(host.directory.root, address, bonjourName()),
+      );
+  }
+
+  private watchWifi(host: WorkspaceHost) {
+    this.wifiTimer ??= setInterval(() => {
+      void this.refreshWifi(host).catch(() => {
+        // Retry after DHCP or a network switch. Never fall back to a public listener.
+      });
+    }, 15000).unref();
+  }
+
+  private stopSharing() {
+    clearInterval(this.wifiTimer);
+    this.wifiTimer = undefined;
+    this.local?.close();
+    this.local = undefined;
+  }
+
   restoreSharing(host: WorkspaceHost) {
-    if (this.local || !existsSync(this.sharing)) return;
+    if (this.local || this.wifiTimer || !existsSync(this.sharing)) return;
     try {
-      const origin = endpoint.parse(
-        JSON.parse(readFileSync(this.sharing, "utf8")),
-      );
-      void this.share(host, origin).catch(() =>
-        console.warn("Could not resume phone sharing"),
-      );
+      const saved: unknown = JSON.parse(readFileSync(this.sharing, "utf8"));
+      if (saved === "wifi") this.watchWifi(host);
+      const ready =
+        saved === "wifi"
+          ? this.refreshWifi(host)
+          : this.share(host, endpoint.parse(saved));
+      void ready.catch(() => console.warn("Could not resume phone sharing"));
     } catch {
       console.warn("Invalid sharing address");
     }
   }
+
   async devices(
     host: WorkspaceHost | undefined,
     scope: string,
@@ -247,14 +284,21 @@ export class DesktopConnections {
     host.current(scope);
     if (command.type === "disable") {
       rmSync(this.sharing, { force: true });
-      this.local?.close();
-      this.local = undefined;
+      this.stopSharing();
+    }
+    if (command.type === "wifi") {
+      if (this.local && !this.wifiTimer)
+        throw new Error("Already sharing via HTTPS");
+      await this.refreshWifi(host);
+      if (!this.local) throw new Error("No private network");
+      this.watchWifi(host);
     }
     if (command.type === "invite" && !this.local) {
-      const origin = endpoint.parse(command.origin);
-      await this.share(host, origin);
+      if (this.wifiTimer) throw new Error("Already sharing via Wi-Fi");
+      await this.share(host, endpoint.parse(command.origin));
     }
-    if (!this.local) return { origin: "", devices: [] };
+    if (!this.local)
+      return { origin: "", direct: !!this.wifiTimer, devices: [] };
     return this.local.control(scope, command);
   }
 
@@ -370,6 +414,6 @@ export class DesktopConnections {
 
   close() {
     this.unsubscribe?.();
-    this.local?.close();
+    this.stopSharing();
   }
 }

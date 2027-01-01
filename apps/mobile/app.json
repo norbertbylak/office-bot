@@ -10,7 +10,11 @@
     "platforms": ["ios", "android"],
     "ios": {
       "bundleIdentifier": "dev.officebot.mobile",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Connect to the Office Bot computer you pair on this Wi-Fi network.",
+        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
+      }
     },
     "android": {
       "package": "dev.officebot.mobile",
