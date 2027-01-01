@@ -230,7 +230,7 @@ export function ChatThread({
       </Header>
       {!data && !error && <ActivityIndicator color={colors.mint} />}
       <FlatList
-        inverted
+        inverted={rows.length > 0}
         data={rows}
         ListFooterComponent={
           history.hasMore || history.error ? (

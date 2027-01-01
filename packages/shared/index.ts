@@ -111,6 +111,7 @@ export const errors = z.enum([
   "incompatible",
   "limit",
   "busy",
+  "agentRequired",
   "management",
   "cancelled",
   "activeOffice",
@@ -165,6 +166,7 @@ export const summary = z.object({
   more: z.boolean().default(false),
   office: workspaceEntry,
   agents: z.array(agent),
+  draftThreads: z.array(z.object({ id, agentId: id })).optional(),
   threads: z.array(
     z.object({ id, agentId: id, title: z.string(), preview: z.string() }),
   ),

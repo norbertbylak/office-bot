@@ -87,3 +87,27 @@ it("restores separate drafts after an activity refresh, edit and notification wi
   await restored.forget();
   expect((await new Drafts("studio").restore()).get(key)).toBeUndefined();
 });
+
+it("lists unsent threads after restart and removes only the discarded draft", async () => {
+  const drafts = new Drafts("drafts");
+  const first = { id: "one", text: "First note", locationId: "home" };
+  drafts.set("chat:first", first);
+  drafts.set("chat:blank", { ...first, id: "two", text: "" });
+  drafts.set("chat:attachment", {
+    ...first,
+    id: "three",
+    text: "",
+    ticketIds: [4],
+  });
+  await drafts.flush();
+
+  const reopened = await new Drafts("drafts").restore();
+  expect([...reopened.readChats().keys()]).toEqual(["first", "attachment"]);
+  expect(reopened.get("chat:first")).toEqual(first);
+  reopened.set("chat:first", undefined);
+  expect([...reopened.readChats().keys()]).toEqual(["attachment"]);
+  await reopened.flush();
+  expect((await new Drafts("drafts").restore()).readChats().has("first")).toBe(
+    false,
+  );
+});

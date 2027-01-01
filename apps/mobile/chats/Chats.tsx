@@ -1,7 +1,7 @@
 import type { DesktopAction } from "../../../src/shared/chat/desktop";
 import { OfficeTools } from "../management/OfficeTools";
 import { Button } from "../ui/Controls";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -103,6 +103,9 @@ interface ChatsProps {
 export function Chats({ client, live, summary, drafts }: ChatsProps) {
   const [tools, showTools] = useState<boolean | DesktopAction>(false);
   const [selected, select] = useState<SelectedChat>();
+  const local = useSyncExternalStore(drafts.subscribe, () =>
+    selected ? undefined : drafts.readChats(),
+  );
   const [error, setError] = useState("");
   const [opening, setOpening] = useState(false);
   const { rows, ...history } = useHistory(
@@ -127,7 +130,11 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
         live.status !== "online" &&
         drafts.chats.get(thread ?? agent.id);
       const view = cached || (await client.chat(agent.id, thread, fresh));
-      const address = { thread: view.thread, location: view.location };
+      const address = {
+        agentId: agent.id,
+        thread: view.thread,
+        location: view.location,
+      };
       drafts.chats.set(agent.id, address);
       drafts.chats.set(view.thread, address);
       select({ agent, thread: view.thread, location: view.location });
@@ -170,6 +177,23 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
   }
 
   const agents = new Map(summary.agents.map((agent) => [agent.id, agent]));
+  const restored = new Map(
+    summary.draftThreads?.map((row) => [row.id, row.agentId]),
+  );
+  const pending = [...(local ?? [])].flatMap(([id, draft]) => {
+    const agentId = drafts.chats.get(id)?.agentId ?? restored.get(id);
+    const agent = agentId && agents.get(agentId);
+    if (!agent) {
+      return [];
+    }
+    const preview =
+      draft.text.trim() ||
+      draft.files?.[0]?.name ||
+      (draft.ticketIds?.length ? "TASK-" + draft.ticketIds[0] : draft.text);
+
+    return [{ id, agentId: agent.id, title: t.draft, preview }];
+  });
+  const pinned = new Set(pending.map(({ id }) => id));
   const header = (
     <View style={styles.header}>
       <View style={shared.row}>
@@ -190,7 +214,7 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
   return (
     <FlatList
       contentContainerStyle={styles.list}
-      data={rows}
+      data={[...pending, ...rows.filter((row) => !pinned.has(row.id))]}
       keyExtractor={(thread) => thread.id}
       ListHeaderComponent={header}
       ListEmptyComponent={<Text style={shared.caption}>{t.empty}</Text>}

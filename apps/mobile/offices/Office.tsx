@@ -30,7 +30,10 @@ export function Office({
     () => active.drafts.failed,
   );
   const live = useConnection(client);
-  const load = useCallback(() => client.summary(), [client]);
+  const load = useCallback(
+    () => client.summary(undefined, [...active.drafts.readChats().keys()]),
+    [active.drafts, client],
+  );
   const { data: summary, error } = useLive(load, live, "summary");
 
   if (page === "offices" || live.status === "denied") {

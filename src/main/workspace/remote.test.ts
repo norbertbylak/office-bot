@@ -686,3 +686,48 @@ it("prevents a paused workflow from running twice after a lost phone acknowledge
   expect((await phone.management()).runs).toHaveLength(1);
   expect(provider).toHaveBeenCalledOnce();
 });
+
+it("resolves device-local drafts after a fresh conversation without listing other empty threads", async () => {
+  const { pair } = await start();
+  const phone = await pair();
+  const first = await phone.chat("mira");
+  const next = await phone.chat("mira", undefined, true);
+  expect(next.thread).not.toBe(first.thread);
+  const resumed = new OfficeClient(phone.grant);
+  const summary = await resumed.summary(undefined, [first.thread, "missing"]);
+  expect(summary.draftThreads).toEqual([{ id: first.thread, agentId: "mira" }]);
+  expect(summary.threads).toEqual([]);
+  expect((await resumed.chat("mira", first.thread)).turns).toEqual([]);
+  const second = await pair();
+  expect((await second.summary()).draftThreads).toBeUndefined();
+});
+
+it("explains why an unassigned or owner ticket cannot start and permits assignment to an agent", async () => {
+  const { pair } = await start();
+  const phone = await pair();
+  const draft = {
+    title: "Notes",
+    description: "",
+    agentId: null,
+    status: "backlog",
+  };
+  await phone.change("new", { type: "ticket", draft });
+  for (const agentId of ["me", "mira"]) {
+    const { id, version, status } = (await phone.tickets()).tickets[0]!;
+    expect(status).toBe("backlog");
+    const current = { id, version };
+    await expect(
+      phone.change("start", { type: "queue", tickets: [current] }),
+    ).rejects.toThrow("agentRequired");
+    expect(await phone.received("start", "ticket")).toBe(false);
+    await phone.change("assign-" + agentId, {
+      type: "ticket",
+      draft: { ...draft, agentId },
+      current,
+    });
+  }
+  expect((await phone.tickets()).tickets[0]).toMatchObject({
+    agentId: "mira",
+    status: "backlog",
+  });
+});

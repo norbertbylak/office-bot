@@ -10,7 +10,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Summary, Ticket } from "@office-bot/shared";
 import { canAnswer } from "../../../src/shared/work/decision";
 import { revisionOf } from "../../../src/shared/work/revision";
-import { ticketLimits } from "../../../src/shared/work/tickets";
+import { hasAgent, ticketLimits } from "../../../src/shared/work/tickets";
 import { t } from "../strings";
 import { Button, Field, Header } from "../ui/Controls";
 import { colors, shared } from "../ui/theme";
@@ -22,7 +22,11 @@ interface TicketActionProps {
   onSave: Submit;
 }
 
-function TicketAction({ ticket, busy, onSave }: TicketActionProps) {
+interface ActionProps extends TicketActionProps {
+  onEdit: () => void;
+}
+
+function TicketAction({ ticket, busy, onSave, onEdit }: ActionProps) {
   const current = revisionOf(ticket);
 
   const scope = "TASK-" + ticket.id + " · " + ticket.title;
@@ -51,6 +55,17 @@ function TicketAction({ ticket, busy, onSave }: TicketActionProps) {
   }
   switch (ticket.status) {
     case "backlog":
+      if (!hasAgent(ticket.agentId)) {
+        return (
+          <View style={shared.panel}>
+            <Text style={shared.text}>{t.agentRequired}</Text>
+            {ticket.editable && (
+              <Button title={t.assignAgent} icon="user-plus" onPress={onEdit} />
+            )}
+          </View>
+        );
+      }
+
       return (
         <Button
           primary
@@ -322,7 +337,12 @@ export function TicketDetails({
           />
         )}
         {!!failure && <Text style={shared.error}>{failure}</Text>}
-        <TicketAction ticket={ticket} busy={busy} onSave={onSave} />
+        <TicketAction
+          onEdit={onEdit}
+          ticket={ticket}
+          busy={busy}
+          onSave={onSave}
+        />
         {!!ticket.files?.length && (
           <Files files={ticket.files} client={client} owner={ticket.id} />
         )}

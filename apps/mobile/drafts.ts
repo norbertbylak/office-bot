@@ -53,7 +53,24 @@ export function replyKey(ticket: Ticket) {
 export class Drafts {
   private tickets = new Map<number, Ticket>();
   private pages = new Map<number, Board>();
-  readonly chats = new Map<string, Pick<Conversation, "location" | "thread">>();
+  readonly chats = new Map<
+    string,
+    Pick<Conversation, "location" | "thread"> & { agentId: string }
+  >();
+
+  private chatDrafts = new Map<string, ChatDraft>();
+  readChats = (): ReadonlyMap<string, ChatDraft> => this.chatDrafts;
+
+  private indexChat(key: keyof Values) {
+    if (!key.startsWith("chat:")) return;
+    const draft = this.values[key as `chat:${string}`];
+    const thread = key.slice("chat:".length);
+    this.chatDrafts = new Map(this.chatDrafts);
+    if (draft && (draft.text || draft.files?.length || draft.ticketIds?.length))
+      this.chatDrafts.set(thread, draft);
+    else this.chatDrafts.delete(thread);
+  }
+
   cacheBoard(offset: number, selected: number | undefined, page: Board) {
     if (selected === undefined) this.pages.set(offset, page);
     else this.tickets.delete(selected);
@@ -85,7 +102,11 @@ export class Drafts {
   constructor(private readonly storageKey: string) {}
   async restore() {
     const raw = await SecureStore.getItemAsync(this.storageKey);
-    if (raw) this.values = JSON.parse(raw) as Partial<Values>;
+    if (raw) {
+      this.values = JSON.parse(raw) as Partial<Values>;
+      for (const key of Object.keys(this.values))
+        this.indexChat(key as keyof Values);
+    }
     return this;
   }
   subscribe = (listener: () => void) => {
@@ -101,6 +122,7 @@ export class Drafts {
     if (this.forgotten) return;
     if (value === undefined) delete this.values[key];
     else this.values[key] = value;
+    this.indexChat(key);
     for (const listener of this.listeners) listener();
     this.writes = this.writes
       .then(async () => {

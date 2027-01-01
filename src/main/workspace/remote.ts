@@ -10,6 +10,7 @@ import {
 import { chatTopic } from "#shared/workspace/bridge";
 import { canMessageAgent } from "#shared/work/decision";
 import { retryMode } from "#shared/chat/conversation";
+import { AgentRequired } from "../work/tickets/ticket-service";
 import { LinkedTicket, TicketConflict } from "../work/tickets/ticket-changes";
 import { ProjectAccessDenied } from "./project-access";
 import { manage, managementView, type HostActions } from "./management";
@@ -236,6 +237,7 @@ function apply(runtime: WorkspaceRuntime, device: Device, input: unknown) {
     });
   } catch (error) {
     if (error instanceof RemoteError) throw error;
+    if (error instanceof AgentRequired) throw new RemoteError("agentRequired");
     if (error instanceof LinkedTicket) throw new RemoteError("linked");
     if (error instanceof ProjectAccessDenied) throw new RemoteError("project");
     if (
@@ -439,16 +441,23 @@ export function serveOffice(
           return accepted;
         }
         case "summary": {
-          const history = store.conversations
-            .history()
-            .filter((row) => row.last);
-          const cursor = id.optional().parse(input);
+          const conversations = store.conversations.history();
+          const history = conversations.filter((row) => row.last);
+          // Match only the requesting phone's local drafts. Empty threads
+          // from other devices must not appear or change the history cursor.
+          const drafts = new Set(z.array(id).optional().parse(args[1]));
+          const cursor = id.nullish().parse(input);
           const offset = cursor
             ? history.findIndex((row) => row.thread === cursor) + 1
             : 0;
           if (cursor && !offset) throw new RemoteError("conflict");
           return summary.parse({
             more: history.length > offset + 60,
+            ...(drafts.size && {
+              draftThreads: conversations
+                .filter(({ thread }) => drafts.has(thread))
+                .map(({ thread, agentId }) => ({ id: thread, agentId })),
+            }),
             deviceId: device.id,
             management: manager,
             notifications: server.devices.notifications(device.id),

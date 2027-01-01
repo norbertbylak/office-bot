@@ -1,3 +1,4 @@
+import { hasAgent } from "../../../src/shared/work/tickets";
 import { confirm } from "../ui/confirm";
 import Feather from "@expo/vector-icons/Feather";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -95,8 +96,7 @@ export function TicketList({
       (item.title + " TASK-" + item.id).toLowerCase().includes(query),
     ) ?? [];
   const backlog = tickets.filter(
-    (item) =>
-      item.status === "backlog" && item.agentId && item.agentId !== "me",
+    (item) => item.status === "backlog" && hasAgent(item.agentId),
   );
   const firstRegular = tickets.find((item) => !item.question);
 

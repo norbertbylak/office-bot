@@ -146,7 +146,18 @@ export class OfficeClient {
   async create(name: string) {
     return workspaceEntry.parse(await this.call("create", [name]));
   }
-  async summary(before?: string) {
+  async summary(before?: string, draftThreads?: string[]) {
+    if (draftThreads?.length) {
+      try {
+        return summary.parse(
+          await this.call("summary", [before ?? null, draftThreads]),
+        );
+      } catch (error) {
+        // Older hosts only accept a string cursor. Keep normal history available.
+        if (!(error instanceof RemoteError && error.reason === "invalid"))
+          throw error;
+      }
+    }
     return summary.parse(await this.call("summary", before ? [before] : []));
   }
   async tickets(offset = 0, selected?: number) {
