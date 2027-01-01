@@ -48,7 +48,7 @@ async function restoreOffices(): Promise<SavedOffice[]> {
 
 export function useOffices() {
   const [offices, setOffices] = useState<SavedOffice[]>();
-  const [page, setPage] = useState<Page>("chats");
+  const [page, setPage] = useState<Page>();
   const [notification, setNotification] = useState<{
     office: SavedOffice;
     ticket: number;
@@ -90,7 +90,7 @@ export function useOffices() {
     );
     setNotification(undefined);
     setOffices(next);
-    setPage("chats");
+    setPage(undefined);
   }
 
   async function accept(grant: Session) {

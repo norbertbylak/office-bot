@@ -1,8 +1,8 @@
-import type { TicketFilters } from "../../../src/shared/work/ticketSearch";
+import type { Filter, useTicketBoard } from "./useTicketBoard";
 import { stageChange } from "../../../src/shared/work/editableFields";
 import { groupByStage } from "../../../src/shared/work/ticketGroups";
 import { revisionOf } from "../../../src/shared/work/revision";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import Feather from "@expo/vector-icons/Feather";
 import {
   ActivityIndicator,
@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import type { OfficeClient } from "@office-bot/client";
 import { ticketPageSize, type Summary, type Ticket } from "@office-bot/shared";
-import { type Live, useLive } from "../data";
+import type { Live } from "../data";
 import type { Drafts } from "../drafts";
 import { t } from "../strings";
 import { Button } from "../ui/Controls";
@@ -33,54 +33,30 @@ interface TicketListProps {
   summary: Summary;
   drafts: Drafts;
   officeReady: boolean;
+  list: ReturnType<typeof useTicketBoard>;
   onNew: () => void;
   onOpen: (id: number) => void;
 }
-interface Filter extends TicketFilters {
-  done: boolean;
-  decisions: boolean;
-  search: string;
-  offset: number;
-}
-const initial: Filter = {
-  done: false,
-  decisions: false,
-  search: "",
-  offset: 0,
-};
 
 export function TicketList({
   client,
   live,
   summary: { agents, deviceId, management },
+  list: { board, error, ready, filter, change },
   onNew,
   drafts,
   officeReady,
   onOpen,
 }: TicketListProps) {
-  const [filter, setFilter] = useState(initial);
   const { offset, search, decisions, done, agentId, goalId } = filter;
   const [searching, setSearching] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const filtered = !!agentId || !!goalId || decisions;
 
-  function change(patch: Partial<Filter>) {
-    setFilter((current) => ({ ...current, offset: 0, ...patch }));
-  }
   function choose(patch: Partial<Filter>) {
     change(patch);
     setAdvanced(false);
   }
-  const load = useCallback(
-    () =>
-      client.tickets(offset, undefined, search, decisions, {
-        done,
-        agentId,
-        goalId,
-      }),
-    [client, offset, search, decisions, done, agentId, goalId],
-  );
-  const { data: board, error, ready } = useLive(load, live, "board");
   const { notice, busy, submit } = useSubmission(
     client,
     live,

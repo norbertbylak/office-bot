@@ -19,6 +19,8 @@ import {
 import { OfficeClient } from "@office-bot/client";
 import { Chats } from "../chats/Chats";
 import { ChatThread } from "../chats/ChatThread";
+import { useTicketBoard } from "../tickets/useTicketBoard";
+import { TicketList } from "../tickets/TicketList";
 import { Tickets } from "../tickets/Tickets";
 import { useConnection, useLive } from "../data";
 import { t } from "../strings";
@@ -26,11 +28,18 @@ import { pinned } from "../lan";
 import { DetailContext } from "../ui/Controls";
 import { colors, shared } from "../ui/theme";
 import { OfficeMenu, type OfficeSelection } from "./OfficeMenu";
-import { connectionLabels, OfficeHeader, OfficeTabs } from "./OfficeNavigation";
+import {
+  connectionLabels,
+  OfficeHeader,
+  OfficeTabs,
+  type Tab,
+} from "./OfficeNavigation";
 import type { TicketScreen } from "./routes";
 import { useNavigation, type NavigationProps } from "./useNavigation";
 
-interface OfficeProps extends OfficeSelection, NavigationProps {}
+interface OfficeProps extends OfficeSelection, Omit<NavigationProps, "page"> {
+  page: NavigationProps["page"] | undefined;
+}
 
 // Keep native scroll views laid out when switching sections, including on iOS.
 interface ScreenProps {
@@ -59,7 +68,7 @@ function Screen({ visible, children, detail }: ScreenProps) {
 }
 
 export function Office({
-  page,
+  page: destination,
   onNavigate,
   notification,
   ...selection
@@ -91,6 +100,30 @@ export function Office({
   function openTools(proposal?: DesktopAction) {
     setTools(proposal ?? true);
   }
+
+  const list = useTicketBoard(client, live);
+  const [initialTab, setInitialTab] = useState<Tab>();
+  // Resolve once per office. Reconnects and later board events must not move the user.
+  if (!initialTab && !destination) {
+    if (
+      error ||
+      list.error ||
+      live.status === "offline" ||
+      summary?.agents.length === 0
+    ) {
+      setInitialTab("chats");
+    } else if (list.board) {
+      const completedOnly =
+        !list.board.tickets.length && !!list.board.counts?.completed;
+      if (completedOnly) {
+        list.change({ done: true });
+      }
+      setInitialTab(
+        completedOnly || list.board.tickets.length ? "tickets" : "chats",
+      );
+    }
+  }
+  const page = destination ?? initialTab ?? "chats";
   const nav = useNavigation(
     client,
     { page, onNavigate, notification },
@@ -103,7 +136,7 @@ export function Office({
   const tab = typeof page === "string" ? page : page.menuFor;
   const menu = typeof page !== "string" || live.status === "denied";
   const chat = nav.active?.tab === "chats" ? nav.active.chat : undefined;
-  function openTicket(screen: Exclude<TicketScreen, { kind: "list" }>) {
+  function openTicket(screen: TicketScreen) {
     nav.open({ tab: "tickets", screen });
   }
 
@@ -116,6 +149,14 @@ export function Office({
     onChat: openChat,
     onBack: back,
   };
+
+  if (!destination && !initialTab && !menu) {
+    return (
+      <View style={[shared.flex, shared.center]}>
+        <ActivityIndicator color={colors.mint} />
+      </View>
+    );
+  }
 
   return (
     <>
@@ -203,11 +244,13 @@ export function Office({
               </Screen>
               <Screen visible={!nav.active && tab === "tickets"}>
                 {summary ? (
-                  <Tickets
-                    {...tickets}
+                  <TicketList
+                    {...common}
+                    officeReady={ready}
                     summary={summary}
-                    screen={{ kind: "list" }}
-                    visible={!nav.active && tab === "tickets"}
+                    list={list}
+                    onNew={() => openTicket({ kind: "edit" })}
+                    onOpen={(id) => openTicket({ kind: "details", id })}
                   />
                 ) : (
                   <LocalTickets drafts={active.drafts} />
