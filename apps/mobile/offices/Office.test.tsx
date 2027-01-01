@@ -11,6 +11,7 @@ import { Office } from "./Office";
 const remote = vi.hoisted(() => ({
   summary: vi.fn(),
   chat: vi.fn(),
+  tickets: vi.fn(),
   send: vi.fn(),
   subscribe: vi.fn(),
 }));
@@ -26,7 +27,8 @@ vi.mock("@office-bot/client", async (original) => ({
 vi.mock("../lan", () => ({ pinned: {} }));
 vi.mock("./OfficeMenu", () => ({ OfficeMenu: () => null }));
 vi.mock("../management/OfficeTools", () => ({ OfficeTools: () => null }));
-vi.mock("../tickets/Tickets", () => ({ Tickets: () => null }));
+vi.mock("../tickets/TicketEditor", () => ({ TicketEditor: () => null }));
+vi.mock("../tickets/TicketDetails", () => ({ TicketDetails: () => null }));
 vi.mock("../tickets/Uploads", () => ({ Uploads: () => null }));
 vi.mock("../ui/Avatar", () => ({ Avatar: () => null }));
 vi.mock("@expo/vector-icons/Feather", () => ({ default: () => null }));
@@ -115,6 +117,7 @@ it("edits a restored draft before the first summary and waits for both the offic
   const summary = Promise.withResolvers<unknown>();
   const conversation = Promise.withResolvers<unknown>();
   remote.summary.mockReturnValue(summary.promise);
+  remote.tickets.mockResolvedValue({ tickets: [], statuses: [] });
   remote.chat.mockReturnValue(conversation.promise);
   let connect!: () => void;
   remote.subscribe.mockImplementation(
@@ -189,6 +192,76 @@ it("edits a restored draft before the first summary and waits for both the offic
     vi.unstubAllGlobals();
   }
 });
+
+it.each([true, false])(
+  "loads a mixed backlog on startup and only offers authorized batch starts (management %s)",
+  async (management) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const active = {
+      drafts: new Drafts("studio"),
+      grant: {} as Session,
+      name: "Studio",
+    };
+    remote.subscribe.mockImplementation(
+      (_refresh: () => void, state: (status: string) => void) => {
+        state("online");
+
+        return () => {};
+      },
+    );
+    remote.summary.mockResolvedValue({
+      office: { name: "Studio" },
+      agents: [{ id: "mira", name: "Mira" }],
+      management,
+      threads: [],
+    });
+    const board = Promise.withResolvers<unknown>();
+    remote.tickets.mockReturnValue(board.promise);
+    const page = {
+      statuses: [],
+      tickets: ["mira", null, "me", "mira"].map((agentId, id) => ({
+        id: id + 1,
+        version: 1,
+        title: "Work " + id,
+        agentId,
+        status: "backlog",
+      })),
+    };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      act(() =>
+        root.render(
+          <Office
+            active={active}
+            offices={[active]}
+            onChoose={vi.fn()}
+            onForget={vi.fn()}
+            page="tickets"
+            onNavigate={vi.fn()}
+          />,
+        ),
+      );
+      await act(async () => {
+        board.resolve(page);
+        await board.promise;
+      });
+      const buttons = Array.from(
+        host.querySelectorAll("button"),
+        (item) => item.getAttribute("aria-label") ?? "",
+      );
+      expect(buttons.filter((label) => label.includes("TASK-"))).toHaveLength(
+        4,
+      );
+      expect(
+        buttons.filter((label) => label.startsWith(t.start + " · ")),
+      ).toEqual(management ? [t.start + " · 2"] : []);
+    } finally {
+      act(() => root.unmount());
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it("opens a ticket from a formatted table cell without linking inline code or overriding web links", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

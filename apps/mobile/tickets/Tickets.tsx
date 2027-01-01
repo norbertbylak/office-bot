@@ -41,8 +41,7 @@ export function Tickets(props: TicketsProps) {
       <TicketList
         client={client}
         live={live}
-        agents={summary.agents}
-        device={summary.deviceId}
+        summary={summary}
         drafts={drafts}
         officeReady={officeReady}
         onNew={() => onOpen({ kind: "edit" })}
