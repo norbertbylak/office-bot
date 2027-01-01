@@ -11,6 +11,7 @@ const native = vi.hoisted(() => ({
   clear: vi.fn(),
 }));
 
+vi.mock("../lan", () => ({ pinned: vi.fn() }));
 vi.mock("react-native", () => ({ Alert: {}, Platform: { OS: "ios" } }));
 vi.mock("expo-localization", () => ({ getLocales: () => [] }));
 vi.mock("expo-secure-store", () => ({ getItemAsync: native.restore }));

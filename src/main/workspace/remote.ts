@@ -9,7 +9,7 @@ import {
 } from "#shared/workspace/locations";
 import { chatTopic } from "#shared/workspace/bridge";
 import { hash } from "node:crypto";
-import { OfficeServer } from "@office-bot/host";
+import { OfficeServer, type LocalRoute } from "@office-bot/host";
 import {
   z,
   board,
@@ -161,7 +161,7 @@ function apply(runtime: WorkspaceRuntime, device: Device, input: unknown) {
 
 export function serveOffice(
   host: WorkspaceHost,
-  origin: string,
+  origin: string | LocalRoute,
   projects: readonly string[] = [],
 ) {
   const controller = new AbortController();
@@ -222,6 +222,7 @@ export function serveOffice(
     const current = server.devices.current?.invitation;
     const here = current?.role === "mobile" && current.workspace === workspace;
     switch (command.type) {
+      case "wifi":
       case "invite":
         if (current && !here) throw new RemoteError("busy");
         await server.invite(entry.id, entry.name, "mobile");
@@ -231,6 +232,11 @@ export function serveOffice(
         server.devices.approve(command.code);
         break;
       case "cancel":
+        if (
+          command.expires !== undefined &&
+          command.expires !== server.devices.current?.expires
+        )
+          break;
         if (!here) throw new RemoteError("denied");
         server.devices.cancel();
         break;

@@ -97,6 +97,9 @@
       "icon": "build/mac-icon.png",
       "category": "public.app-category.productivity",
       "minimumSystemVersion": "13.0.0",
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Allow your paired phone to connect to this office over Wi-Fi."
+      },
       "identity": "-",
       "type": "distribution",
       "hardenedRuntime": false,

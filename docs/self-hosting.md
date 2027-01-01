@@ -2,7 +2,42 @@
 
 This source preview is for one owner using trusted devices. Choose the computer that will run the agents. It keeps the database, project files, CLI credentials and schedules. A Linux host can keep working when both clients quit. An embedded office needs an awake computer with Office Bot running. A separate office starts empty. No database or project sync runs between computers.
 
+## Pair over Wi-Fi
+
+Use this route for an office running inside the desktop app. You need a trusted local network that lets devices talk to each other. The computer can also use Ethernet on that LAN. You can leave the router settings alone.
+
+1. Open a terminal in the repository root. Follow [Run on macOS](../README.md#run-on-macos) to sign in to a CLI and start the desktop. Open a local workspace. For a test office choose **Workspace** and **Ask when needed** under **Agent access**.
+2. Connect your phone to the same Wi-Fi and [install the phone app](#install-the-phone-app). Leave the desktop and Metro running.
+3. On the computer click the workspace icon at the top left → **Connections → Devices → Pair a phone**. Allow local network access if prompted. If you already share through a proxy, read [switching routes](#switching-routes) first.
+4. In Office Bot on the phone tap **Scan QR code**. Allow camera and local network access if prompted. Scan the code in the desktop window. The office opens automatically. The terminal QR from Metro opens the development build and cannot pair an office.
+5. Check that the phone appears under **Paired devices**. Create a backlog ticket on the phone and check it on the computer. Reopen the mobile app to check reconnection.
+
+**Keep the QR private.** Anyone who can reach the computer and scan the code first gets access to this office, including the ability to start agents. The code works once for up to two minutes. Close the pairing dialog to cancel a visible Wi-Fi invitation. Under **Devices**, use **Revoke** to remove a paired phone.
+
+![Local pairing in the desktop Devices tab](media/wifi-pairing.png)
+
+## Install the phone app
+
+The source preview uses a native [Expo development build](https://docs.expo.dev/guides/local-app-development/). Rebuild any version installed before Wi-Fi pairing. Expo Go and a Metro reload alone do not include the native TLS module. If you keep generated native projects from an earlier checkout, run `pnpm --filter @office-bot/mobile exec expo prebuild --platform ios` (or `android`) to refresh their settings.
+
+From the repository root, install dependencies once with `pnpm install --frozen-lockfile`. Connect the phone by USB. In a separate terminal, use the command for your device.
+
+| Phone   | Preparation                                                                                                                               | Install and start                                   |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| iPhone  | Use a Mac with Xcode and signing configured. Trust the Mac and enable [Developer Mode](https://docs.expo.dev/guides/ios-developer-mode/). | `pnpm --filter @office-bot/mobile ios --device`     |
+| Android | Install the Android toolchain, enable [USB debugging](https://developer.android.com/studio/run/device) and authorize the computer.        | `pnpm --filter @office-bot/mobile android --device` |
+
+Choose your phone in the device list. On later launches, use `pnpm mobile` and open Office Bot on the phone. Keep Metro on a trusted development network. The development build must reach Metro to load its code, separately from the connection to the office. The repository does not ship a signed mobile app.
+
+## Switching routes
+
+A desktop shares through one route at a time. **Stop sharing this computer** turns off the listener for all local offices. Choose **Pair a phone** for Wi-Fi or open **Advanced** to use a private HTTPS address. Pair again when switching routes. Stopping the listener preserves device grants. Revoke old grants before switching if you want to remove access.
+
+When you restart Office Bot it resumes the selected route once a local provider is ready. Keep the computer awake. A local office retains its existing execution settings, including full access if enabled.
+
 ## Make the host reachable
+
+For access away from the LAN or for the standalone Linux server, configure a private HTTPS proxy. Skip this section for [local Wi-Fi pairing](#pair-over-wi-fi).
 
 Keep the service on loopback. On the host, forward a **private HTTPS origin** to `http://127.0.0.1:4781`, including WebSocket upgrades. Use a valid certificate and a dedicated origin without a path, redirects or public ingress. Keep request bodies and authorization headers out of proxy logs. Limit network access to your devices.
 
@@ -42,13 +77,13 @@ The same commands work directly in the foreground server terminal without the No
 
 ### Run in the desktop app
 
-Open the local office. Choose the workspace icon → **Connections → Devices**. Enter the private origin and choose **Pair a phone**. This starts the loopback listener. On restart Office Bot resumes local offices and sharing when a local provider is ready, even if the desktop restores a remote window. **Stop sharing this computer** turns off the listener for all local offices. Revoke devices separately before re-enabling if their grants should expire. A local office retains its existing execution settings, including full access if enabled.
+Open the local office. Click the workspace icon → **Connections → Devices → Advanced**. Paste your private HTTPS address and choose **Use HTTPS**. This starts the loopback listener and displays the first invitation. If Advanced is hidden, check [switching routes](#switching-routes).
 
 ## Pair an iPhone or Android phone
 
-Build the [Expo development client](https://docs.expo.dev/develop/development-builds/introduction/) from this checkout. After installing workspace dependencies, use `pnpm --filter @office-bot/mobile ios --device` on a Mac with Xcode or `pnpm --filter @office-bot/mobile android --device` with the Android toolchain. Start Metro with `pnpm mobile` for subsequent development sessions. Keep Metro on a trusted development network. A development client needs to reach Metro separately from the office. The repository does not ship a signed mobile app.
+For direct access, follow [Pair over Wi-Fi](#pair-over-wi-fi). For proxy access, [install the phone app](#install-the-phone-app) and join the same private network as the host.
 
-1. In the desired office choose **Connections → Devices → Pair a phone**. Alternatively use `node out/server/index.cjs offices` and `node out/server/index.cjs invite mobile WORKSPACE_ID` on Linux.
+1. Use the invitation already on screen. For another one, choose **Connections → Devices → Pair a phone**. Alternatively use `node out/server/index.cjs offices` and `node out/server/index.cjs invite mobile WORKSPACE_ID` on Linux.
 2. On the phone, tap **Scan QR code** or **Paste an invitation** and enter the invitation JSON. A host has one current invitation. It expires after two minutes. Compare the code, then approve on desktop or in the host terminal. Never share the invitation or a screenshot of the code.
 3. **Chats** lets you select an agent, send a message or file, follow a reply and stop it. **Tickets** prioritizes pending questions. Create, edit, assign, start, pause, comment and respond to a specific result. Check the destination below the agent’s name. If the desktop moves the conversation while you type, review the new destination before sending. A provider permission request still requires desktop. A phone can trigger real changes through the office's agents.
 4. Tap the office header to add or switch offices. A phone grant applies to a single office. Each upload is limited to 6 MiB over the remote connection. Draft text is kept in memory during editing. Do not rely on unsent edits surviving navigation or restart. Commands are never queued for automatic delivery while offline.
@@ -81,7 +116,8 @@ Stop the foreground process. Run `systemctl --user daemon-reload` and `systemctl
 
 ## Recovery
 
-- **Connection failed.** Check the private network, exact HTTPS origin, certificate, port and WebSocket forwarding. Test with the probe on a separate port or stop the service first. Update the clients and host together if protocol versions differ.
+- **Wi-Fi pairing failed.** Check local network permissions, the computer firewall and TCP port 4781. The desktop needs a private IPv4 address on a physical interface. Some guest networks isolate clients. Use a fresh code on a trusted network. After a DHCP address change the phone can also try the Mac’s Bonjour name. If that name is unavailable, scan a new code. Wi-Fi access alone cannot reach your office over cellular.
+- **Proxy connection failed.** Check the private network, exact HTTPS origin, certificate, port and WebSocket forwarding. Test with the probe on a separate port or stop the service first. Update the clients and host together if protocol versions differ.
 - **Lost device.** In the office's Devices tab revoke the phone. For any Linux grant, run `node out/server/index.cjs devices` then `node out/server/index.cjs revoke ID`. This disconnects its live socket. Forgetting a connection offline removes the local copy only. Review jobs already started and revoke access on the host.
 - **Upgrade or recover.** Stop new work, wait for running jobs, then stop the host. Back up the entire private data directory, including SQLite sidecar files, and back up external projects separately. Protect the backup as office data. Keep the previous build. Rebuild, restart and verify the office list, one conversation and the next scheduled run. On failure stop the service and restore the matching profile and build together. Restoring `devices.sqlite` can restore revoked grants. Recheck devices before exposing the service. Never run two copies of a restored host identity.
 - **Interrupted run.** Inspect the transcript, project and external effects before retrying. An unchanged retry from the same open ticket or workflow form reuses the submission ID. The host records it alongside the change. Editing the request or reopening the form can start new work.

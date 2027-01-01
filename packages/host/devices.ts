@@ -6,6 +6,7 @@ import {
   endpoint,
   protocolVersion,
   type Invitation,
+  type Lan,
   type Device,
   type Role,
   type Session,
@@ -30,7 +31,11 @@ export class Devices {
   readonly host: string;
   readonly origin: string;
 
-  constructor(root: string, origin: string) {
+  constructor(
+    root: string,
+    origin: string,
+    readonly lan?: Lan,
+  ) {
     this.origin = endpoint.parse(origin);
     this.db = new DatabaseSync(join(root, "devices.sqlite"));
     this.db.exec(`CREATE TABLE IF NOT EXISTS identity(id TEXT PRIMARY KEY);
@@ -49,6 +54,7 @@ export class Devices {
   }
 
   invite(workspace: string, name: string, role: Role) {
+    if (this.lan && role !== "mobile") throw new RemoteError("denied");
     const invitation: Invitation = {
       host: this.host,
       endpoint: this.origin,
@@ -57,6 +63,7 @@ export class Devices {
       role,
       invite: nonce(),
       version: protocolVersion,
+      ...(this.lan && { lan: this.lan }),
     };
     this.offer = { invitation, expires: Date.now() + 120000 };
     return invitation;
@@ -73,7 +80,9 @@ export class Devices {
       throw new RemoteError("expired");
     const code = String(randomInt(100000, 1000000));
     const claim = nonce();
-    offer.pending = { name, code, claim, approved: false };
+    // Only the opt-in LAN listener issues scan-to-connect invitations.
+    // A client cannot request this policy on a proxied host.
+    offer.pending = { name, code, claim, approved: !!this.lan };
     return { code, claim };
   }
 
@@ -96,7 +105,14 @@ export class Devices {
       )
       .run(randomUUID(), digest(token), offer.pending.name, workspace, role);
     this.cancel();
-    return { host: this.host, endpoint: this.origin, token, role, workspace };
+    return {
+      host: this.host,
+      endpoint: this.origin,
+      token,
+      role,
+      workspace,
+      ...(this.lan && { lan: this.lan }),
+    };
   }
 
   cancel() {

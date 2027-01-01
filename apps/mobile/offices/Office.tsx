@@ -5,6 +5,7 @@ import { Chats } from "../chats/Chats";
 import { Tickets } from "../tickets/Tickets";
 import { useConnection, useLive } from "../data";
 import { t } from "../strings";
+import { pinned } from "../lan";
 import { colors, shared } from "../ui/theme";
 import { OfficeMenu, type OfficeSelection } from "./OfficeMenu";
 import { OfficeHeader, OfficeTabs, type Tab } from "./OfficeNavigation";
@@ -23,7 +24,7 @@ export function Office({
   ...selection
 }: OfficeProps) {
   const { active } = selection;
-  const [client] = useState(() => new OfficeClient(active.grant));
+  const [client] = useState(() => new OfficeClient(active.grant, pinned));
   const live = useConnection(client);
   const load = useCallback(() => client.summary(), [client]);
   const { data: summary, error } = useLive(load, live, "summary");

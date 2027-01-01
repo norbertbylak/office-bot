@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["OfficeLanModule"] },
+  "android": { "modules": ["dev.officebot.lan.OfficeLanModule"] }
+}

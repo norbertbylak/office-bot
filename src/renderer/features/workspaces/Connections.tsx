@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Smartphone,
   Unplug,
+  Wifi,
   X,
 } from "lucide-react";
 import { Dialog } from "radix-ui";
@@ -318,10 +319,11 @@ const copyLabels = {
 interface ScanProps {
   offer: NonNullable<PairingState["invitation"]>;
   office: string;
+  direct: boolean;
   cancel: () => void;
 }
 
-function Scan({ offer, office, cancel }: ScanProps) {
+function Scan({ offer, office, direct, cancel }: ScanProps) {
   const { t } = useTranslation();
   const [now, setNow] = useState(Date.now);
   const [copy, setCopy] = useState<keyof typeof copyLabels>("ready");
@@ -341,7 +343,9 @@ function Scan({ offer, office, cancel }: ScanProps) {
       />
       <div className="min-w-0">
         <h3 className="text-lg font-semibold wrap-anywhere">{office}</h3>
-        <p className={caption + " mt-1.5"}>{t("remote.scan")}</p>
+        <p className={caption + " mt-1.5"}>
+          {t(direct ? "remote.scanWifi" : "remote.scan")}
+        </p>
         <p className="my-4 flex items-center gap-1.5 text-[13px] font-medium text-accent tabular-nums">
           <Clock3 size={15} />
           {t("remote.expires", {
@@ -350,23 +354,100 @@ function Scan({ offer, office, cancel }: ScanProps) {
           })}
         </p>
         <div className="flex flex-wrap gap-1">
-          <Button
-            disabled={!left}
-            onClick={() =>
-              void navigator.clipboard.writeText(offer.value).then(
-                () => setCopy("copied"),
-                () => setCopy("failed"),
-              )
-            }
-          >
-            {copy === "copied" ? <Check /> : <Copy />}
-            {t(copyLabels[copy])}
-          </Button>
+          {!direct && (
+            <Button
+              disabled={!left}
+              onClick={() =>
+                void navigator.clipboard.writeText(offer.value).then(
+                  () => setCopy("copied"),
+                  () => setCopy("failed"),
+                )
+              }
+            >
+              {copy === "copied" ? <Check /> : <Copy />}
+              {t(copyLabels[copy])}
+            </Button>
+          )}
           <Button tone="ghost" onClick={cancel}>
             {t("station.cancel")}
           </Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+interface PairPhoneProps {
+  office: string;
+  state: PairingState;
+  busy: boolean;
+  onPair: (command: Control) => void;
+}
+
+function PairPhone({ office, state, busy, onPair }: PairPhoneProps) {
+  const { t } = useTranslation();
+  const [origin, setOrigin] = useState("");
+  const configured = !!state.origin || state.direct;
+  const direct = state.direct || !state.origin;
+
+  function pair() {
+    onPair(
+      direct ? { type: "wifi" } : { type: "invite", origin: state.origin },
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <Introduction title={office} phone>
+        <p>{t(direct ? "remote.wifi" : "remote.scope")}</p>
+        <button
+          type="button"
+          className={primary + " mt-4"}
+          disabled={busy}
+          onClick={pair}
+        >
+          <QrCode size={17} />
+          {t("remote.newPhone")}
+        </button>
+      </Introduction>
+      {!configured && (
+        <details className="group">
+          <summary className="flex cursor-pointer items-center gap-2 text-[13px] text-muted hover:text-ink">
+            <ChevronRight className="group-open:rotate-90" size={15} />
+            {t("remote.advanced")}
+          </summary>
+          <form
+            className="mt-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onPair({ type: "invite", origin: origin.trim() });
+            }}
+          >
+            <label htmlFor="private-origin" className={heading}>
+              {t("remote.origin")}
+            </label>
+            <div className="my-2 flex gap-2.5">
+              <input
+                id="private-origin"
+                type="url"
+                required
+                className={field}
+                value={origin}
+                onChange={(event) => setOrigin(event.target.value)}
+                placeholder="https://my-mac.example.ts.net"
+              />
+              <button
+                type="submit"
+                className={primary}
+                disabled={busy || !origin.trim()}
+              >
+                {t("remote.useProxy")}
+              </button>
+            </div>
+            <p className={caption}>{t("remote.network")}</p>
+          </form>
+        </details>
+      )}
     </div>
   );
 }
@@ -379,16 +460,31 @@ interface DevicesProps {
 function Devices({ office, remote }: DevicesProps) {
   const { t } = useTranslation();
   const [state, setState] = useState<PairingState>();
-  const [origin, setOrigin] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"wifi" | "other">();
+
+  // A Wi-Fi QR grants access on sight. Closing the dialog or switching tabs
+  // cancels only this invitation, never a later one in the same office.
+  const expires = state?.direct ? state.invitation?.expires : undefined;
+  useEffect(() => {
+    if (!expires) {
+      return;
+    }
+
+    return () => {
+      void window.officeBot
+        .devices({ type: "cancel", expires })
+        .catch(() => {});
+    };
+  }, [expires]);
+
   async function apply(command: Control) {
     setBusy(true);
-    setError(false);
+    setError(undefined);
     try {
       setState(await window.officeBot.devices(command));
     } catch {
-      setError(true);
+      setError(command.type === "wifi" ? "wifi" : "other");
     } finally {
       setBusy(false);
     }
@@ -407,7 +503,7 @@ function Devices({ office, remote }: DevicesProps) {
         }
       } catch {
         if (live) {
-          setError(true);
+          setError("other");
         }
       }
       if (live) {
@@ -432,17 +528,6 @@ function Devices({ office, remote }: DevicesProps) {
   const offer = state.invitation;
   const pending = offer?.pending;
   const cancel = () => void apply({ type: "cancel" });
-  const start = (
-    <button
-      className={primary}
-      disabled={busy || (!state.origin && !origin.trim())}
-      type="submit"
-    >
-      <QrCode size={17} />
-      {t("remote.newPhone")}
-    </button>
-  );
-
   let content: ReactNode;
   if (pending) {
     content = (
@@ -467,49 +552,23 @@ function Devices({ office, remote }: DevicesProps) {
     );
   } else if (offer) {
     content = (
-      <Scan offer={offer} key={offer.expires} office={office} cancel={cancel} />
+      <Scan
+        offer={offer}
+        direct={!!state.direct}
+        key={offer.expires}
+        office={office}
+        cancel={cancel}
+      />
     );
   } else {
     content = (
       <>
-        <form
-          className="space-y-5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void apply({
-              type: "invite",
-              origin: state.origin || origin.trim(),
-            });
-          }}
-        >
-          <Introduction title={office} phone>
-            <p>{t("remote.scope")}</p>
-            {state.origin && <div className="mt-4">{start}</div>}
-          </Introduction>
-          {!state.origin && (
-            <div>
-              <label htmlFor="private-origin" className={heading}>
-                {t("remote.origin")}
-              </label>
-              <div className="my-2 flex gap-2.5">
-                <input
-                  id="private-origin"
-                  type="url"
-                  required
-                  className={field}
-                  value={origin}
-                  onChange={(event) => {
-                    setOrigin(event.target.value);
-                    setError(false);
-                  }}
-                  placeholder="https://my-mac.example.ts.net"
-                />
-                {start}
-              </div>
-              <p className={caption}>{t("remote.network")}</p>
-            </div>
-          )}
-        </form>
+        <PairPhone
+          office={office}
+          state={state}
+          busy={busy}
+          onPair={(command) => void apply(command)}
+        />
         {state.devices.length > 0 && (
           <section>
             <h3 className={heading + " mb-2.5"}>
@@ -543,11 +602,13 @@ function Devices({ office, remote }: DevicesProps) {
             </div>
           </section>
         )}
-        {state.origin && (
+        {(state.origin || state.direct) && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
             <span className="flex min-w-0 items-center gap-2 wrap-anywhere">
-              {remote ? <Cloud size={16} /> : <Laptop size={16} />}
-              {state.origin}
+              {state.direct && <Wifi size={16} />}
+              {!state.direct &&
+                (remote ? <Cloud size={16} /> : <Laptop size={16} />)}
+              {state.direct ? t("remote.wifiActive") : state.origin}
             </span>
             {!remote && (
               <button
@@ -568,7 +629,12 @@ function Devices({ office, remote }: DevicesProps) {
   return (
     <div className="space-y-5">
       {content}
-      {error && <ConnectionError />}
+      {error === "other" && <ConnectionError />}
+      {error === "wifi" && (
+        <p role="alert" className="text-[13px] text-coral">
+          {t("remote.wifiError")}
+        </p>
+      )}
     </div>
   );
 }
@@ -580,7 +646,9 @@ export function ConnectionDialog({
   remote = false,
 }: ConnectionProps) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<"hosts" | "phones">("hosts");
+  const [tab, setTab] = useState<"hosts" | "phones">(
+    office && !remote ? "phones" : "hosts",
+  );
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>

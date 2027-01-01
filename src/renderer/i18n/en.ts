@@ -34,6 +34,14 @@ export const en = {
     qr: "One-time pairing QR code",
     scan: "Open Office Bot on your phone and tap Scan QR code. Keep both devices on your private network.",
     copy: "Copy invitation",
+    wifi: "Use the same Wi-Fi network. Your phone can chat, manage tickets and run agents with this office’s access.",
+    scanWifi:
+      "Open Office Bot on your phone and tap Scan QR code. Anyone who scans this code gets access to this office.",
+    wifiActive: "Local network",
+    wifiError:
+      "Couldn’t share this office. Check your Wi-Fi connection and that port 4781 is available.",
+    advanced: "Advanced · Tailscale or private HTTPS",
+    useProxy: "Use HTTPS",
     network:
       "Forward a private HTTPS address to 127.0.0.1:4781. For example, run “tailscale serve 4781” and enter the address it shows.",
     origin: "Private HTTPS address",

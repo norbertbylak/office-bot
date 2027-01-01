@@ -5,6 +5,7 @@ import { OfficeClient } from "@office-bot/client";
 import { session, type Session, z } from "@office-bot/shared";
 import type { Draft } from "../chats/Composer";
 import { t } from "../strings";
+import { pinned } from "../lan";
 import { watchTickets } from "./notifications";
 import type { Tab } from "./OfficeNavigation";
 
@@ -79,7 +80,7 @@ export function useOffices() {
   }
 
   async function accept(grant: Session) {
-    const { office } = await new OfficeClient(grant).summary();
+    const { office } = await new OfficeClient(grant, pinned).summary();
     const others = offices?.filter(
       (item) => officeKey(item.grant) !== officeKey(grant),
     );
@@ -103,7 +104,9 @@ export function useOffices() {
       return;
     }
     // Forgetting works even when the host is offline.
-    await new OfficeClient(item.grant).call("disconnect").catch(() => {});
+    await new OfficeClient(item.grant, pinned)
+      .call("disconnect")
+      .catch(() => {});
   }
 
   return {

@@ -12,7 +12,7 @@
 </p>
 <p align="center">
   <a href="#run-on-macos">Run on macOS</a> ·
-  <a href="docs/self-hosting.md">Linux and mobile preview</a> ·
+  <a href="docs/self-hosting.md">Pair your phone · Wi-Fi or server</a> ·
   <a href="#answer-when-you-have-time">Explore tickets</a> ·
   <a href="#try-a-morning-brief">Try a morning brief</a> ·
   <a href="CONTRIBUTING.md">Contribute</a> ·
@@ -64,7 +64,9 @@ In our demo office, Ada groups duplicate reports. Theo checks the likely causes.
 
 ## Connect another computer or a phone
 
-Run a private office on Linux and connect the desktop, or pair your phone to an existing desktop office. The React Native app focuses on **Chats** and **Tickets**. A development build and a private HTTPS route are required. [Set up the source preview](docs/self-hosting.md) · [Architecture and release checks](docs/remote-workspaces.md)
+**On the same Wi-Fi**, open your local office, click the workspace icon → **Connections → Devices → Pair a phone**, then scan the code in the Office Bot [mobile development build](docs/self-hosting.md#install-the-phone-app). The first phone to scan gets access to this office. Keep the QR private and the computer awake.
+
+[Step-by-step Wi-Fi setup](docs/self-hosting.md#pair-over-wi-fi) · [Tailscale or private HTTPS](docs/self-hosting.md#make-the-host-reachable) · [Run a Linux host](docs/self-hosting.md#run-on-linux) · [Architecture and release checks](docs/remote-workspaces.md)
 
 ## Run on macOS
 
