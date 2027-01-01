@@ -1,7 +1,7 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { pendingCommand, type OfficeClient } from "@office-bot/client";
+import { ticketSubmission, type OfficeClient } from "@office-bot/client";
 import type { Action, Summary, Ticket } from "@office-bot/shared";
 import { useLive, type Live } from "../data";
 import { explain } from "../strings";
@@ -46,7 +46,7 @@ export function Tickets({
   const [filter, setFilter] = useState("");
   const [failure, setFailure] = useState("");
   const [sending, setSending] = useState(false);
-  const [submission] = useState(() => pendingCommand(randomUUID));
+  const [submission] = useState(() => ticketSubmission(randomUUID));
   const selected = selectedTicket(screen);
   const load = useCallback(
     () => client.tickets(offset, selected),
@@ -67,7 +67,7 @@ export function Tickets({
     }
     setSending(true);
     try {
-      await client.change(submission.idFor(action), action);
+      await submission.send(client, action);
       back();
     } catch (error) {
       setFailure(explain(error));
@@ -110,8 +110,8 @@ export function Tickets({
       const ticket = board?.tickets.find((item) => item.id === screen.id);
       content = ticket ? (
         <TicketDetails
-          key={[ticket.id, ticket.version, ticket.position].join("-")}
-          ticket={ticket}
+          key={ticket.id}
+          ticket={{ ...ticket, activity: ticket.activity.slice().reverse() }}
           status={ticketStatus(ticket, board)}
           agents={summary.agents}
           busy={busy}

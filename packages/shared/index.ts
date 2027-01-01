@@ -183,6 +183,64 @@ const revision = z.strictObject({
   id: z.int().positive(),
   version: z.int().nonnegative(),
 });
+const mention = z.strictObject({
+  start: z.int().nonnegative(),
+  agentId: id,
+  name: z.string().min(1),
+});
+const files = z.array(z.object({ id: z.int(), name: z.string() }));
+const question = z.object({
+  id: z.int().optional(),
+  agentId: id.optional(),
+  text: z.string(),
+  suggestions: z.array(z.string()),
+  requestType: z.enum(["question", "decision", "materials"]).optional(),
+  isOutput: z.literal(true).optional(),
+  consultation: z
+    .object({
+      agentId: id,
+      escalation: z.string().optional(),
+      reason: z.string().optional(),
+    })
+    .optional(),
+});
+const entry = z.object({
+  kind: z
+    .enum([
+      "comment",
+      "queued",
+      "reply",
+      "handoff",
+      "result",
+      "pause",
+      "assignment",
+      "denied",
+    ])
+    .optional(),
+  at: z.number(),
+  authorId: id.nullable().optional(),
+  toId: id.nullable().optional(),
+  text: z.string(),
+  mentions: z.array(mention).optional(),
+});
+const answered = question.extend({
+  id: z.int(),
+  agentId: id,
+  at: z.number().optional(),
+  answeredAt: z.number().optional(),
+  reply: z.object({
+    choice: z.string().nullable(),
+    comment: z.string(),
+    files: files.optional(),
+  }),
+});
+const report = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("sent"), text: z.string() }),
+  z.object({ state: z.literal("failed"), reason: z.string().optional() }),
+  z.object({ state: z.enum(["queued", "running"]) }),
+]);
+export type DiscussionEntry = z.infer<typeof entry> | z.infer<typeof answered>;
+
 export const board = z.object({
   statuses: z.array(z.object({ id, label: z.string() })),
   tickets: z.array(
@@ -193,14 +251,26 @@ export const board = z.object({
       status: id,
       position: z.number(),
       editable: z.boolean(),
-      activity: z.array(z.object({ text: z.string(), at: z.number() })),
-      question: z
-        .object({
-          text: z.string(),
-          suggestions: z.array(z.string()),
-          requestType: z.enum(["question", "decision", "materials"]).optional(),
-          isOutput: z.literal(true).optional(),
-        })
+      activity: z.array(z.union([answered, entry])),
+      question: question.optional(),
+      canMessage: z.boolean().optional(),
+      canResume: z.boolean().optional(),
+      approval: z.boolean().optional(),
+      outputVersion: z.int().optional(),
+      files: files.optional(),
+      report: report.nullish(),
+      creatorId: id.nullish(),
+      reason: z.string().optional(),
+      note: z.string().optional(),
+      dependencies: z
+        .array(
+          z.object({
+            id: z.int(),
+            title: z.string(),
+            status: id,
+            label: z.string().optional(),
+          }),
+        )
         .optional(),
     }),
   ),
@@ -224,6 +294,8 @@ export const action = z.discriminatedUnion("type", [
     ...current,
     text: z.string(),
     position: z.int().nonnegative(),
+    mentions: z.array(mention).optional(),
+    recipientId: id.optional(),
   }),
   z.strictObject({
     type: z.literal("answerTicket"),

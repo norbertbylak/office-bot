@@ -131,15 +131,18 @@ export function answerQuestion(
   };
 }
 
+export function canResume(ticket: Ticket) {
+  return (
+    ticket.status === "blocked" &&
+    !ticket.approval &&
+    !rejected(ticket) &&
+    !!ticket.agentId &&
+    ticket.agentId !== officeOwnerId
+  );
+}
+
 export function resumeTicket(ticket: Ticket): Partial<Ticket> {
-  if (
-    ticket.status !== "blocked" ||
-    ticket.approval ||
-    rejected(ticket) ||
-    !ticket.agentId ||
-    ticket.agentId === officeOwnerId
-  )
-    throw new Error("Cannot resume ticket");
+  if (!canResume(ticket)) throw new Error("Cannot resume ticket");
   return { status: "todo" };
 }
 

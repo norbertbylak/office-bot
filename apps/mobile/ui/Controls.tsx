@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { t } from "../strings";
 import { Avatar } from "./Avatar";
-import { colors, shared } from "./theme";
+import { avatarSize, colors, shared, target } from "./theme";
 
 interface ButtonProps {
   title: string;
@@ -81,13 +81,15 @@ export function Header({
   return (
     <View style={[shared.row, shared.head]}>
       <Button icon="chevron-left" title={t.back} compact onPress={back} />
-      {avatar !== undefined && <Avatar name={title} index={avatar} size={38} />}
+      {avatar !== undefined && (
+        <Avatar name={title} index={avatar} size={avatarSize.header} />
+      )}
       <View style={shared.flex}>
-        <Text numberOfLines={1} style={shared.heading}>
+        <Text numberOfLines={2} style={shared.heading}>
           {title}
         </Text>
         {!!subtitle && (
-          <Text numberOfLines={1} style={shared.caption}>
+          <Text numberOfLines={2} style={shared.caption}>
             {subtitle}
           </Text>
         )}
@@ -101,9 +103,11 @@ const styles = StyleSheet.create({
   button: {
     ...shared.row,
     ...shared.center,
-    minHeight: 46,
-    minWidth: 46,
+    minHeight: target,
+    minWidth: target,
+    maxWidth: "100%",
     paddingHorizontal: 16,
+    paddingVertical: 8,
     backgroundColor: colors.panel,
     borderRadius: 16,
   },
@@ -118,6 +122,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
     backgroundColor: colors.panel,
     borderRadius: 16,
-    minHeight: 48,
+    minHeight: target,
   },
 });

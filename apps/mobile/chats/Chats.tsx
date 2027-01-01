@@ -13,7 +13,7 @@ import type { Summary } from "@office-bot/shared";
 import type { Live } from "../data";
 import { explain, t } from "../strings";
 import { Avatar } from "../ui/Avatar";
-import { colors, shared } from "../ui/theme";
+import { avatarSize, colors, shared } from "../ui/theme";
 import { ChatThread, type SelectedChat } from "./ChatThread";
 import type { Draft } from "./Composer";
 import { HistoryFooter } from "./HistoryFooter";
@@ -42,12 +42,16 @@ function Team({ agents, onSelect }: TeamProps) {
           style={({ pressed }) => [styles.agent, pressed && shared.pressed]}
           onPress={() => onSelect(agent)}
         >
-          <Avatar name={agent.name} index={agent.avatar} size={64} />
-          <Text numberOfLines={1} style={styles.name}>
+          <Avatar
+            name={agent.name}
+            index={agent.avatar}
+            size={avatarSize.team}
+          />
+          <Text numberOfLines={2} style={styles.name}>
             {agent.name}
           </Text>
           {!!agent.jobTitle && (
-            <Text numberOfLines={1} style={styles.job}>
+            <Text numberOfLines={2} style={styles.job}>
               {agent.jobTitle}
             </Text>
           )}
@@ -72,16 +76,8 @@ function ThreadRow({ agent, thread, onPress }: ThreadRowProps) {
     >
       <Avatar name={agent.name} index={agent.avatar} />
       <View style={styles.preview}>
-        <View style={shared.row}>
-          <Text numberOfLines={1} style={[shared.name, shared.flex]}>
-            {thread.title || agent.name}
-          </Text>
-          {!!thread.title && (
-            <Text numberOfLines={1} style={styles.author}>
-              {agent.name}
-            </Text>
-          )}
-        </View>
+        <Text style={shared.name}>{thread.title || agent.name}</Text>
+        {!!thread.title && <Text style={styles.author}>{agent.name}</Text>}
         <Text style={shared.caption} numberOfLines={2}>
           {thread.preview || t.typing}
         </Text>
@@ -180,10 +176,10 @@ const styles = StyleSheet.create({
   header: { gap: 16, paddingBottom: 8 },
   team: { gap: 6, paddingHorizontal: 14 },
   strip: { marginHorizontal: -20 },
-  agent: { alignItems: "center", width: 84, gap: 5 },
+  agent: { alignItems: "center", width: 120, gap: 5 },
   name: { ...shared.name, fontSize: 14, maxWidth: "100%" },
-  job: { ...shared.caption, fontSize: 12, maxWidth: "100%", marginTop: -4 },
+  job: { ...shared.caption, maxWidth: "100%", marginTop: -4 },
   thread: { ...shared.card, ...shared.row, gap: 12 },
   preview: { flex: 1, gap: 3 },
-  author: { ...shared.caption, maxWidth: "35%", fontSize: 13 },
+  author: { ...shared.caption, color: colors.peach },
 });

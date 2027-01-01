@@ -121,6 +121,46 @@ export function pendingCommand(newId: () => string) {
   };
 }
 
+// A live board refresh can advance both the version and the discussion
+// position before the phone receives the acknowledgement. Replay that exact
+// command on retry, so the host can recognize the original receipt.
+export function ticketSubmission(newId: () => string) {
+  const pending = pendingCommand(newId);
+  let uncertain: Extract<Action, { type: "comment" }> | undefined;
+  function clear() {
+    pending.clear();
+    uncertain = undefined;
+  }
+  return {
+    clear,
+    async send(client: OfficeClient, action: Action) {
+      if (
+        uncertain &&
+        action.type === "comment" &&
+        uncertain.current.id === action.current.id &&
+        uncertain.text === action.text &&
+        uncertain.recipientId === action.recipientId &&
+        JSON.stringify(uncertain.mentions) === JSON.stringify(action.mentions)
+      )
+        action = uncertain;
+      uncertain = undefined;
+      try {
+        await client.change(pending.idFor(action), action);
+        clear();
+      } catch (error) {
+        if (
+          error instanceof RemoteError &&
+          error.reason === "offline" &&
+          action.type === "comment"
+        ) {
+          uncertain = action;
+        }
+        throw error;
+      }
+    },
+  };
+}
+
 export class OfficeClient {
   private readonly connection: Transport;
   private origin: string;

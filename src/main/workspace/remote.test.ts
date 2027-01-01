@@ -7,8 +7,10 @@ import {
   OfficeClient,
   beginPairing,
   pendingCommand,
+  ticketSubmission,
   readInvitation,
 } from "@office-bot/client";
+import { RemoteError } from "@office-bot/shared";
 import { providerFor } from "../providers";
 import { WorkspaceDirectory } from "./directory";
 import { WorkspaceHost } from "./host";
@@ -323,6 +325,17 @@ it("rejects an old approval when desktop already accepted that output", async ()
   store.work.change(answer);
   await expect(phone.change("late", answer)).rejects.toThrow("conflict");
   expect((await phone.tickets()).tickets[0]?.status).toBe("done");
+  const completed = (await phone.tickets(0, ticket.id)).tickets[0]!;
+  expect(completed.outputVersion).toBe(1);
+  expect(completed.position).toBe(0);
+  expect(completed.activity).toMatchObject([
+    {
+      isOutput: true,
+      agentId: "mira",
+      text: "Draft for review",
+      reply: { choice: "approve" },
+    },
+  ]);
 });
 
 it("keeps staged uploads private to a desktop until its ticket is submitted", async () => {
@@ -444,4 +457,74 @@ it("keeps a scheduled workflow running after the desktop disconnects and routes 
   await phone.change("decision", answer);
   expect(store.work.runs.get(1).status).toBe("complete");
   expect(provider).toHaveBeenCalledOnce();
+});
+
+it("delivers only a selected leading phone mention and keeps the full result past 25 comments", async () => {
+  const { pair, host } = await start();
+  const phone = await pair();
+  const { store } = host.runtime("home");
+  const reply = "Long result. ".repeat(340) + "**Finished**";
+  const provider = vi
+    .spyOn(providerFor("codex"), "sendMessage")
+    .mockResolvedValue({ outcome: "done", reply });
+  await phone.change("draft", {
+    type: "ticket",
+    draft: {
+      title: "Review",
+      description: "",
+      status: "backlog",
+      agentId: "mira",
+    },
+  });
+  const read = async () => (await phone.tickets(0, 1)).tickets[0]!;
+  const { id, version } = await read();
+  const comment = {
+    type: "comment" as const,
+    text: "@Mira Review this",
+    current: { id, version },
+    position: 0,
+  };
+  await phone.change("paste", comment);
+  const mentions = [{ agentId: "mira", name: "Mira", start: 0 }];
+  const command = { ...comment, position: 1, mentions, recipientId: "mira" };
+  await expect(
+    phone.change("wrong", { ...command, recipientId: "other" }),
+  ).rejects.toThrow("conflict");
+  await expect(
+    phone.change("stale", { ...command, position: 0 }),
+  ).rejects.toThrow("conflict");
+  expect(provider).not.toHaveBeenCalled();
+  const send = phone.change.bind(phone);
+  const submission = ticketSubmission(() => crypto.randomUUID());
+  vi.spyOn(phone, "change").mockImplementationOnce(async (id, action) => {
+    await send(id, action);
+    throw new RemoteError("offline");
+  });
+  await expect(submission.send(phone, command)).rejects.toThrow("offline");
+  await vi.waitFor(() => expect(store.work.tickets.get(1).status).toBe("done"));
+  const result = await read();
+  await submission.send(phone, {
+    ...command,
+    current: { id, version: result.version },
+    position: result.position,
+  });
+  expect(provider).toHaveBeenCalledTimes(1);
+  expect(result.activity).toMatchObject([
+    { kind: "comment", text: comment.text },
+    { kind: "assignment", toId: "mira", mentions },
+    { kind: "result", text: reply, authorId: "mira" },
+  ]);
+  for (let i = 0; i < 30; i++) {
+    await phone.change("note-" + i, {
+      ...comment,
+      text: "Note " + i,
+      current: { id, version: result.version },
+      position: result.position + i,
+    });
+  }
+  const details = await read();
+  expect(details.activity).toHaveLength(33);
+  expect(details.activity[2]?.text).toBe(reply);
+  expect((await phone.tickets()).tickets[0]?.activity).toEqual([]);
+  expect(provider).toHaveBeenCalledTimes(1);
 });

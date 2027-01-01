@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Board, Summary, Ticket } from "@office-bot/shared";
 import { t } from "../strings";
 import { Button, Field } from "../ui/Controls";
+import { MarkdownPreview } from "../ui/Markdown";
 import { colors, shared } from "../ui/theme";
 import { Owner, ticketStatus } from "./TicketFields";
 
@@ -41,21 +42,18 @@ function TicketRow({ ticket, agents, label, onOpen }: TicketRowProps) {
         pressed && shared.pressed,
       ]}
     >
-      <View style={shared.row}>
-        <Text style={styles.number}>TASK-{ticket.id}</Text>
-        <View style={shared.flex} />
-        <Feather size={15} name={icon} color={color} />
-        <Text numberOfLines={1} style={[styles.status, { color }]}>
-          {ticket.question ? t.respond : label}
-        </Text>
+      <View style={styles.meta}>
+        <Text style={shared.caption}>TASK-{ticket.id}</Text>
+        <View style={[shared.row, shared.shrink]}>
+          <Feather size={16} name={icon} color={color} />
+          <Text style={[shared.caption, shared.shrink, { color }]}>
+            {ticket.question ? t.respond : label}
+          </Text>
+        </View>
       </View>
-      <Text numberOfLines={3} style={shared.name}>
-        {ticket.title}
-      </Text>
+      <Text style={shared.name}>{ticket.title}</Text>
       {ticket.question ? (
-        <Text numberOfLines={2} style={shared.caption}>
-          {ticket.question.text}
-        </Text>
+        <MarkdownPreview text={ticket.question.text} />
       ) : (
         <Owner agentId={ticket.agentId} agents={agents} />
       )}
@@ -135,7 +133,7 @@ export function TicketList({
       {!tickets.length && board && (
         <Text style={shared.caption}>{filter ? t.noResult : t.none}</Text>
       )}
-      <View style={shared.row}>
+      <View style={shared.wrap}>
         {offset > 0 && (
           <Button
             title={t.previous}
@@ -168,6 +166,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.peach + "32",
   },
-  number: { ...shared.caption, fontSize: 13 },
-  status: { ...shared.caption, flexShrink: 1 },
+  meta: {
+    ...shared.wrap,
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
 });

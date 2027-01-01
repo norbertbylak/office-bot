@@ -34,8 +34,7 @@ export function OfficeHeader({ name, status, onPress }: OfficeHeaderProps) {
         </Text>
         <Feather name="chevron-down" size={16} color={colors.muted} />
       </View>
-      <View style={[styles.dot, { backgroundColor: color }]} />
-      <Text style={[shared.caption, { color }]}>
+      <Text style={[shared.caption, shared.shrink, { color }]}>
         {connectionLabels[status]}
       </Text>
     </Pressable>
@@ -84,7 +83,6 @@ export function OfficeTabs({ active, onSelect }: OfficeTabsProps) {
 
 const styles = StyleSheet.create({
   name: { ...shared.name, flexShrink: 1 },
-  dot: { width: 7, height: 7, borderRadius: 4 },
   tabs: {
     paddingHorizontal: 16,
     gap: 6,
@@ -102,5 +100,5 @@ const styles = StyleSheet.create({
   },
   selected: { backgroundColor: colors.peach + "16" },
   pressed: { opacity: 0.7 },
-  tabLabel: { fontWeight: "600" },
+  tabLabel: { ...shared.caption, flexShrink: 1, fontWeight: "600" },
 });

@@ -1,12 +1,20 @@
-import { useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
-import type { Action, Summary, Ticket } from "@office-bot/shared";
+import { useRef, useState } from "react";
+import { FlatList, StyleSheet, Text, View } from "react-native";
+import type {
+  Action,
+  DiscussionEntry,
+  Summary,
+  Ticket,
+} from "@office-bot/shared";
 import { canAnswer } from "../../../src/shared/work/decision";
 import { revisionOf } from "../../../src/shared/work/revision";
 import { ticketLimits } from "../../../src/shared/work/tickets";
 import { t } from "../strings";
 import { Button, Field, Header } from "../ui/Controls";
-import { colors, shared } from "../ui/theme";
+import { Markdown } from "../ui/Markdown";
+import { shared } from "../ui/theme";
+import { Comment } from "./Comment";
+import { Entry, suggestionLabel, TicketContext } from "./Discussion";
 import { Choice, Owner } from "./TicketFields";
 
 interface TicketActionProps {
@@ -41,6 +49,10 @@ function TicketAction({ ticket, busy, onSave }: TicketActionProps) {
         />
       );
     case "blocked":
+      if (ticket.canResume === false) {
+        return null;
+      }
+
       return (
         <Button
           icon="play"
@@ -54,79 +66,66 @@ function TicketAction({ ticket, busy, onSave }: TicketActionProps) {
   }
 }
 
-function suggestionLabel(
-  question: NonNullable<Ticket["question"]>,
-  value: string,
-) {
-  if (
-    (question.isOutput || question.requestType === "decision") &&
-    (value === "approve" || value === "reject" || value === "changes")
-  ) {
-    return t[value];
-  }
-
-  return value;
-}
-
 interface ReplyProps extends TicketActionProps {
   status: string;
 }
 
-function TicketReply({ ticket, status, onSave, busy }: ReplyProps) {
+function TicketReply({
+  ticket,
+  status,
+  busy,
+  onSave,
+  agents,
+}: ReplyProps & { agents: Summary["agents"] }) {
   const [comment, setComment] = useState("");
   const [choice, setChoice] = useState<string | null>(null);
   const { question } = ticket;
-  const reply = { choice, comment };
-  const valid = question ? canAnswer(question, reply) : !!comment.trim();
-
-  function submit() {
-    const current = revisionOf(ticket);
-    if (question) {
-      onSave({ type: "answerTicket", current, reply });
-    } else {
-      onSave({
-        type: "comment",
-        current,
-        text: comment,
-        position: ticket.position,
-      });
-    }
+  if (!question) {
+    return null;
   }
+  const reply = { choice, comment };
 
   return (
-    <>
-      {question && (
-        <View style={shared.panel}>
-          <Text style={styles.question}>{status}</Text>
-          <Text selectable style={shared.text}>
-            {question.text}
+    <View style={shared.stack}>
+      <View style={shared.panel}>
+        <Text style={shared.accent}>{status}</Text>
+        {question.isOutput && (
+          <Text style={shared.heading}>
+            {t.result} · {t.version} {ticket.outputVersion ?? 1}
           </Text>
-          <View style={shared.wrap}>
-            {question.suggestions.map((item) => (
-              <Choice
-                key={item}
-                title={suggestionLabel(question, item)}
-                selected={choice === item}
-                onPress={() => setChoice(choice === item ? null : item)}
-              />
-            ))}
-          </View>
-        </View>
-      )}
+        )}
+        {question.agentId && (
+          <Owner agentId={question.agentId} agents={agents} />
+        )}
+        <Markdown text={question.text} />
+        {!!question.consultation?.reason && (
+          <Markdown text={question.consultation.reason} />
+        )}
+        {question.suggestions.map((item) => (
+          <Choice
+            key={item}
+            title={suggestionLabel(question, item)}
+            selected={choice === item}
+            onPress={() => setChoice(choice === item ? null : item)}
+          />
+        ))}
+      </View>
       <Field
         value={comment}
         onChangeText={setComment}
-        placeholder={question ? t.answer : t.comment}
+        placeholder={t.answer}
         multiline
-        maxLength={ticketLimits.comment}
+        maxLength={ticketLimits.reply}
       />
       <Button
         primary
-        title={question ? t.respond : t.comment}
-        disabled={busy || !valid}
-        onPress={submit}
+        title={t.respond}
+        disabled={busy || !canAnswer(question, reply)}
+        onPress={() =>
+          onSave({ type: "answerTicket", current: revisionOf(ticket), reply })
+        }
       />
-    </>
+    </View>
   );
 }
 
@@ -145,58 +144,106 @@ export function TicketDetails({
   onSave,
   busy,
 }: TicketDetailsProps) {
-  // The host sends only the tail of the activity log. Its absolute positions stay stable.
-  const activity = ticket.activity
-    .map((entry, index) => ({
-      ...entry,
-      position: ticket.position - ticket.activity.length + index,
-    }))
-    .reverse();
+  const list = useRef<FlatList<DiscussionEntry>>(null);
+  const discussionTop = useRef(0);
+  const commentTop = useRef(0);
+  const [editing, setEditing] = useState(false);
+
+  function focusComment() {
+    setEditing(true);
+    list.current?.scrollToOffset({ offset: commentTop.current });
+  }
 
   return (
     <View style={shared.flex}>
       <Header title={"TASK-" + ticket.id} back={onBack}>
+        {!!ticket.activity.length && (
+          <Button
+            compact
+            title={t.latest}
+            icon="message-square"
+            onPress={() =>
+              list.current?.scrollToOffset({ offset: discussionTop.current })
+            }
+          />
+        )}
         {ticket.editable && (
-          <Button title={t.edit} icon="edit-2" onPress={onEdit} />
+          <Button compact title={t.edit} icon="edit-2" onPress={onEdit} />
         )}
       </Header>
-      <ScrollView
-        contentContainerStyle={shared.body}
+      <FlatList
+        ref={list}
+        data={ticket.activity}
+        maintainVisibleContentPosition={
+          editing ? undefined : { minIndexForVisible: 0 }
+        }
+        contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
-      >
-        <Text style={shared.heading}>{ticket.title}</Text>
-        <Owner agentId={ticket.agentId} agents={agents} />
-        {!ticket.question && <Text style={shared.caption}>{status}</Text>}
-        {!!ticket.description && (
-          <Text selectable style={shared.text}>
-            {ticket.description}
-          </Text>
-        )}
-        <TicketAction ticket={ticket} busy={busy} onSave={onSave} />
-        <TicketReply
-          ticket={ticket}
-          status={status}
-          busy={busy}
-          onSave={onSave}
-        />
-        {!!ticket.activity.length && (
-          <Text style={shared.label}>{t.activity}</Text>
-        )}
-        {activity.map((entry) => (
-          <View key={entry.position} style={shared.card}>
-            <Text selectable style={shared.text}>
-              {entry.text}
+        keyExtractor={(entry, index) =>
+          "reply" in entry
+            ? "q" + entry.id
+            : String(entry.at || ticket.position - index)
+        }
+        ListHeaderComponent={
+          <View
+            style={shared.body}
+            onLayout={({ nativeEvent }) => {
+              discussionTop.current = nativeEvent.layout.height;
+            }}
+          >
+            <Text selectable style={shared.heading}>
+              {ticket.title}
             </Text>
-            <Text style={shared.caption}>
-              {new Date(entry.at).toLocaleString()}
-            </Text>
+            <Owner agentId={ticket.agentId} agents={agents} />
+            {!ticket.question && <Text style={shared.caption}>{status}</Text>}
+            <TicketContext ticket={ticket} agents={agents} />
+            {!!ticket.description && <Markdown text={ticket.description} />}
+            <TicketAction ticket={ticket} busy={busy} onSave={onSave} />
+            {ticket.question ? (
+              <TicketReply
+                key={ticket.question.id ?? ticket.version}
+                agents={agents}
+                ticket={ticket}
+                status={status}
+                busy={busy}
+                onSave={onSave}
+              />
+            ) : (
+              !ticket.approval && (
+                <View
+                  onLayout={({ nativeEvent }) => {
+                    commentTop.current = nativeEvent.layout.y;
+                  }}
+                >
+                  <Comment
+                    agents={agents}
+                    ticket={ticket}
+                    busy={busy}
+                    onSave={onSave}
+                    onFocus={focusComment}
+                    onBlur={() => setEditing(false)}
+                  />
+                </View>
+              )
+            )}
+            {!!ticket.activity.length && (
+              <Text style={shared.label}>
+                {t.activity} · {ticket.activity.length}
+              </Text>
+            )}
           </View>
-        ))}
-      </ScrollView>
+        }
+        renderItem={({ item }) => (
+          <View style={styles.entry}>
+            <Entry entry={item} agents={agents} />
+          </View>
+        )}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  question: { ...shared.name, color: colors.peach },
+  list: { paddingBottom: 20 },
+  entry: { ...shared.card, marginHorizontal: 20 },
 });

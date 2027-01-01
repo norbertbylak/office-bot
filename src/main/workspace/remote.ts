@@ -28,9 +28,18 @@ import {
 } from "@office-bot/shared";
 import {
   pendingQuestion,
+  rejected,
   ticketLocked,
   isAutomaticStatus,
+  type Ticket,
+  type TicketStatus,
 } from "#shared/work/tickets";
+import {
+  canMessageAgent,
+  canResume,
+  outputVersion,
+} from "#shared/work/decision";
+import { discussionEntries } from "#shared/work/discussionEntries";
 import { isProvider } from "#shared/chat/providers";
 import type { WorkCommand } from "#shared/work/board";
 import { providerAccounts } from "../providers/accounts";
@@ -129,6 +138,40 @@ async function send(
     if (!recorded()) throw error;
   });
   return accepted;
+}
+
+function mobileDetails(
+  ticket: Ticket,
+  byId: ReadonlyMap<number, Ticket>,
+  statuses: TicketStatus[],
+) {
+  // Keep the existing chronological wire order. Questions and legacy results
+  // are display entries and must never increase the comment position.
+  return {
+    activity: discussionEntries(ticket)
+      .reverse()
+      .map((item) => (item.at === undefined ? { ...item, at: 0 } : item)),
+    files: ticket.files,
+    report: ticket.report,
+    creatorId: ticket.creatorId,
+    canMessage: canMessageAgent(ticket),
+    canResume: canResume(ticket),
+    approval: !!ticket.approval,
+    outputVersion: outputVersion(ticket),
+    reason: rejected(ticket)
+      ? "rejected"
+      : (ticket.recovery?.reason ?? ticket.blockReason ?? undefined),
+    note: ticket.status === "blocked" ? ticket.note : undefined,
+    dependencies: ticket.dependsOn?.map((id) => {
+      const dependency = byId.get(id);
+      return {
+        id,
+        title: dependency?.title ?? "",
+        status: dependency?.status ?? "unknown",
+        label: statuses.find((s) => s.id === dependency?.status)?.label,
+      };
+    }),
+  };
 }
 
 function apply(runtime: WorkspaceRuntime, device: Device, input: unknown) {
@@ -354,6 +397,7 @@ export function serveOffice(
               ? undefined
               : z.int().positive().parse(args[1]);
           const { tickets, statuses } = store.work.board();
+          const byId = new Map(tickets.map((ticket) => [ticket.id, ticket]));
           const priority = (t: (typeof tickets)[number]) =>
             Number(Boolean(pendingQuestion(t)));
           return board.parse({
@@ -367,11 +411,17 @@ export function serveOffice(
               .map((ticket) => {
                 const question = pendingQuestion(ticket);
                 return {
-                  ...ticket,
+                  id: ticket.id,
+                  version: ticket.version,
+                  title: ticket.title,
+                  description: ticket.description,
+                  status: ticket.status,
+                  agentId: ticket.agentId,
                   editable:
                     !ticketLocked(ticket) && !isAutomaticStatus(ticket.status),
                   position: ticket.activity?.length ?? 0,
-                  activity: ticket.activity?.slice(-25) ?? [],
+                  activity: [],
+                  ...(selected && mobileDetails(ticket, byId, statuses)),
                   question:
                     question?.requestType === "decision"
                       ? { ...question, suggestions: ["approve", "reject"] }

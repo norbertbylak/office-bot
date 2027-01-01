@@ -12,7 +12,8 @@ import { useLive, type Live } from "../data";
 import { t } from "../strings";
 import { Avatar } from "../ui/Avatar";
 import { Button, Header } from "../ui/Controls";
-import { colors, shared } from "../ui/theme";
+import { Markdown } from "../ui/Markdown";
+import { avatarSize, colors, shared } from "../ui/theme";
 import { Composer, type Draft } from "./Composer";
 import { HistoryFooter } from "./HistoryFooter";
 import { useHistory } from "./useHistory";
@@ -47,14 +48,14 @@ function Turn({ agent, turn }: TurnProps) {
       )}
       <View style={styles.reply}>
         <View style={shared.row}>
-          <Avatar name={agent.name} index={agent.avatar} size={28} />
-          <Text style={shared.name}>{agent.name}</Text>
+          <Avatar
+            name={agent.name}
+            index={agent.avatar}
+            size={avatarSize.author}
+          />
+          <Text style={[shared.name, shared.flex]}>{agent.name}</Text>
         </View>
-        {!!turn.reply && (
-          <Text selectable style={shared.text}>
-            {turn.reply}
-          </Text>
-        )}
+        {!!turn.reply && <Markdown text={turn.reply} />}
         {turn.status === "running" && (
           <Text style={shared.caption}>{t.typing}</Text>
         )}
@@ -161,6 +162,6 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 4,
     backgroundColor: colors.peach + "1c",
   },
-  reply: { gap: 5 },
+  reply: { gap: 10 },
   empty: { ...shared.center, gap: 10, paddingVertical: 30 },
 });
