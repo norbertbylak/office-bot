@@ -10,7 +10,7 @@ import { officeOwnerId, type Assignment } from "#shared/office/team";
 import type { Goal } from "#shared/work/board";
 import { agentChoices, WorkSelect } from "../../shared/work/WorkSelect";
 import { goalChoices } from "./GoalSelect";
-import type { TicketFilter } from "./ticketGroups";
+import type { TicketFilter } from "#shared/work/ticketGroups";
 
 interface TicketFiltersProps {
   assignments: readonly Assignment[];

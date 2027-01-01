@@ -1,3 +1,5 @@
+import { Option } from "../ui/Sheet";
+import { useToolActions } from "./useToolActions";
 import type { DesktopAction } from "../../../src/shared/chat/desktop";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
@@ -5,7 +7,6 @@ import type { OfficeClient } from "@office-bot/client";
 import {
   RemoteError,
   type OfficeRequest,
-  type ManagementCommand,
   type Summary,
   type SharedListing,
 } from "@office-bot/shared";
@@ -274,18 +275,19 @@ function Desktop({ office, client, busy, live }: DesktopProps) {
   );
 }
 
-const pages = [
-  "desktop",
-  "request",
-  "team",
-  "projects",
-  "settings",
-  "flows",
-  "status",
-  "sharedFiles",
-  "progress",
-] as const;
-type Page = (typeof pages)[number];
+const icons = {
+  team: "users",
+  projects: "folder",
+  request: "inbox",
+  status: "check-square",
+  sharedFiles: "file-text",
+  flows: "repeat",
+  progress: "star",
+  desktop: "monitor",
+  settings: "settings",
+} as const;
+type Page = keyof typeof icons;
+const pages = Object.keys(icons) as Page[];
 
 function proposalPage({ action }: DesktopAction): Page {
   switch (action) {
@@ -329,8 +331,6 @@ export function OfficeTools({
 
     return selected ? "projects" : undefined;
   });
-  const [working, setWorking] = useState(false);
-  const [failure, setFailure] = useState("");
   const { notice, busy, submit } = useSubmission(
     client,
     live,
@@ -340,42 +340,16 @@ export function OfficeTools({
     () => select(undefined),
   );
   const title = page ? t[page] : t.tools;
-  async function execute(command: ManagementCommand, revision: string) {
-    setWorking(true);
-    setFailure("");
-    try {
-      await client.manage(command, revision);
-      setFailure(t.received);
-    } catch (error) {
-      setFailure(
-        error instanceof RemoteError && error.reason === "offline"
-          ? t.unknown
-          : explain(error),
-      );
-    } finally {
-      setWorking(false);
-      live.refresh();
-    }
-  }
-  const tools: Tools | undefined = state && {
-    state,
+  const { tools, failure, clearFailure } = useToolActions({
     client,
     live,
-    busy: busy || working,
-    run(command, description, remove, revision = state.revision) {
-      if (working || busy) {
-        return;
-      }
-      confirm(
-        summary.office.name + " · " + title,
-        description + "\n" + t.manageHint,
-        () => void execute(command, revision),
-        remove,
-      );
-    },
-  };
+    state,
+    busy,
+    title,
+    office: summary.office.name,
+  });
   function leave() {
-    setFailure("");
+    clearFailure();
     if (page && !selected) {
       select(undefined);
     } else {
@@ -388,7 +362,7 @@ export function OfficeTools({
       <Header back={leave} title={title} subtitle={summary.office.name} />
       {notice}
       {!!failure && (
-        <Text style={shared.caption} onPress={() => setFailure("")}>
+        <Text style={shared.caption} onPress={() => clearFailure()}>
           {failure}
         </Text>
       )}
@@ -397,10 +371,11 @@ export function OfficeTools({
         contentContainerStyle={shared.body}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={shared.caption}>
-          {summary.deviceId?.slice(0, 8)} ·{" "}
-          {summary.management ? t.manageHint : t.management}
-        </Text>
+        {!page && (
+          <Text style={shared.caption}>
+            {summary.management ? t.manageHint : t.management}
+          </Text>
+        )}
         {proposal && (
           <Text selectable style={shared.text}>
             {[
@@ -419,8 +394,10 @@ export function OfficeTools({
           </Text>
         )}
         {!page &&
+          summary.management &&
           pages.map((key) => (
-            <Button
+            <Option
+              icon={icons[key]}
               title={
                 t[key] + (key === "request" ? " · " + summary.waiting : "")
               }

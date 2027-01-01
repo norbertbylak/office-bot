@@ -145,10 +145,12 @@ export function Uploads({
           onPress={() => void draft.add(true)}
         />
       </View>
-      <Text style={shared.caption}>
-        {draft.files.length}/{maxTicketFiles} · {size(draft.total)} /{" "}
-        {size(maxUploadBytes)}
-      </Text>
+      {!!draft.files.length && (
+        <Text style={shared.caption}>
+          {draft.files.length}/{maxTicketFiles} · {size(draft.total)} /{" "}
+          {size(maxUploadBytes)}
+        </Text>
+      )}
       {draft.files.map((file) => (
         <View
           style={shared.row}

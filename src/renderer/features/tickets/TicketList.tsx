@@ -9,8 +9,8 @@ import {
   WorkError,
   type WorkProps,
 } from "../../shared/work/WorkUI";
-import { stageChange } from "./editableFields";
-import { movableStage, type ticketGroups } from "./ticketGroups";
+import { stageChange } from "#shared/work/editableFields";
+import { movableStage, type ticketGroups } from "#shared/work/ticketGroups";
 import { TicketRow, ticketTransferType } from "./TicketRow";
 
 interface TicketListProps extends Pick<WorkProps, "assignments" | "board"> {

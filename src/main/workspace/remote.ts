@@ -9,6 +9,7 @@ import {
   privateSpace,
 } from "#shared/workspace/locations";
 import { chatTopic } from "#shared/workspace/bridge";
+import { indexChatTickets, updatedTicketIds } from "#shared/chat/ticketLinks";
 import { retryMode } from "#shared/chat/conversation";
 import { manage, managementView, type HostActions } from "./management";
 import { hash } from "node:crypto";
@@ -367,6 +368,10 @@ export function serveOffice(
                 name: agent.name,
                 jobTitle: agent.jobTitle ?? "",
                 avatar: avatarIndex,
+                ...(manager && {
+                  provider: agent.provider ?? "codex",
+                  modelName: agent.model?.id,
+                }),
               })),
             threads: history.slice(offset, offset + 60).map((row) => ({
               id: row.thread,
@@ -399,26 +404,36 @@ export function serveOffice(
             : view.turns.length;
           if (index < 0) throw new RemoteError("conflict");
           const end = through ? index + 1 : index;
-          const created = Map.groupBy(
-            store.work.tickets.list(),
-            (ticket) => ticket.source,
-          );
+          const links = indexChatTickets(store.work.tickets.list());
+          const turns = view.turns
+            .slice(Math.max(0, end - 80), end)
+            .map((turn) => {
+              const created = links.created(turn.id).map((ticket) => ticket.id);
+              const updated = updatedTicketIds(turn);
+              const attached = turn.ticketContinuation
+                ? []
+                : (turn.ticketIds ?? []);
+              const ids = [...new Set([...attached, ...created, ...updated])];
+              return {
+                ...turn,
+                retry: turn === view.turns.at(-1) && !!retryMode(turn),
+                review: !!turn.review,
+                steps: manager ? turn.steps : undefined,
+                ticketIds: attached,
+                created,
+                updated,
+                ticketLinks: ids.length
+                  ? links
+                      .attached(ids)
+                      .map(({ id, title, status }) => ({ id, title, status }))
+                  : undefined,
+              };
+            });
           return conversation.parse({
             ...view,
             location: location(agentId, view.project),
             more: end > 80,
-            turns: view.turns.slice(Math.max(0, end - 80), end).map((turn) => ({
-              ...turn,
-              retry: turn === view.turns.at(-1) && !!retryMode(turn),
-              review: !!turn.review,
-              steps: manager ? turn.steps : undefined,
-              created: created.get(turn.id)?.map((ticket) => ticket.id) ?? [],
-              updated: [
-                ...new Set(
-                  turn.steps.flatMap((step) => step.updatedTicketIds ?? []),
-                ),
-              ],
-            })),
+            turns,
           });
         }
         case "send":

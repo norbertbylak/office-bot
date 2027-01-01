@@ -4,9 +4,7 @@ import type { Tab } from "./OfficeNavigation";
 
 // Pin the revision that was opened for editing, even if a newer one arrives.
 export type TicketScreen =
-  | { kind: "list" }
-  | { kind: "details"; id: number }
-  | { kind: "edit"; original?: Ticket };
+  { kind: "details"; id: number } | { kind: "edit"; original?: Ticket };
 
 export interface ChatTarget {
   agent: Summary["agents"][number];
@@ -17,7 +15,7 @@ export interface ChatTarget {
 
 export type Detail =
   | { tab: "chats"; chat: SelectedChat }
-  | { tab: "tickets"; screen: Exclude<TicketScreen, { kind: "list" }> };
+  | { tab: "tickets"; screen: TicketScreen };
 
 export type Route = Detail & { key: string; from?: string; previous?: Route };
 

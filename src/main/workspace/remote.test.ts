@@ -837,7 +837,7 @@ it("searches descriptions and pending requests before paging and preserves direc
       type: "ticket",
       draft: {
         title: "Item " + i,
-        description: i === 1 ? "Hidden lighthouse" : "",
+        description: i === 42 ? "Hidden lighthouse" : "",
         agentId: null,
         status: "backlog",
       },
@@ -845,10 +845,17 @@ it("searches descriptions and pending requests before paging and preserves direc
   }
   const first = await phone.tickets();
   expect(first.more).toBe(true);
-  expect(first.tickets.map((item) => item.id)).not.toContain(1);
+  expect(first.tickets.map((item) => item.id)).toEqual(
+    Array.from({ length: 40 }, (_, index) => index + 1),
+  );
+  expect(first.counts).toMatchObject({
+    open: 42,
+    completed: 0,
+    groups: { backlog: 42 },
+  });
   expect(
     (await phone.tickets(0, undefined, " LIGHTHOUSE ")).tickets,
-  ).toMatchObject([{ id: 1 }]);
+  ).toMatchObject([{ id: 42 }]);
   expect((await phone.tickets(0, undefined, "TASK-42")).tickets).toMatchObject([
     { id: 42 },
   ]);
@@ -858,7 +865,7 @@ it("searches descriptions and pending requests before paging and preserves direc
   expect(
     (await phone.tickets(0, undefined, "lighthouse", true)).tickets,
   ).toEqual([]);
-  work.tickets.update(work.tickets.get(1), {
+  work.tickets.update(work.tickets.get(42), {
     status: "question",
     questions: [
       {
@@ -872,8 +879,15 @@ it("searches descriptions and pending requests before paging and preserves direc
   });
   expect(
     (await phone.tickets(0, undefined, "lighthouse", true)).tickets,
-  ).toMatchObject([{ id: 1, agentId: null, question: { agentId: "mira" } }]);
-  expect((await phone.tickets(40, 1)).tickets).toMatchObject([{ id: 1 }]);
+  ).toMatchObject([{ id: 42, agentId: null, question: { agentId: "mira" } }]);
+  expect((await phone.tickets(40, 42)).tickets).toMatchObject([{ id: 42 }]);
+  const prioritized = await phone.tickets();
+  expect(prioritized.tickets.slice(0, 3).map(({ id }) => id)).toEqual([
+    42, 1, 2,
+  ]);
+  expect((await phone.tickets(40)).tickets.map(({ id }) => id)).toEqual([
+    40, 41,
+  ]);
 });
 
 it("distinguishes impossible actions from stale commands and projects waiting dependencies", async () => {
@@ -1114,7 +1128,7 @@ it("links a created or updated ticket outside the first page to its visible chat
   for (let i = 0; i < 41; i++)
     store.work.change({
       type: "ticket",
-      draft: { ...draft, title: "Extra " + i },
+      draft: { ...draft, status: "todo", title: "Extra " + i },
     });
   const update = {
     ...address,
@@ -1130,12 +1144,13 @@ it("links a created or updated ticket outside the first page to its visible chat
   });
   expect((await client.summary()).threads[0]?.status).toBe("running");
   store.finish(update, "complete");
-  expect(
-    (await client.chat("mira", original.thread)).turns[0]?.created,
-  ).toEqual([1]);
-  expect((await client.chat("mira", update.thread)).turns[0]?.updated).toEqual([
-    1,
-  ]);
+  const links = [{ id: 1, title: "Verify", status: "backlog" }];
+  const planned = (await client.chat("mira", original.thread)).turns[0]!;
+  expect(planned.created).toEqual([1]);
+  expect(planned.ticketLinks).toEqual(links);
+  const updated = (await client.chat("mira", update.thread)).turns[0]!;
+  expect(updated.updated).toEqual([1]);
+  expect(updated.ticketLinks).toEqual(links);
   expect((await client.tickets()).tickets.some((item) => item.id === 1)).toBe(
     false,
   );

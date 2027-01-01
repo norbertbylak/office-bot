@@ -1,7 +1,9 @@
+import Feather from "@expo/vector-icons/Feather";
+import { Sheet, Option, Search } from "../ui/Sheet";
 import { useSyncExternalStore, useState } from "react";
 import {
   FlatList,
-  Modal,
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,7 +16,7 @@ import type { Live } from "../data";
 import type { ChatTarget } from "../offices/routes";
 import { t } from "../strings";
 import { Avatar } from "../ui/Avatar";
-import { Button, Field } from "../ui/Controls";
+import { Button } from "../ui/Controls";
 import { colors, shared } from "../ui/theme";
 import { ChatSearch } from "./ChatSearch";
 import { Composer } from "./Composer";
@@ -33,27 +35,82 @@ interface TeamProps {
 }
 
 function Team({ agents, onSelect }: TeamProps) {
+  return agents.map((agent) => (
+    <Option
+      title={agent.name}
+      hint={agent.jobTitle}
+      key={agent.id}
+      leading={<Avatar index={agent.avatar} name={agent.name} size={40} />}
+      onPress={() => onSelect(agent)}
+    />
+  ));
+}
+
+interface RosterProps extends TeamProps {
+  selected?: string;
+  onChoose: () => void;
+  onFilter: (id?: string) => void;
+}
+
+function Roster({
+  agents,
+  onSelect,
+  selected,
+  onChoose,
+  onFilter,
+}: RosterProps) {
   return (
-    <ScrollView accessibilityLabel={t.team}>
-      {agents.map((agent) => (
+    <View style={styles.strip}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.people}
+        accessibilityLabel={t.team}
+      >
         <Pressable
-          key={agent.id}
+          onPress={onChoose}
+          accessibilityLabel={t.fresh}
           accessibilityRole="button"
-          style={({ pressed }) => [styles.thread, pressed && shared.pressed]}
-          onPress={() => onSelect(agent)}
+          style={({ pressed }) => [styles.person, pressed && shared.pressed]}
         >
-          <Avatar name={agent.name} index={agent.avatar} />
-          <View style={shared.flex}>
-            <Text numberOfLines={1} style={shared.name}>
-              {agent.name}
-            </Text>
-            {!!agent.jobTitle && (
-              <Text style={shared.caption}>{agent.jobTitle}</Text>
-            )}
+          <View style={styles.new}>
+            <Feather name="plus" color={colors.peach} size={24} />
           </View>
+          <Text style={styles.newLabel} numberOfLines={1} adjustsFontSizeToFit>
+            {t.fresh}
+          </Text>
         </Pressable>
-      ))}
-    </ScrollView>
+        {agents.map((agent) => {
+          const active = selected === agent.id;
+
+          return (
+            <Pressable
+              key={agent.id}
+              accessibilityRole="button"
+              accessibilityLabel={agent.name}
+              accessibilityState={{ selected: active }}
+              accessibilityHint={t.filterAgent}
+              onLongPress={() => onSelect(agent)}
+              onPress={() => onFilter(active ? undefined : agent.id)}
+              style={({ pressed }) => [
+                styles.person,
+                pressed && shared.pressed,
+              ]}
+            >
+              <View style={[styles.ring, active && styles.activeRing]}>
+                <Avatar name={agent.name} index={agent.avatar} size={48} />
+              </View>
+              <Text
+                numberOfLines={1}
+                style={[styles.personLabel, active && styles.newLabel]}
+              >
+                {agent.name}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -81,6 +138,9 @@ function ThreadRow({ agent, thread, draft, onPress }: ThreadRowProps) {
   } else if (status && status !== "complete") {
     caption = t.stopped;
   }
+  if (status === "running" && !unsent) {
+    caption = "";
+  }
   const time = at && new Date(at);
 
   return (
@@ -89,34 +149,48 @@ function ThreadRow({ agent, thread, draft, onPress }: ThreadRowProps) {
       style={({ pressed }) => [styles.thread, pressed && shared.pressed]}
       onPress={onPress}
     >
-      {agent && <Avatar name={agent.name} index={agent.avatar} />}
+      {agent && <Avatar name={agent.name} index={agent.avatar} size={43} />}
       <View style={styles.preview}>
         <View style={shared.row}>
           <Text numberOfLines={1} style={[shared.name, shared.flex]}>
-            {agent?.name ?? t.draft}
+            {thread.title || agent?.name || t.draft}
           </Text>
           {!!time && (
-            <Text style={shared.caption}>
+            <Text style={styles.time}>
               {time.toDateString() === new Date().toDateString()
                 ? time.toLocaleTimeString(undefined, {
                     hour: "2-digit",
                     minute: "2-digit",
                   })
-                : time.toLocaleDateString()}
+                : time.toLocaleDateString(undefined, {
+                    month: "short",
+                    day: "numeric",
+                  })}
             </Text>
           )}
         </View>
-        {!!thread.title && (
-          <Text numberOfLines={1} style={shared.text}>
-            {thread.title}
-          </Text>
+        {!!agent && (
+          <View style={styles.byline}>
+            {status === "running" && (
+              <ActivityIndicator color={colors.mint} size="small" />
+            )}
+            <Text
+              style={[styles.author, status === "running" && styles.state]}
+              numberOfLines={1}
+            >
+              {agent.name}
+              {status === "running" ? " · " + t.typing : ""}
+            </Text>
+          </View>
         )}
         {caption === preview && preview ? (
           <MarkdownPreview text={preview} />
         ) : (
-          <Text style={[shared.caption, accent]} numberOfLines={2}>
-            {caption}
-          </Text>
+          !!caption && (
+            <Text style={[shared.caption, accent]} numberOfLines={1}>
+              {caption}
+            </Text>
+          )
         )}
       </View>
     </Pressable>
@@ -146,6 +220,7 @@ export function Chats({
   officeReady,
   onTools,
 }: ChatsProps) {
+  const [selected, select] = useState<string>();
   const [choosing, setChoosing] = useState(false);
   const [search, setSearch] = useState<string>();
   const local = useSyncExternalStore(drafts.subscribe, drafts.readChats);
@@ -205,19 +280,62 @@ export function Chats({
       />
     );
   }
-  const threads = [...pending, ...rows];
+  const active = selected ? agents.get(selected) : undefined;
+  const threads = [...pending, ...rows].filter(
+    (row) => !active || row.agentId === active.id,
+  );
 
   function start(agent: Agent) {
     setChoosing(false);
     onOpen({ agent, fresh: true });
   }
 
+  function newChat() {
+    const only = summary?.agents.length === 1 ? summary.agents[0] : undefined;
+    const target = active ?? only;
+    if (target) {
+      start(target);
+    } else {
+      setChoosing(true);
+    }
+  }
+
   return (
     <View style={styles.list}>
+      {summary && search === undefined && (
+        <Roster
+          agents={summary.agents}
+          onChoose={newChat}
+          selected={active?.id}
+          onSelect={start}
+          onFilter={select}
+        />
+      )}
       <View style={styles.header}>
         {search === undefined ? (
           <>
-            <Text style={[shared.heading, shared.flex]}>{t.chats}</Text>
+            <Text style={[shared.heading, shared.flex]} numberOfLines={1}>
+              {active?.name ?? t.recent}
+            </Text>
+            {active && (
+              <Button
+                title={t.fresh}
+                compact
+                primary
+                icon="edit"
+                onPress={() => start(active)}
+              />
+            )}
+            <Button
+              compact
+              disabled={!summary}
+              title={t.findChat}
+              icon="search"
+              onPress={() => {
+                select(undefined);
+                setSearch("");
+              }}
+            />
             <Button
               compact
               disabled={!summary}
@@ -225,33 +343,18 @@ export function Chats({
               icon="settings"
               onPress={() => onTools()}
             />
-            <Button
-              compact
-              disabled={!summary}
-              title={t.findChat}
-              icon="search"
-              onPress={() => setSearch("")}
-            />
-            <Button
-              compact
-              primary
-              disabled={!summary}
-              title={t.fresh}
-              icon="edit"
-              onPress={() => setChoosing(true)}
-            />
           </>
         ) : (
           <>
-            <Field
-              style={shared.flex}
-              autoFocus
-              value={search}
-              maxLength={200}
-              placeholder={t.findChat}
-              returnKeyType="search"
-              onChangeText={setSearch}
-            />
+            <View style={shared.flex}>
+              <Search
+                autoFocus
+                value={search}
+                maxLength={200}
+                placeholder={t.findChat}
+                onChangeText={setSearch}
+              />
+            </View>
             <Button
               compact
               title={t.cancel}
@@ -273,11 +376,23 @@ export function Chats({
       ) : (
         <FlatList
           data={threads}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.history}
+          keyboardDismissMode="on-drag"
           ListEmptyComponent={
-            <>
-              <Text style={shared.caption}>{t.empty}</Text>
-              <Team agents={summary?.agents ?? []} onSelect={start} />
-            </>
+            summary && (
+              <View style={styles.empty}>
+                <Avatar
+                  index={active?.avatar ?? summary.agents[0]?.avatar}
+                  name={active?.name ?? summary.agents[0]?.name ?? t.team}
+                  size={86}
+                />
+                <Text style={[shared.caption, shared.centeredText]}>
+                  {active ? t.noChats : t.empty}
+                </Text>
+                <Button title={t.fresh} icon="edit" primary onPress={newChat} />
+              </View>
+            )
           }
           keyboardShouldPersistTaps="handled"
           ListFooterComponent={<HistoryFooter {...history} />}
@@ -297,32 +412,11 @@ export function Chats({
           }}
         />
       )}
-      <Modal
-        visible={choosing}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setChoosing(false)}
-      >
-        <View style={styles.overlay}>
-          <Pressable
-            style={shared.flex}
-            accessibilityLabel={t.cancel}
-            onPress={() => setChoosing(false)}
-          />
-          <View style={styles.sheet}>
-            <View style={shared.row}>
-              <Text style={[shared.heading, shared.flex]}>{t.fresh}</Text>
-              <Button
-                compact
-                icon="x"
-                title={t.cancel}
-                onPress={() => setChoosing(false)}
-              />
-            </View>
-            <Team agents={summary?.agents ?? []} onSelect={start} />
-          </View>
-        </View>
-      </Modal>
+      {choosing && (
+        <Sheet title={t.fresh} onClose={() => setChoosing(false)}>
+          <Team agents={summary?.agents ?? []} onSelect={start} />
+        </Sheet>
+      )}
     </View>
   );
 }
@@ -371,18 +465,59 @@ function LocalChat({
 }
 
 const styles = StyleSheet.create({
-  list: { flex: 1, paddingHorizontal: 16 },
-  header: { ...shared.row, paddingVertical: 8 },
-  overlay: { flex: 1, backgroundColor: "#0008" },
-  sheet: {
-    ...shared.panel,
-    maxHeight: "78%",
-    paddingBottom: 36,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
+  list: shared.flex,
+  strip: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
   },
-  thread: { ...shared.card, ...shared.row, gap: 12 },
-  preview: { flex: 1, gap: 2 },
+  people: { paddingHorizontal: 11, paddingTop: 10, paddingBottom: 15, gap: 3 },
+  person: { alignItems: "center", width: 68, gap: 5 },
+  ring: {
+    ...shared.center,
+    borderRadius: 28,
+    borderWidth: 2,
+    borderColor: "transparent",
+    padding: 2,
+  },
+  activeRing: { borderColor: colors.peach },
+  new: {
+    ...shared.center,
+    width: 52,
+    height: 52,
+    marginVertical: 2,
+    borderRadius: 28,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: colors.peach + "88",
+    backgroundColor: colors.peach + "0c",
+  },
+  personLabel: { fontSize: 13, color: colors.ink, fontWeight: "500" },
+  newLabel: { fontSize: 13, color: colors.peach, fontWeight: "600" },
+  header: {
+    ...shared.row,
+    paddingVertical: 6,
+    paddingLeft: 18,
+    paddingRight: 8,
+    gap: 1,
+  },
+  empty: {
+    ...shared.center,
+    gap: 19,
+    paddingVertical: 42,
+    paddingHorizontal: 22,
+  },
+  history: { paddingHorizontal: 18, paddingBottom: 12 },
+  thread: {
+    ...shared.card,
+    ...shared.row,
+    gap: 13,
+    alignItems: "flex-start",
+    paddingVertical: 14,
+  },
+  preview: { flex: 1, gap: 3 },
+  byline: { ...shared.row, gap: 5 },
+  author: { color: colors.muted, fontSize: 13, fontWeight: "500" },
+  time: { color: colors.dim, fontSize: 12, fontVariant: ["tabular-nums"] },
   draft: { color: colors.peach },
   state: { color: colors.mint },
 });

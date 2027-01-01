@@ -1,3 +1,4 @@
+import { workedSeconds } from "#shared/chat/activity";
 import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -32,10 +33,7 @@ export function TurnActivity({
   if (turn.startedAt === null) {
     return null;
   }
-  const seconds =
-    turn.finishedAt === null
-      ? null
-      : Math.max(0, Math.round((turn.finishedAt - turn.startedAt) / 1000));
+  const seconds = workedSeconds(turn.startedAt, turn.finishedAt);
   let label: string = t("work.activity");
   if (running) {
     const step = turn.steps.at(-1);

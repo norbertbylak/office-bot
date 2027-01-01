@@ -26,7 +26,7 @@ import {
 } from "../../../shared/work/WorkUI";
 import { DeleteButton } from "../../../ui/DeleteButton";
 import { Button } from "../../../ui/Controls";
-import { editableFields } from "../editableFields";
+import { editableFields } from "#shared/work/editableFields";
 import { TicketTitle } from "./TicketTitle";
 import { TicketDescription } from "./TicketDescription";
 import { TicketProperties } from "./TicketProperties";

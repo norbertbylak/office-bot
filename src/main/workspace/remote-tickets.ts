@@ -1,4 +1,4 @@
-import { matchesTicket, ticketSearch } from "#shared/work/ticketSearch";
+import { ticketGroups } from "#shared/work/ticketGroups";
 import { discussionEntries } from "#shared/work/discussionEntries";
 import { visibleChats } from "./remote-chats";
 import { canMessageAgent } from "#shared/work/decision";
@@ -43,6 +43,7 @@ type Store = WorkspaceRuntime["store"];
 
 function controls(
   store: Store,
+  members: ReadonlySet<string>,
   ticket: Ticket,
 ): Pick<MobileTicket, "operation" | "reason"> {
   if (rejected(ticket)) return { reason: "rejected" };
@@ -61,7 +62,7 @@ function controls(
   if (agentId === officeOwnerId) return { reason: "ownerTask" };
   if (
     !project ||
-    !store.office().assignments.some(({ agent }) => agent.id === agentId) ||
+    !members.has(agentId) ||
     !store.access.canUse({ agentId, project })
   )
     return { reason: "noProject" };
@@ -135,21 +136,30 @@ export function readTickets(store: Store, args: unknown[]) {
       : args[0],
   );
   const { tickets, statuses, goals } = store.work.board();
-  const matchesText = ticketSearch(query);
-  const priority = (t: Ticket) => Number(Boolean(pendingQuestion(t)));
-  const matches = tickets
-    .filter((ticket) => {
-      if (selected !== undefined) return ticket.id === selected;
-      if (decisions && !pendingQuestion(ticket)) return false;
-      return matchesTicket(ticket, filters) && matchesText(ticket);
-    })
-    .sort((a, b) => priority(b) - priority(a) || b.id - a.id);
+  const list =
+    selected === undefined
+      ? ticketGroups(
+          { tickets, statuses },
+          { ...filters, search: query, decisions },
+        )
+      : undefined;
+  const matches = list
+    ? list.groups.flatMap(({ items }) => items)
+    : tickets.filter(({ id }) => id === selected);
   const start = selected ? 0 : offset;
   const end = start + ticketPageSize;
   const locations = store.locations();
   const agents = store.office().assignments;
+  const members = new Set(agents.map(({ agent }) => agent.id));
   return board.parse({
     goals,
+    counts: list && {
+      open: list.open,
+      completed: list.completed,
+      groups: Object.fromEntries(
+        list.groups.map(({ id, items }) => [id, items.length]),
+      ),
+    },
     more: matches.length > end,
     statuses: statuses.filter((item) => !isAutomaticStatus(item.id)),
     tickets: matches.slice(start, end).map((ticket) => {
@@ -177,7 +187,7 @@ export function readTickets(store: Store, args: unknown[]) {
       return {
         ...ticket,
         chats: detail ? visibleChats(store, ticket.id) : [],
-        ...(detail && controls(store, ticket)),
+        ...controls(store, members, ticket),
         canDelete: !ticketLocked(ticket),
         canAddress: canMessageAgent(ticket),
         reportFailed: ticket.report?.state === "failed",

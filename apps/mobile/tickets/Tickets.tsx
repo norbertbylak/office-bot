@@ -1,6 +1,6 @@
 import type { ChatTarget, TicketScreen as Screen } from "../offices/routes";
 import { useLayoutEffect, useRef, useCallback, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Keyboard, Text, View } from "react-native";
 import { useSubmission } from "./useSubmission";
 import type { Drafts } from "../drafts";
 import { type OfficeClient } from "@office-bot/client";
@@ -12,7 +12,6 @@ import { shared } from "../ui/theme";
 import { TicketDetails } from "./TicketDetails";
 import { TicketEditor } from "./TicketEditor";
 import { ticketStatus } from "./TicketFields";
-import { TicketList } from "./TicketList";
 
 interface TicketsProps {
   client: OfficeClient;
@@ -23,37 +22,14 @@ interface TicketsProps {
   screen: Screen;
   visible: boolean;
   onChat: (target: ChatTarget) => void;
-  onOpen: (screen: Exclude<Screen, { kind: "list" }>) => void;
+  onOpen: (screen: Screen) => void;
   onBack: () => void;
 }
 function selectedTicket(screen: Screen) {
-  if (screen.kind === "edit") {
-    return screen.original?.id;
-  }
-
-  return screen.kind === "details" ? screen.id : undefined;
+  return screen.kind === "edit" ? screen.original?.id : screen.id;
 }
 
-export function Tickets(props: TicketsProps) {
-  const { client, live, summary, drafts, officeReady, onOpen } = props;
-  if (props.screen.kind === "list") {
-    return (
-      <TicketList
-        client={client}
-        live={live}
-        summary={summary}
-        drafts={drafts}
-        officeReady={officeReady}
-        onNew={() => onOpen({ kind: "edit" })}
-        onOpen={(id) => onOpen({ kind: "details", id })}
-      />
-    );
-  }
-
-  return <TicketPage {...props} screen={props.screen} />;
-}
-
-function TicketPage({
+export function Tickets({
   client,
   live,
   summary,
@@ -64,7 +40,7 @@ function TicketPage({
   onChat,
   onBack: back,
   visible,
-}: TicketsProps & { screen: Exclude<Screen, { kind: "list" }> }) {
+}: TicketsProps) {
   const offset = 0;
   const currentBack = useRef<(() => void) | undefined>(undefined);
   useLayoutEffect(() => {
@@ -93,13 +69,25 @@ function TicketPage({
     drafts,
     ready && officeReady,
     summary.deviceId,
-    () => currentBack.current?.(),
+    ({ type }) => {
+      if (!currentBack.current) {
+        return;
+      }
+      if (type === "comment" || type === "answerTicket") {
+        Keyboard.dismiss();
+      } else {
+        currentBack.current();
+      }
+    },
   );
   let content: ReactNode;
   switch (screen.kind) {
     case "edit":
       content = (
         <TicketEditor
+          management={summary.management}
+          client={client}
+          live={live}
           ticket={screen.original}
           goals={board?.goals ?? []}
           drafts={drafts}
@@ -115,12 +103,14 @@ function TicketPage({
       const ticket = board?.tickets.find((item) => item.id === screen.id);
       content = ticket ? (
         <TicketDetails
+          management={summary.management}
           key={ticket.id}
           drafts={drafts}
           client={client}
           office={summary.office.name}
           ticket={ticket}
           status={ticketStatus(ticket, board)}
+          goal={board?.goals?.find((item) => item.id === ticket.goalId)?.name}
           agents={summary.agents}
           busy={busy}
           onSave={onSave}

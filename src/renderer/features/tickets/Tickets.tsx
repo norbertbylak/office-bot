@@ -16,7 +16,7 @@ import {
   type WorkProps,
 } from "../../shared/work/WorkUI";
 import { Planner } from "./Planner";
-import { ticketGroups, type TicketFilter } from "./ticketGroups";
+import { ticketGroups, type TicketFilter } from "#shared/work/ticketGroups";
 import { TicketFilters } from "./TicketFilters";
 import { TicketList } from "./TicketList";
 import { StatusEditor } from "./editor/StatusEditor";

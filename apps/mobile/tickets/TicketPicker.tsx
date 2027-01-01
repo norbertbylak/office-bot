@@ -1,28 +1,32 @@
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
+import { maxChatTickets } from "@office-bot/shared";
 import type { OfficeClient } from "@office-bot/client";
 import { useLive, type Live } from "../data";
 import { t } from "../strings";
-import { Button, Field } from "../ui/Controls";
+import { Button } from "../ui/Controls";
+import { Option, Search } from "../ui/Sheet";
+import { StageMark } from "./StageMark";
 import { shared } from "../ui/theme";
 
 interface Props {
   client: OfficeClient;
   live: Live;
   ids: number[];
+  exclude?: number;
   onChange: (ids: number[]) => void;
 }
 
-export function TicketPicker({ client, live, ids, onChange }: Props) {
+export function TicketPicker({ client, live, ids, exclude, onChange }: Props) {
   const [query, setQuery] = useState("");
   const load = useCallback(
     () => client.tickets(0, undefined, query.trim()),
     [client, query],
   );
   const { data, error, ready } = useLive(load, live, "board");
-  const matches = data?.tickets
-    .filter((ticket) => !ids.includes(ticket.id))
-    .slice(0, 5);
+  const matches = data?.tickets.filter(
+    (ticket) => ticket.id !== exclude && !ids.includes(ticket.id),
+  );
 
   return (
     <View style={shared.stack}>
@@ -36,7 +40,7 @@ export function TicketPicker({ client, live, ids, onChange }: Props) {
           />
         ))}
       </View>
-      <Field
+      <Search
         placeholder={t.search}
         value={query}
         onChangeText={setQuery}
@@ -47,10 +51,12 @@ export function TicketPicker({ client, live, ids, onChange }: Props) {
         <Text style={shared.caption}>{t.noResult}</Text>
       )}
       {matches?.map((ticket) => (
-        <Button
+        <Option
           key={ticket.id}
-          disabled={!ready || ids.length >= 12}
-          icon="plus"
+          disabled={
+            !ready || (exclude === undefined && ids.length >= maxChatTickets)
+          }
+          leading={<StageMark status={ticket.status} />}
           title={"TASK-" + ticket.id + " · " + ticket.title}
           onPress={() => {
             onChange([...ids, ticket.id]);

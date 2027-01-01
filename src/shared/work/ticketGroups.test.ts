@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { Ticket } from "#shared/work/tickets";
+import type { Ticket } from "./tickets";
 import { ticketGroups } from "./ticketGroups";
 
 const ticket: Ticket = {

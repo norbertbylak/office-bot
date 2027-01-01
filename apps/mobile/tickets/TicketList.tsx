@@ -1,11 +1,9 @@
-import type { TicketFilters } from "../../../src/shared/work/ticketSearch";
-import { hasAgent } from "../../../src/shared/work/tickets";
+import type { Filter, useTicketBoard } from "./useTicketBoard";
+import { stageChange } from "../../../src/shared/work/editableFields";
+import { groupByStage } from "../../../src/shared/work/ticketGroups";
 import { revisionOf } from "../../../src/shared/work/revision";
-import type { Drafts } from "../drafts";
-import { confirm } from "../ui/confirm";
-import { useSubmission } from "./useSubmission";
+import { useState } from "react";
 import Feather from "@expo/vector-icons/Feather";
-import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Keyboard,
@@ -16,18 +14,18 @@ import {
   View,
 } from "react-native";
 import type { OfficeClient } from "@office-bot/client";
-import { ticketPageSize, type Summary } from "@office-bot/shared";
-import { type Live, useLive } from "../data";
+import { ticketPageSize, type Summary, type Ticket } from "@office-bot/shared";
+import type { Live } from "../data";
+import type { Drafts } from "../drafts";
 import { t } from "../strings";
-import { Button, Field } from "../ui/Controls";
-import { colors, shared } from "../ui/theme";
-import {
-  Choice,
-  nameFor,
-  ownerId,
-  ticketStatus,
-  requestLabel,
-} from "./TicketFields";
+import { Button } from "../ui/Controls";
+import { Option, Search, Sheet } from "../ui/Sheet";
+import { colors, shared, target } from "../ui/theme";
+import { confirm } from "../ui/confirm";
+import { BoardSection } from "./BoardSection";
+import { useSubmission } from "./useSubmission";
+import { Assignees, Goals } from "./TicketOptions";
+import { nameFor, statusName } from "./TicketFields";
 
 interface TicketListProps {
   client: OfficeClient;
@@ -35,6 +33,7 @@ interface TicketListProps {
   summary: Summary;
   drafts: Drafts;
   officeReady: boolean;
+  list: ReturnType<typeof useTicketBoard>;
   onNew: () => void;
   onOpen: (id: number) => void;
 }
@@ -43,29 +42,21 @@ export function TicketList({
   client,
   live,
   summary: { agents, deviceId, management },
+  list: { board, error, ready, filter, change },
   onNew,
   drafts,
   officeReady,
   onOpen,
 }: TicketListProps) {
-  const [filters, setFilters] = useState<TicketFilters>({});
-  const [advanced, showFilters] = useState(false);
-  function filterBy(patch: TicketFilters) {
-    setFilters({ ...filters, ...patch });
-    setOffset(0);
+  const { offset, search, decisions, done, agentId, goalId } = filter;
+  const [searching, setSearching] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const filtered = !!agentId || !!goalId || decisions;
+
+  function choose(patch: Partial<Filter>) {
+    change(patch);
+    setAdvanced(false);
   }
-  const activeFilters =
-    !!filters.agentId || !!filters.goalId || filters.done !== undefined;
-  const [offset, setOffset] = useState(0);
-  const [filter, setFilter] = useState("");
-  const [search, setSearch] = useState(false);
-  const [decisions, setDecisions] = useState(false);
-  // A new query has its own live store. Late pages cannot publish to it.
-  const load = useCallback(
-    () => client.tickets(offset, undefined, filter, decisions, filters),
-    [client, offset, filter, decisions, filters],
-  );
-  const { data: board, error, ready } = useLive(load, live, "board");
   const { notice, busy, submit } = useSubmission(
     client,
     live,
@@ -74,140 +65,205 @@ export function TicketList({
     deviceId,
     () => {},
   );
-  const backlog =
-    board?.tickets.filter(
-      (item) => item.status === "backlog" && hasAgent(item.agentId),
-    ) ?? [];
-
-  function changeFilter(text: string) {
-    setFilter(text);
-    setOffset(0);
+  const groups = board ? groupByStage(board.tickets, board.statuses) : [];
+  function start(items: Ticket[]) {
+    confirm(
+      t.startWork,
+      items.map((item) => "TASK-" + item.id + " · " + item.title).join("\n"),
+      () => submit({ type: "queue", tickets: items.map(revisionOf) }),
+    );
+  }
+  function open(id: number) {
+    Keyboard.dismiss();
+    onOpen(id);
   }
 
-  function changeView(next: boolean) {
-    setDecisions(next);
-    setOffset(0);
+  function move(ticket: Ticket) {
+    const status = ticket.status === "backlog" ? "todo" : "backlog";
+    const destination = statusName(
+      status,
+      board?.statuses.find((item) => item.id === status)?.label,
+    );
+    confirm(
+      "TASK-" + ticket.id + " · " + ticket.title,
+      status === "todo" ? t.startWork : t.holdTicket,
+      () => submit(stageChange(ticket, status)),
+      false,
+      t.move + " → " + destination,
+    );
   }
-
-  function toggleSearch() {
-    if (search) {
-      changeFilter("");
-    }
-    setSearch(!search);
-  }
+  const emptyLabel = done ? t.none : t.noTickets;
 
   return (
-    <View style={styles.container}>
-      <View style={shared.row}>
-        {search ? (
-          <Field
-            autoFocus
-            style={shared.flex}
-            placeholder={t.search}
-            value={filter}
-            maxLength={500}
-            onChangeText={changeFilter}
-            returnKeyType="search"
-          />
+    <View style={shared.flex}>
+      <View style={styles.tools}>
+        {searching ? (
+          <>
+            <View style={shared.flex}>
+              <Search
+                autoFocus
+                value={search}
+                placeholder={t.search}
+                onChangeText={(value) => change({ search: value })}
+              />
+            </View>
+            <Button
+              compact
+              title={t.cancel}
+              icon="x"
+              onPress={() => {
+                change({ search: "" });
+                setSearching(false);
+              }}
+            />
+          </>
         ) : (
-          <Text style={[shared.title, shared.flex]}>{t.tickets}</Text>
+          <>
+            <View style={styles.tabs}>
+              {[false, true].map((value) => {
+                const active = done === value;
+                const count = value
+                  ? board?.counts?.completed
+                  : board?.counts?.open;
+
+                return (
+                  <Pressable
+                    key={String(value)}
+                    accessibilityState={{ selected: active }}
+                    accessibilityRole="tab"
+                    onPress={() => change({ done: value, decisions: false })}
+                    style={({ pressed }) => [
+                      styles.tab,
+                      pressed && shared.pressed,
+                    ]}
+                  >
+                    <Text
+                      style={[styles.tabLabel, active && styles.current]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                    >
+                      {value ? t.doneTickets : t.openTickets}
+                    </Text>
+                    {count !== undefined && (
+                      <Text style={[styles.count, active && styles.highlight]}>
+                        {count}
+                      </Text>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Button
+              title={t.search}
+              compact
+              icon="search"
+              onPress={() => setSearching(true)}
+            />
+            <Button
+              title={t.filters}
+              compact
+              icon="sliders"
+              onPress={() => setAdvanced(true)}
+            />
+            <Button
+              title={t.newTicket}
+              compact
+              primary
+              icon="plus"
+              onPress={onNew}
+              disabled={!board}
+            />
+          </>
         )}
-        <Button
-          compact
-          title={search ? t.cancel : t.search}
-          icon={search ? "x" : "search"}
-          onPress={toggleSearch}
-        />
       </View>
-      <View style={shared.wrap}>
-        <Choice
-          title={t.needs}
-          selected={decisions}
-          onPress={() => changeView(true)}
-        />
-        <Choice
-          title={t.all}
-          selected={!decisions && !activeFilters}
-          onPress={() => {
-            changeView(false);
-            setFilters({});
-          }}
-        />
-        <Button
-          compact
-          title={t.filters}
-          icon="sliders"
-          primary={advanced || activeFilters}
-          onPress={() => showFilters(!advanced)}
-        />
-      </View>
-      {advanced && (
-        <ScrollView style={styles.filters} keyboardShouldPersistTaps="handled">
-          <View style={shared.wrap}>
-            {[false, true].map((value) => (
-              <Choice
-                key={String(value)}
-                title={value ? t.doneTickets : t.openTickets}
-                selected={filters.done === value}
-                onPress={() =>
-                  filterBy({ done: filters.done === value ? undefined : value })
-                }
-              />
-            ))}
-          </View>
-          <Text style={shared.label}>{t.assignee}</Text>
-          <View style={shared.wrap}>
+      {filtered && (
+        <View style={styles.filters}>
+          <Text numberOfLines={1} style={[shared.accent, shared.flex]}>
             {[
-              { id: "me", name: t.me },
-              { id: "-", name: t.unassigned },
-              ...agents,
-            ].map(({ id, name }) => (
-              <Choice
-                key={id}
-                title={name}
-                selected={filters.agentId === id}
-                onPress={() =>
-                  filterBy({ agentId: filters.agentId === id ? undefined : id })
-                }
-              />
-            ))}
-          </View>
-          {!!board?.goals?.length && <Text style={shared.label}>{t.goal}</Text>}
-          <View style={shared.wrap}>
-            {board?.goals?.map(({ id, name }) => (
-              <Choice
-                key={id}
-                title={name}
-                selected={filters.goalId === id}
-                onPress={() =>
-                  filterBy({ goalId: filters.goalId === id ? undefined : id })
-                }
-              />
-            ))}
-          </View>
-        </ScrollView>
+              decisions && t.needs,
+              agentId &&
+                (agentId === "-" ? t.unassigned : nameFor(agentId, agents)),
+              goalId && board?.goals?.find((g) => g.id === goalId)?.name,
+            ]
+              .filter(Boolean)
+              .join("  ·  ")}
+          </Text>
+          <Button
+            title={t.clearFilters}
+            icon="x"
+            compact
+            onPress={() =>
+              change({
+                agentId: undefined,
+                goalId: undefined,
+                decisions: false,
+              })
+            }
+          />
+        </View>
       )}
       {notice}
-      {management && backlog.length > 1 && (
-        <Button
-          title={t.start + " · " + backlog.length}
-          disabled={busy}
-          onPress={() =>
-            confirm(
-              t.startWork,
-              backlog
-                .map((item) => "TASK-" + item.id + " · " + item.title)
-                .join("\n"),
-              () => submit({ type: "queue", tickets: backlog.map(revisionOf) }),
+      {advanced && (
+        <Sheet
+          title={t.filters}
+          onClose={() => setAdvanced(false)}
+          footer={
+            filtered && (
+              <Button
+                title={t.clearFilters}
+                onPress={() =>
+                  choose({
+                    agentId: undefined,
+                    goalId: undefined,
+                    decisions: false,
+                  })
+                }
+              />
             )
           }
-        />
+        >
+          <Option
+            title={t.needs}
+            icon="help-circle"
+            selected={decisions}
+            onPress={() => choose({ decisions: !decisions, done: false })}
+          />
+          <Text style={shared.label}>{t.assignee}</Text>
+          <Option
+            title={t.everyone}
+            icon="users"
+            selected={!agentId}
+            onPress={() => choose({ agentId: undefined })}
+          />
+          <Assignees
+            agents={agents}
+            value={agentId === "-" ? null : agentId}
+            onSelect={(id) => choose({ agentId: id ?? "-" })}
+          />
+          {!!board?.goals?.length && (
+            <>
+              <Text style={shared.label}>{t.goal}</Text>
+              <Option
+                title={t.allGoals}
+                icon="layers"
+                selected={!goalId}
+                onPress={() => choose({ goalId: undefined })}
+              />
+              <Goals
+                goals={board.goals}
+                value={goalId}
+                onSelect={(id) => choose({ goalId: id })}
+              />
+            </>
+          )}
+        </Sheet>
       )}
       <ScrollView
-        key={JSON.stringify([filter, decisions, offset, filters])}
-        style={shared.flex}
+        key={JSON.stringify(filter)}
+        contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
       >
         {!!error && (
           <View style={shared.panel}>
@@ -221,71 +277,78 @@ export function TicketList({
             color={colors.mint}
           />
         )}
-        {board && !error && !board.tickets.length && (
-          <Text style={shared.caption}>{filter ? t.noResult : t.none}</Text>
+        {board && !error && !groups.length && (
+          <View style={styles.empty}>
+            <Feather
+              name={done ? "archive" : "check-circle"}
+              size={34}
+              color={colors.mint}
+            />
+            <Text style={shared.heading}>
+              {filtered || search || offset ? t.noResult : emptyLabel}
+            </Text>
+            {!done && !filtered && !search && !offset && (
+              <Button title={t.newTicket} icon="plus" onPress={onNew} />
+            )}
+          </View>
         )}
-        {board?.tickets.map((ticket) => {
-          const owner = nameFor(ownerId(ticket), agents);
-
-          const metadata = [
-            `TASK-${ticket.id}`,
-            ticketStatus(ticket, board),
-            owner,
-          ].join(" · ");
-          const action = ticket.question && requestLabel(ticket.question);
-
-          return (
-            <Pressable
-              key={ticket.id}
-              accessibilityRole="button"
-              accessibilityLabel={[ticket.title, action, metadata]
-                .filter(Boolean)
-                .join(", ")}
-              onPress={() => {
-                Keyboard.dismiss();
-                onOpen(ticket.id);
-              }}
-              style={({ pressed }) => [shared.card, pressed && shared.pressed]}
-            >
-              <View style={shared.row}>
-                <Text numberOfLines={2} style={[shared.name, shared.flex]}>
-                  {ticket.title}
-                </Text>
-                <Feather name="chevron-right" color={colors.muted} size={18} />
-              </View>
-              {action && <Text style={styles.action}>{action}</Text>}
-              <Text style={shared.caption}>{metadata}</Text>
-            </Pressable>
-          );
-        })}
+        {board &&
+          groups.map((group) => (
+            <BoardSection
+              key={group.id}
+              {...group}
+              agents={agents}
+              goals={goalId ? undefined : board.goals}
+              total={board.counts?.groups[group.id]}
+              batch={management}
+              onOpen={open}
+              onStart={start}
+              onMove={move}
+              busy={busy}
+            />
+          ))}
         <View style={shared.row}>
           {offset > 0 && (
             <Button
               title={t.previous}
-              onPress={() => setOffset(offset - ticketPageSize)}
+              icon="arrow-left"
+              onPress={() => change({ offset: offset - ticketPageSize })}
             />
           )}
           {board?.more && (
             <Button
               title={t.next}
-              onPress={() => setOffset(offset + ticketPageSize)}
+              icon="arrow-right"
+              onPress={() => change({ offset: offset + ticketPageSize })}
             />
           )}
         </View>
       </ScrollView>
-      <Button
-        primary
-        title={t.newTicket}
-        icon="plus"
-        disabled={!board}
-        onPress={onNew}
-      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  filters: { maxHeight: 180 },
-  container: { flex: 1, paddingHorizontal: 18, paddingVertical: 10, gap: 10 },
-  action: { ...shared.caption, color: colors.peach, fontWeight: "600" },
+  tools: { ...shared.row, paddingHorizontal: 15, paddingVertical: 8, gap: 0 },
+  tabs: { ...shared.row, flex: 1, gap: 14, paddingRight: 4 },
+  tab: { ...shared.row, minHeight: target, gap: 5, flexShrink: 1 },
+  tabLabel: {
+    fontSize: 15,
+    fontWeight: "500",
+    color: colors.muted,
+    flexShrink: 1,
+  },
+  current: { fontWeight: "600", color: colors.ink },
+  count: { fontSize: 12, fontVariant: ["tabular-nums"], color: colors.muted },
+  highlight: {
+    color: colors.peach,
+    backgroundColor: colors.peach + "15",
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  list: { paddingHorizontal: 15, gap: 6, paddingBottom: 24 },
+  empty: { ...shared.center, paddingVertical: 75, gap: 14 },
+  filters: { ...shared.row, paddingLeft: 18, paddingRight: 8 },
 });

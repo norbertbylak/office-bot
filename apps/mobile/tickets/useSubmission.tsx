@@ -64,7 +64,7 @@ export function useSubmission(
   drafts: Drafts,
   ready: boolean,
   deviceId: string | undefined,
-  onSaved: () => void,
+  onSaved: (action: Action) => void,
 ) {
   const [pending, setPending] = useDraft(drafts, "pending");
   const [sending, setSending] = useState(false);
@@ -96,7 +96,7 @@ export function useSubmission(
       }
       drafts.finish(item);
       if (!retry) {
-        onSaved();
+        onSaved(item.action);
       } else {
         setFailure(t.received);
       }

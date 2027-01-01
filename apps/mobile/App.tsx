@@ -5,6 +5,7 @@ import {
   StatusBar,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { MotionProvider } from "./ui/Motion";
 import { Office } from "./offices/Office";
 import { officeKey, useOffices } from "./offices/useOffices";
 import { Pair } from "./pairing/Pair";
@@ -57,7 +58,9 @@ export function App() {
           style={shared.flex}
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
-          <Workspace />
+          <MotionProvider>
+            <Workspace />
+          </MotionProvider>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </SafeAreaProvider>

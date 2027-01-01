@@ -1,5 +1,16 @@
-import { useState } from "react";
-import { StyleSheet, Text, View, ScrollView } from "react-native";
+import Feather from "@expo/vector-icons/Feather";
+import { Sheet, Option } from "../ui/Sheet";
+import { ChatSettings } from "../management/ChatSettings";
+import { DetailContext } from "../ui/Controls";
+import { useState, useContext } from "react";
+import {
+  StyleSheet,
+  Text,
+  View,
+  ScrollView,
+  Pressable,
+  Keyboard,
+} from "react-native";
 import { randomUUID } from "expo-crypto";
 import { Uploads } from "../tickets/Uploads";
 import { TicketPicker } from "../tickets/TicketPicker";
@@ -22,6 +33,7 @@ interface ComposerProps {
   agents: Summary["agents"];
   thread: string;
   locationId: string;
+  projectName?: string;
   conversation?: Conversation;
   drafts: Drafts;
   extras: boolean;
@@ -36,6 +48,7 @@ export function Composer({
   agents,
   thread,
   locationId,
+  projectName,
   conversation,
   drafts,
   extras,
@@ -44,6 +57,10 @@ export function Composer({
   const key = `chat:${thread}` as const;
   const [saved, setDraft] = useDraft(drafts, key);
   const draft: Draft = saved ?? { text: "", id: "", locationId };
+  const [page, setPage] = useState<"projects" | "model">();
+  const context = useContext(DetailContext);
+  const agent = agents.find((item) => item.id === agentId);
+  const configurable = !!agent?.provider && !!context;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const last = conversation?.turns.at(-1);
@@ -132,34 +149,44 @@ export function Composer({
         </View>
       )}
       {extras && (
-        <ScrollView
-          style={styles.extras}
-          contentContainerStyle={shared.body}
-          keyboardShouldPersistTaps="handled"
-        >
-          {hasDraft && (
-            <Button
-              title={t.discard}
-              icon="trash-2"
-              disabled={busy}
-              onPress={() => {
-                setDraft();
-                setError("");
-              }}
-            />
-          )}
+        <Sheet title={t.attachments} onClose={() => showExtras(false)}>
           <Uploads
             files={files}
             onChange={(files) => change({ files })}
             disabled={busy}
           />
+          <Text style={shared.label}>{t.addTicket}</Text>
           <TicketPicker
             client={client}
             live={live}
             ids={tickets}
             onChange={(ticketIds) => change({ ticketIds })}
           />
-        </ScrollView>
+          {hasDraft && (
+            <Option
+              danger
+              icon="trash-2"
+              title={t.discard}
+              disabled={busy}
+              onPress={() => {
+                setDraft();
+                setError("");
+                showExtras(false);
+              }}
+            />
+          )}
+        </Sheet>
+      )}
+      {page && agentId && configurable && (
+        <ChatSettings
+          client={client}
+          live={live}
+          office={context.office}
+          thread={thread}
+          agentId={agentId}
+          page={page}
+          onClose={() => setPage(undefined)}
+        />
       )}
       {!!editor.suggestions.length && (
         <ScrollView
@@ -171,13 +198,53 @@ export function Composer({
         </ScrollView>
       )}
       <View style={styles.composer}>
-        <Button
-          title={count ? String(count) : t.attach}
-          icon={extras ? "x" : "paperclip"}
-          compact={!count}
-          disabled={busy}
-          onPress={() => showExtras(!extras)}
-        />
+        {!!count && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={styles.assets}
+          >
+            {files.map((file) => (
+              <Pressable
+                key={
+                  file.name +
+                  ":" +
+                  file.data.length +
+                  ":" +
+                  file.data.slice(-32)
+                }
+                style={styles.asset}
+                disabled={busy}
+                onPress={() =>
+                  change({ files: files.filter((item) => item !== file) })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={t.remove + " " + file.name}
+              >
+                <Text style={shared.caption} numberOfLines={1}>
+                  {file.name}
+                </Text>
+                <Feather name="x" size={14} color={colors.muted} />
+              </Pressable>
+            ))}
+            {tickets.map((id) => (
+              <Pressable
+                key={id}
+                style={styles.asset}
+                disabled={busy}
+                onPress={() =>
+                  change({ ticketIds: tickets.filter((item) => item !== id) })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={t.remove + " TASK-" + id}
+              >
+                <Text style={shared.caption}>TASK-{id}</Text>
+                <Feather name="x" size={14} color={colors.muted} />
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
         <Field
           style={styles.input}
           multiline
@@ -185,14 +252,62 @@ export function Composer({
           editable={!busy}
           {...editor.input}
         />
-        <Button
-          primary
-          compact
-          icon={running ? "square" : "arrow-up"}
-          title={running ? t.stop : sendLabel}
-          disabled={disabled}
-          onPress={() => void submit()}
-        />
+        <View style={styles.bottom}>
+          <Button
+            compact
+            title={t.attachments}
+            icon="plus"
+            disabled={busy}
+            onPress={() => {
+              Keyboard.dismiss();
+              showExtras(true);
+            }}
+          />
+          {configurable && (
+            <Pressable
+              style={styles.project}
+              accessibilityRole="button"
+              accessibilityLabel={t.selectProject}
+              onPress={() => {
+                Keyboard.dismiss();
+                setPage("projects");
+              }}
+            >
+              <Feather name="folder" color={colors.muted} size={18} />
+              {!last && (
+                <Text numberOfLines={1} style={[shared.caption, shared.shrink]}>
+                  {projectName}
+                </Text>
+              )}
+            </Pressable>
+          )}
+          <View style={shared.flex} />
+          {configurable && (
+            <Pressable
+              style={styles.model}
+              accessibilityRole="button"
+              accessibilityLabel={t.model}
+              onPress={() => {
+                Keyboard.dismiss();
+                setPage("model");
+              }}
+            >
+              <Text style={styles.modelText} numberOfLines={1}>
+                {agent.modelName ||
+                  (agent.provider === "claude" ? "Claude" : "Codex")}
+              </Text>
+              <Feather name="chevron-down" size={14} color={colors.muted} />
+            </Pressable>
+          )}
+          <Button
+            primary
+            compact
+            icon={running ? "square" : "arrow-up"}
+            title={running ? t.stop : sendLabel}
+            disabled={disabled}
+            onPress={() => void submit()}
+          />
+        </View>
       </View>
     </>
   );
@@ -200,22 +315,56 @@ export function Composer({
 
 const styles = StyleSheet.create({
   options: { maxHeight: 56 },
-  extras: { maxHeight: 230 },
   composer: {
-    ...shared.row,
-    gap: 0,
-    padding: 4,
+    padding: 6,
     marginHorizontal: 12,
-    marginVertical: 10,
-    backgroundColor: colors.panel,
+    marginVertical: 7,
+    backgroundColor: "#25282e",
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 22,
+    borderColor: "#3c4047",
+    borderRadius: 26,
+  },
+  bottom: { ...shared.row, gap: 0 },
+  project: {
+    ...shared.row,
+    gap: 6,
+    flexShrink: 1,
+    maxWidth: "44%",
+    minWidth: 40,
+    minHeight: 44,
+    paddingLeft: 6,
+  },
+  model: {
+    ...shared.row,
+    gap: 4,
+    paddingRight: 12,
+    flexShrink: 1,
+    maxWidth: "48%",
+    minHeight: 44,
+  },
+  modelText: {
+    color: colors.ink,
+    fontSize: 14,
+    fontWeight: "500",
+    flexShrink: 1,
   },
   input: {
-    flex: 1,
-    maxHeight: 108,
-    paddingHorizontal: 6,
-    textAlignVertical: "center",
+    maxHeight: 106,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    textAlignVertical: "top",
+    backgroundColor: "transparent",
+    minHeight: 42,
+    lineHeight: 22,
+  },
+  assets: { margin: 5, maxHeight: 42 },
+  asset: {
+    ...shared.row,
+    maxWidth: 215,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: colors.bg,
+    borderRadius: 11,
+    marginRight: 5,
   },
 });

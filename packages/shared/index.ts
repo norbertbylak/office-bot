@@ -162,6 +162,8 @@ export const agent = z.object({
   name: z.string(),
   jobTitle: z.string(),
   avatar: z.number(),
+  provider: z.enum(["codex", "claude"]).optional(),
+  modelName: z.string().optional(),
 });
 const chatLink = z.object({ agentId: id, thread: id, title: z.string() });
 export const chatSearch = z.strictObject({
@@ -215,6 +217,8 @@ export const conversation = z.object({
       id,
       text: z.string(),
       reply: z.string(),
+      startedAt: z.number().nullish(),
+      finishedAt: z.number().nullish(),
       retry: z.boolean().optional(),
       review: z.boolean().optional(),
       steps: z
@@ -235,6 +239,11 @@ export const conversation = z.object({
         )
         .optional(),
       ticketIds: z.array(z.int().positive()).default([]),
+      ticketLinks: z
+        .array(
+          z.object({ id: z.int().positive(), title: z.string(), status: id }),
+        )
+        .optional(),
       created: z.array(z.int().positive()).default([]),
       updated: z.array(z.int().positive()).default([]),
       status: z.string(),
@@ -260,6 +269,7 @@ export const attachment = z.strictObject({
     .pipe(z.base64()),
 });
 export const maxTicketFiles = 12;
+export const maxChatTickets = 12;
 const uploads = z.array(attachment).min(1).max(maxTicketFiles).optional();
 export type Upload = z.infer<typeof attachment>;
 export type { TicketFilters } from "../../src/shared/work/ticketSearch";
@@ -354,6 +364,13 @@ const report = z.discriminatedUnion("state", [
 export type DiscussionEntry = z.infer<typeof entry> | z.infer<typeof answered>;
 
 export const board = z.object({
+  counts: z
+    .object({
+      open: z.int().nonnegative(),
+      completed: z.int().nonnegative(),
+      groups: z.record(z.string(), z.int().nonnegative()),
+    })
+    .optional(),
   goals: z.array(z.object({ id: z.int(), name: z.string() })).optional(),
   more: z.boolean(),
   statuses: z.array(z.object({ id, label: z.string() })),
@@ -529,7 +546,7 @@ export const message = z.strictObject({
   text: z.string().max(20000),
   file: attachment.optional(),
   files: z.array(attachment).max(64).optional(),
-  ticketIds: z.array(z.int().positive()).max(12).optional(),
+  ticketIds: z.array(z.int().positive()).max(maxChatTickets).optional(),
   mentions: mentions.optional(),
 });
 export const readChat = z.strictObject({
