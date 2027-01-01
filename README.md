@@ -64,6 +64,8 @@ In our demo office, Ada groups duplicate reports. Theo checks the likely causes.
 
 ## Connect another computer or a phone
 
+**iPhone on a Mac** · A [free Apple Account](docs/self-hosting.md#iphone-with-a-free-apple-account) is enough to test chats and tickets. After the one-time signing setup, connect the phone by USB and run `pnpm --filter @office-bot/mobile ios --device`. The command prepares the Xcode project automatically.
+
 **On the same Wi-Fi**, open your local office, click the workspace icon → **Connections → Devices → Pair a phone**, then scan the code in the Office Bot [mobile development build](docs/self-hosting.md#install-the-phone-app). The first phone to scan gets access to this office. Keep the QR private and the computer awake.
 
 [Step-by-step Wi-Fi setup](docs/self-hosting.md#pair-over-wi-fi) · [Tailscale or private HTTPS](docs/self-hosting.md#make-the-host-reachable) · [Run a Linux host](docs/self-hosting.md#run-on-linux) · [Architecture and release checks](docs/remote-workspaces.md)

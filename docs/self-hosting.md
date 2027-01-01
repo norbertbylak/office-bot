@@ -18,16 +18,46 @@ Use this route for an office running inside the desktop app. You need a trusted 
 
 ## Install the phone app
 
-The source preview uses a native [Expo development build](https://docs.expo.dev/guides/local-app-development/). Rebuild any version installed before Wi-Fi pairing. Expo Go and a Metro reload alone do not include the native TLS module. If you keep generated native projects from an earlier checkout, run `pnpm --filter @office-bot/mobile exec expo prebuild --platform ios` (or `android`) to refresh their settings.
+The source preview uses a native [Expo development build](https://docs.expo.dev/guides/local-app-development/). Expo Go lacks the native Wi-Fi module. From the repository root, run `pnpm install --frozen-lockfile` after updating the checkout. Use a second terminal for the phone while the desktop stays open.
 
-From the repository root, install dependencies once with `pnpm install --frozen-lockfile`. Connect the phone by USB. In a separate terminal, use the command for your device.
+### iPhone with a free Apple Account
 
-| Phone   | Preparation                                                                                                                               | Install and start                                   |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| iPhone  | Use a Mac with Xcode and signing configured. Trust the Mac and enable [Developer Mode](https://docs.expo.dev/guides/ios-developer-mode/). | `pnpm --filter @office-bot/mobile ios --device`     |
-| Android | Install the Android toolchain, enable [USB debugging](https://developer.android.com/studio/run/device) and authorize the computer.        | `pnpm --filter @office-bot/mobile android --device` |
+You can test pairing, chats, tickets and live updates on your iPhone with an [Apple Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account/#enable-a-personal-team-in-xcode). Push notifications are off by default. You do not need a paid membership, an Expo account or TestFlight.
 
-Choose your phone in the device list. On later launches, use `pnpm mobile` and open Office Bot on the phone. Keep Metro on a trusted development network. The development build must reach Metro to load its code, separately from the connection to the office. The repository does not ship a signed mobile app.
+1. **Once on the Mac**, install Xcode and open it to finish setup. In **Xcode → Settings → Apple Accounts**, sign in and select your Personal Team. If you have no valid **Apple Development** certificate, use [Manage Certificates → + → Apple Development](https://help.apple.com/xcode/mac/current/en.lproj/dev154b28f09.html). You can close Xcode after this.
+2. Connect the unlocked iPhone by USB, trust the Mac and enable [Developer Mode](https://docs.expo.dev/guides/ios-developer-mode/). Keep both devices on the same trusted Wi-Fi.
+3. **Install or update**, including after an earlier failed build. Run this from the repository root and select your iPhone. Choose your Personal Team if Expo lists several signing identities.
+
+   ```sh
+   pnpm --filter @office-bot/mobile ios --device
+   ```
+
+4. Allow any macOS signing prompts. Once Office Bot opens, leave Metro running and [scan the QR in the desktop app](#pair-over-wi-fi).
+
+The command refreshes the generated project in place before running Expo. It removes stale push entitlements and declares the Metro address file (`ip.txt`) as a build output. Leave Xcode's build phases and script sandbox settings alone. The raw `expo run:ios` command skips this refresh on an existing project.
+
+**If installation fails**
+
+- **No code signing certificates** — run `security find-identity -p codesigning -v` on the Mac. Look for an Apple Development identity. If missing, complete step 1 and retry.
+- **Bundle identifier unavailable** — set a unique ID in `apps/mobile/.env.local`, for example `OFFICE_IOS_BUNDLE_ID=com.example.myoffice` with your own identifier. Run the install command again. Keep the same ID for updates. A different ID installs a separate app that needs pairing again.
+- **Personal Team does not support Push Notifications** — remove any `OFFICE_IOS_PUSH=1` override from the shell and local environment files, then use the install command above. Android notification settings are independent.
+- **App stops opening after a week** — Apple Personal Team profiles expire after seven days. Reconnect by USB and run the same install command to renew the profile.
+
+### Android
+
+Install the Android toolchain, enable [USB debugging](https://developer.android.com/studio/run/device), connect by USB and authorize the computer. If you generated an Android project before Wi-Fi pairing, refresh it with `pnpm --filter @office-bot/mobile exec expo prebuild --platform android --no-clean`.
+
+```sh
+pnpm --filter @office-bot/mobile android --device
+```
+
+### Later launches
+
+Run `pnpm mobile` and open Office Bot on the phone. Keep Metro on a trusted development network. The development build must reach Metro to load its code, separately from the connection to the office. The repository does not ship a signed mobile app.
+
+To pair another workspace, tap the current office name and choose **Connect another office**. A Personal Team profile hides the push registration button.
+
+<img src="media/mobile-offices.png" alt="Offices menu in a component preview with a simulated Personal Team profile" width="393" />
 
 ## Switching routes
 
@@ -90,7 +120,7 @@ For direct access, follow [Pair over Wi-Fi](#pair-over-wi-fi). For proxy access,
 
 ![Devices in an example office after pairing a phone on a loopback test host](media/remote-devices.png)
 
-Optional ticket notifications need a development or production build configured with your Expo project and [push credentials](https://docs.expo.dev/push-notifications/push-notifications-setup/). No credentials ship with the project. Enabling notifications sends a device token, generic alert and routing IDs to the [Expo push service](https://docs.expo.dev/push-notifications/sending-notifications/). Opening an alert fetches the ticket with the current grant. Delivery is best effort. Check Tickets for pending work.
+Optional ticket notifications need a development or production build configured with your Expo project and [push credentials](https://docs.expo.dev/push-notifications/push-notifications-setup/). On iOS, only teams with the push capability should set `OFFICE_IOS_PUSH=1` in `apps/mobile/.env.local` and rebuild. The iPhone app checks the installed profile before offering registration. No credentials ship with the project. Enabling notifications sends a device token, generic alert and routing IDs to the [Expo push service](https://docs.expo.dev/push-notifications/sending-notifications/). Opening an alert fetches the ticket with the current grant. Delivery is best effort. Check Tickets for pending work.
 
 ## Run as a service
 
