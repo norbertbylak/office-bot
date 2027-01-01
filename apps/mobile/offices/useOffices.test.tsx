@@ -31,7 +31,9 @@ function response(host: string, ticket: number) {
 function CurrentTicket() {
   const { active, page, notification } = useOffices();
 
-  return <span>{[active?.name, page, notification?.ticket].join("/")}</span>;
+  const screen = typeof page === "string" ? page : "offices";
+
+  return <span>{[active?.name, screen, notification?.ticket].join("/")}</span>;
 }
 
 it("routes a ticket to its saved host at launch and ignores notifications from unknown hosts", async () => {

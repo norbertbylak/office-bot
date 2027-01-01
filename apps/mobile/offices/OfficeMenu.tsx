@@ -89,7 +89,7 @@ export function OfficeMenu({
             <Pressable
               style={shared.flex}
               accessibilityRole="button"
-              onPress={() => onChoose(office)}
+              onPress={office === active ? onBack : () => onChoose(office)}
             >
               <Text
                 style={[shared.heading, office === active && styles.active]}

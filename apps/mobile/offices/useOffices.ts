@@ -7,7 +7,7 @@ import type { Draft } from "../chats/Composer";
 import { t } from "../strings";
 import { pinned } from "../lan";
 import { watchTickets } from "./notifications";
-import type { Tab } from "./OfficeNavigation";
+import type { Page } from "./OfficeNavigation";
 
 const storeKey = "office.sessions.v1";
 const savedOffices = z.array(z.object({ grant: session, name: z.string() }));
@@ -34,7 +34,7 @@ async function restoreOffices(): Promise<SavedOffice[]> {
 
 export function useOffices() {
   const [offices, setOffices] = useState<SavedOffice[]>();
-  const [page, setPage] = useState<Tab | "offices" | "pairing">("chats");
+  const [page, setPage] = useState<Page>("chats");
   const [notification, setNotification] = useState<{
     office: SavedOffice;
     ticket: number;

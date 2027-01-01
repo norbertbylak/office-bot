@@ -8,12 +8,12 @@ import { t } from "../strings";
 import { pinned } from "../lan";
 import { colors, shared } from "../ui/theme";
 import { OfficeMenu, type OfficeSelection } from "./OfficeMenu";
-import { OfficeHeader, OfficeTabs, type Tab } from "./OfficeNavigation";
+import { OfficeHeader, OfficeTabs, type Page } from "./OfficeNavigation";
 import type { TicketNotification } from "./notifications";
 
 interface OfficeProps extends OfficeSelection {
-  page: Tab | "offices";
-  onNavigate: (page: Tab | "offices" | "pairing") => void;
+  page: Exclude<Page, "pairing">;
+  onNavigate: (page: Page) => void;
   notification?: Pick<TicketNotification, "ticket" | "id">;
 }
 
@@ -29,25 +29,29 @@ export function Office({
   const load = useCallback(() => client.summary(), [client]);
   const { data: summary, error } = useLive(load, live, "summary");
 
-  if (page === "offices" || live.status === "denied") {
-    return (
-      <OfficeMenu
-        {...selection}
-        client={client}
-        live={live}
-        notifications={summary?.notifications ?? false}
-        onAdd={() => onNavigate("pairing")}
-        onBack={() => onNavigate("chats")}
-      />
-    );
+  const menuOpen = typeof page === "object";
+  const tab = menuOpen ? page.menuFor : page;
+  const menu = (
+    <OfficeMenu
+      {...selection}
+      client={client}
+      live={live}
+      notifications={summary?.notifications ?? false}
+      onAdd={() => onNavigate("pairing")}
+      onBack={() => onNavigate(tab)}
+    />
+  );
+  if (live.status === "denied") {
+    return menu;
   }
 
-  return (
-    <View style={shared.flex}>
+  // Keep the draft and retry ID with their editor until the office changes.
+  const workspace = (
+    <View style={menuOpen ? styles.hidden : shared.flex}>
       <OfficeHeader
         name={summary?.office.name ?? active.name}
         status={live.status}
-        onPress={() => onNavigate("offices")}
+        onPress={() => onNavigate({ menuFor: tab })}
       />
       {!!error && (
         <Text style={shared.error} onPress={() => live.refresh()}>
@@ -66,8 +70,7 @@ export function Office({
       )}
       {summary && summary.agents.length > 0 && (
         <>
-          {/* Keep both editors mounted when switching tabs. */}
-          <View style={page === "chats" ? shared.flex : styles.hidden}>
+          <View style={tab === "chats" ? shared.flex : styles.hidden}>
             <Chats
               drafts={active.drafts}
               client={client}
@@ -75,7 +78,7 @@ export function Office({
               summary={summary}
             />
           </View>
-          <View style={page === "tickets" ? shared.flex : styles.hidden}>
+          <View style={tab === "tickets" ? shared.flex : styles.hidden}>
             <Tickets
               key={notification?.id}
               initialTicket={notification?.ticket}
@@ -84,10 +87,17 @@ export function Office({
               summary={summary}
             />
           </View>
-          <OfficeTabs active={page} onSelect={onNavigate} />
+          <OfficeTabs active={tab} onSelect={onNavigate} />
         </>
       )}
     </View>
+  );
+
+  return (
+    <>
+      {menuOpen && menu}
+      {workspace}
+    </>
   );
 }
 

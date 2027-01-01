@@ -49,6 +49,8 @@ const tabs = [
 
 export type Tab = (typeof tabs)[number]["id"];
 
+export type Page = Tab | { menuFor: Tab } | "pairing";
+
 interface OfficeTabsProps {
   active: Tab;
   onSelect: (tab: Tab) => void;
