@@ -85,6 +85,7 @@ export function Tickets({
     case "edit":
       content = (
         <TicketEditor
+          management={summary.management}
           client={client}
           live={live}
           ticket={screen.original}
@@ -102,6 +103,7 @@ export function Tickets({
       const ticket = board?.tickets.find((item) => item.id === screen.id);
       content = ticket ? (
         <TicketDetails
+          management={summary.management}
           key={ticket.id}
           drafts={drafts}
           client={client}

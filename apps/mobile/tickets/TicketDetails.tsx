@@ -29,12 +29,17 @@ import { Comment } from "./Comment";
 import { Entry, suggestionLabel, TicketContext } from "./Discussion";
 import { Choice, Owner, ownerId } from "./TicketFields";
 
-interface TicketActionProps {
+interface TicketProps {
   ticket: Ticket;
   busy: boolean;
   onSave: Submit;
 }
-function TicketAction({ ticket, busy, onSave }: TicketActionProps) {
+
+interface TicketActionProps extends TicketProps {
+  management: boolean;
+}
+
+function TicketAction({ ticket, busy, onSave, management }: TicketActionProps) {
   const current = revisionOf(ticket);
 
   const scope = "TASK-" + ticket.id + " · " + ticket.title;
@@ -43,6 +48,9 @@ function TicketAction({ ticket, busy, onSave }: TicketActionProps) {
     ticket.reportFailed ||
     ticket.revisionFailed
   ) {
+    if (!management) {
+      return null;
+    }
     const recovery = ticket.revisionFailed ? "retryRevision" : "takeQuestion";
     const type = ticket.reportFailed ? "retryReport" : recovery;
     const title = {
@@ -108,7 +116,7 @@ function consequence(question: Question, choice: string | null) {
   return choice === "changes" ? t.revise : t.returnAgent;
 }
 
-interface ReplyProps extends TicketActionProps {
+interface ReplyProps extends TicketProps {
   drafts: Drafts;
   agents: Summary["agents"];
 }
@@ -249,6 +257,7 @@ function TicketReply({
 }
 
 interface TicketDetailsProps extends ReplyProps {
+  management: boolean;
   status: string;
   goal?: string;
   onBack: () => void;
@@ -260,6 +269,7 @@ interface TicketDetailsProps extends ReplyProps {
 }
 
 export function TicketDetails({
+  management,
   ticket,
   status,
   goal,
@@ -452,7 +462,7 @@ export function TicketDetails({
                 )
               );
             })}
-            {ticket.worktree && (
+            {management && ticket.worktree && (
               <Button
                 title={t.folder}
                 disabled={busy}
@@ -466,7 +476,12 @@ export function TicketDetails({
               />
             )}
             {!!failure && <Text style={shared.error}>{failure}</Text>}
-            <TicketAction ticket={ticket} busy={busy} onSave={onSave} />
+            <TicketAction
+              management={management}
+              ticket={ticket}
+              busy={busy}
+              onSave={onSave}
+            />
             {!ticket.question && commentBox}
             {!!ticket.activity.length && (
               <Text style={shared.label}>
@@ -476,30 +491,32 @@ export function TicketDetails({
           </View>
         }
         ListFooterComponent={
-          <View style={shared.body}>
-            {ticket.canDelete === false && (
-              <Text style={shared.caption}>{t.locked}</Text>
-            )}
-            <Option
-              danger
-              title={t.remove}
-              icon="trash-2"
-              disabled={busy || ticket.canDelete === false}
-              onPress={() =>
-                confirm(
-                  office + " · TASK-" + ticket.id,
-                  ticket.title + "\n" + t.removeTicket,
-                  () =>
-                    onSave({
-                      type: "deleteTicket",
-                      current: revisionOf(ticket),
-                      position: ticket.position,
-                    }),
-                  true,
-                )
-              }
-            />
-          </View>
+          management ? (
+            <View style={shared.body}>
+              {ticket.canDelete === false && (
+                <Text style={shared.caption}>{t.locked}</Text>
+              )}
+              <Option
+                danger
+                title={t.remove}
+                icon="trash-2"
+                disabled={busy || ticket.canDelete === false}
+                onPress={() =>
+                  confirm(
+                    office + " · TASK-" + ticket.id,
+                    ticket.title + "\n" + t.removeTicket,
+                    () =>
+                      onSave({
+                        type: "deleteTicket",
+                        current: revisionOf(ticket),
+                        position: ticket.position,
+                      }),
+                    true,
+                  )
+                }
+              />
+            </View>
+          ) : undefined
         }
         renderItem={({ item }) => (
           <View style={styles.entry}>

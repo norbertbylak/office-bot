@@ -6,6 +6,7 @@ import { expect, it, vi } from "vitest";
 import { OfficeClient } from "@office-bot/client";
 import { board, summary } from "@office-bot/shared";
 import type { Live } from "../data";
+import { t } from "../strings";
 import { Tickets } from "./Tickets";
 
 vi.mock("expo-secure-store", () => ({
@@ -22,22 +23,39 @@ vi.mock("expo-crypto", () => ({ randomUUID: () => "command" }));
 vi.mock("expo-localization", () => ({ getLocales: () => [] }));
 vi.mock("@expo/vector-icons/Feather", () => ({ default: () => null }));
 vi.mock("../ui/Avatar", () => ({ Avatar: () => null }));
+interface PressProps {
+  children: ReactNode;
+  onPress: () => void;
+}
+
 interface ListProps {
   ListHeaderComponent: ReactNode;
+  ListFooterComponent: ReactNode;
   data: { at: number }[];
   renderItem: (args: { item: unknown }) => ReactNode;
 }
 
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
+  Pressable: ({ children, onPress }: PressProps) => (
+    <button type="button" onClick={onPress}>
+      {children}
+    </button>
+  ),
   Keyboard: { dismiss: vi.fn() },
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  FlatList: ({ ListHeaderComponent, data, renderItem }: ListProps) => (
+  FlatList: ({
+    ListHeaderComponent,
+    ListFooterComponent,
+    data,
+    renderItem,
+  }: ListProps) => (
     <section>
       {ListHeaderComponent}
       {data.map((item) => (
         <div key={item.at}>{renderItem({ item })}</div>
       ))}
+      {ListFooterComponent}
     </section>
   ),
   Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
@@ -68,7 +86,7 @@ vi.mock("../ui/Controls", () => ({
 }));
 
 it.each([true, false])(
-  "keeps the discussion open across an update and clears only a confirmed comment (visible on delivery %s)",
+  "updates delete access without losing the discussion and clears only a confirmed comment (visible on delivery %s)",
   async (visible) => {
     const client = new OfficeClient({
       host: "studio",
@@ -127,14 +145,14 @@ it.each([true, false])(
     const host = document.createElement("div");
     const root = createRoot(host);
     const onBack = vi.fn();
-    function render(visible: boolean) {
+    function render(visible: boolean, management = false) {
       root.render(
         <Tickets
           officeReady
           drafts={drafts}
           client={client}
           live={live}
-          summary={office}
+          summary={{ ...office, management }}
           visible={visible}
           screen={{ kind: "details", id: 7 }}
           onOpen={vi.fn()}
@@ -152,6 +170,9 @@ it.each([true, false])(
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
       host.querySelector("section")!.scrollTop = 320;
+      expect(host.textContent).not.toContain(t.remove);
+      act(() => render(true, true));
+      expect(host.textContent).toContain(t.remove);
       act(() => render(false));
       activity.push({ text: "From desktop", at: 2 });
       await act(() =>
@@ -159,6 +180,7 @@ it.each([true, false])(
       );
       act(() => render(true));
       expect(host.textContent).toContain("From desktop");
+      expect(host.textContent).not.toContain(t.remove);
       expect(host.querySelector("input")?.value).toBe("Draft");
       expect(host.querySelector("section")?.scrollTop).toBe(320);
       await act(async () => {

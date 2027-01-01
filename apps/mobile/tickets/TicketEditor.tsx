@@ -55,6 +55,7 @@ function Property({ title, value, onOpen, leading }: PropertyProps) {
 }
 
 interface TicketEditorProps {
+  management: boolean;
   client: OfficeClient;
   live: Live;
   ticket?: Ticket;
@@ -68,6 +69,7 @@ interface TicketEditorProps {
 }
 
 export function TicketEditor({
+  management,
   client,
   live,
   ticket,
@@ -88,7 +90,8 @@ export function TicketEditor({
       ? editableFields(ticket)
       : { title: "", description: "", agentId: null, status: "todo" },
   };
-  const { draft, uploads, removedFiles = [], newGoal = "" } = value;
+  const { draft, uploads, newGoal = "" } = value;
+  const removedFiles = management ? (value.removedFiles ?? []) : [];
   const { title, description, agentId, status, goalId } = draft;
   const dependencies = draft.dependsOn ?? ticket?.dependsOn ?? [];
   const [page, show] = useState<
@@ -342,26 +345,32 @@ export function TicketEditor({
                 files={uploads}
                 onChange={(files) => update({ ...value, uploads: files })}
               />
-              {ticket?.files.map((file) => (
-                <Option
-                  key={file.id}
-                  title={file.name}
-                  hint={
-                    removedFiles.includes(file.id) ? t.removeFile : undefined
-                  }
-                  icon={
-                    removedFiles.includes(file.id) ? "rotate-ccw" : "trash-2"
-                  }
-                  onPress={() =>
-                    update({
-                      ...value,
-                      removedFiles: removedFiles.includes(file.id)
-                        ? removedFiles.filter((id) => id !== file.id)
-                        : [...removedFiles, file.id],
-                    })
-                  }
-                />
-              ))}
+              {ticket?.files.map((file) =>
+                management ? (
+                  <Option
+                    key={file.id}
+                    title={file.name}
+                    hint={
+                      removedFiles.includes(file.id) ? t.removeFile : undefined
+                    }
+                    icon={
+                      removedFiles.includes(file.id) ? "rotate-ccw" : "trash-2"
+                    }
+                    onPress={() =>
+                      update({
+                        ...value,
+                        removedFiles: removedFiles.includes(file.id)
+                          ? removedFiles.filter((id) => id !== file.id)
+                          : [...removedFiles, file.id],
+                      })
+                    }
+                  />
+                ) : (
+                  <Text key={file.id} style={shared.text}>
+                    {file.name}
+                  </Text>
+                ),
+              )}
             </>
           )}
         </Sheet>
