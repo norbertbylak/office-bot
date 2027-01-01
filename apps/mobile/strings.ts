@@ -4,6 +4,37 @@ import { defaultStages } from "../../src/shared/work/tickets";
 import { polishStages } from "../../src/shared/work/stageLabels";
 
 const english = {
+  moveHint: "Hold to switch between To do and Backlog.",
+  effort: "Reasoning effort",
+  holdTicket: "This ticket will wait in the backlog until you start it.",
+  move: "Move",
+
+  searchModel: "Search models",
+
+  workedFor: "Worked for",
+  reading: "Read",
+  changesMade: "Edits",
+  commands: "Commands",
+  lookups: "Searches",
+  runTools: "Tools",
+  selectProject: "Choose project",
+  addTicket: "Attach ticket",
+
+  filterAgent: "Tap to filter chats. Hold to start a new chat.",
+
+  recent: "Recent chats",
+  clearFilters: "Clear filters",
+  everyone: "All agents",
+  allGoals: "All goals",
+  addGoal: "New goal",
+  noGoal: "No goal",
+  noDependencies: "None",
+  noTickets: "No open tickets",
+  resetSearch: "Clear search",
+  draftTitle: "Ticket title",
+  composeHint: "Add a description or mention an agent with @…",
+  attachments: "Attachments",
+
   filters: "Filters",
   openTickets: "Open",
   doneTickets: "Completed",
@@ -62,7 +93,6 @@ const english = {
   report: "Retry report",
   revision: "Retry revision",
   goal: "Goal",
-  depends: "Prerequisites (ticket numbers separated by commas)",
   tools: "Office tools",
   check: "Check delivery",
   received: "The host confirmed this operation.",
@@ -192,7 +222,6 @@ const english = {
   pauseEvent: "Paused",
   deniedEvent: "Handoff denied",
   handoffLimit: "Handoff limit reached",
-  noteOnly: "Comment only",
   hint: "Start with @ to choose an agent",
   sendTo: "Send command to",
   queueTo: "Queue command for",
@@ -253,7 +282,7 @@ const english = {
   stop: "Stop",
   waiting: "Agent waiting for approval · Chats → Office tools",
   typing: "Working…",
-  fresh: "New conversation",
+  fresh: "New chat",
   fileSize: "Choose a file up to 6 MB.",
   empty: "Choose a teammate to start a conversation.",
   start: "Start",
@@ -291,6 +320,37 @@ const english = {
 };
 type Strings = typeof english;
 const polish: Strings = {
+  moveHint: "Przytrzymaj, aby przenieść między Do zrobienia i Backlogiem.",
+  effort: "Poziom rozumowania",
+  holdTicket: "Zadanie będzie czekać w backlogu, aż je uruchomisz.",
+  move: "Przenieś",
+
+  searchModel: "Szukaj modeli",
+
+  workedFor: "Czas pracy",
+  reading: "Odczyt",
+  changesMade: "Edycje",
+  commands: "Polecenia",
+  lookups: "Wyszukiwania",
+  runTools: "Narzędzia",
+  selectProject: "Wybierz projekt",
+  addTicket: "Załącz ticket",
+
+  filterAgent: "Stuknij, aby filtrować. Przytrzymaj, aby rozpocząć czat.",
+
+  recent: "Ostatnie rozmowy",
+  clearFilters: "Wyczyść filtry",
+  everyone: "Wszyscy agenci",
+  allGoals: "Wszystkie cele",
+  addGoal: "Nowy cel",
+  noGoal: "Bez celu",
+  noDependencies: "Brak",
+  noTickets: "Brak otwartych ticketów",
+  resetSearch: "Wyczyść wyszukiwanie",
+  draftTitle: "Tytuł ticketu",
+  composeHint: "Dodaj opis lub oznacz agenta przez @…",
+  attachments: "Załączniki",
+
   filters: "Filtry",
   openTickets: "Otwarte",
   doneTickets: "Ukończone",
@@ -347,7 +407,6 @@ const polish: Strings = {
   report: "Ponów raport",
   revision: "Ponów poprawki",
   goal: "Cel",
-  depends: "Zależności (numery ticketów po przecinku)",
   tools: "Narzędzia biura",
   check: "Sprawdź dostarczenie",
   received: "Host potwierdził operację.",
@@ -477,7 +536,6 @@ const polish: Strings = {
   pauseEvent: "Wstrzymano",
   deniedEvent: "Odmowa przekazania",
   handoffLimit: "Osiągnięto limit przekazań",
-  noteOnly: "Tylko komentarz",
   hint: "Zacznij od @, aby wybrać agenta",
   sendTo: "Wyślij polecenie do",
   queueTo: "Dodaj polecenie do kolejki dla",

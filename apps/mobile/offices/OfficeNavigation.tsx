@@ -1,3 +1,5 @@
+import { useState, type ReactNode } from "react";
+import { Slider } from "../ui/Motion";
 import Feather from "@expo/vector-icons/Feather";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ConnectionState } from "@office-bot/client";
@@ -15,38 +17,49 @@ interface OfficeHeaderProps {
   name: string;
   status: ConnectionState;
   onPress: () => void;
+  children: ReactNode;
 }
 
-export function OfficeHeader({ name, status, onPress }: OfficeHeaderProps) {
-  const color = status === "online" ? colors.mint : colors.peach;
-
+export function OfficeHeader({
+  name,
+  status,
+  onPress,
+  children,
+}: OfficeHeaderProps) {
   return (
-    <Pressable
-      style={[shared.row, shared.head]}
-      accessibilityRole="button"
-      accessibilityLabel={t.offices}
-      onPress={onPress}
-    >
-      <Feather name="box" color={colors.peach} size={21} />
-      <View style={[shared.row, shared.flex]}>
-        <Text style={styles.name} numberOfLines={1}>
+    <View style={styles.bar}>
+      <Pressable
+        style={({ pressed }) => [styles.office, pressed && shared.pressed]}
+        accessibilityRole="button"
+        accessibilityLabel={t.offices}
+        accessibilityValue={{ text: name + ", " + connectionLabels[status] }}
+        onPress={onPress}
+      >
+        <View style={styles.brand}>
+          <Feather name="box" color={colors.peach} size={19} />
+          <View
+            style={[
+              styles.dot,
+              {
+                backgroundColor:
+                  status === "online" ? colors.mint : colors.peach,
+              },
+            ]}
+          />
+        </View>
+        <Text numberOfLines={1} style={styles.name}>
           {name}
         </Text>
-        <Feather name="chevron-down" size={16} color={colors.muted} />
-      </View>
-      <Text style={[shared.caption, shared.shrink, { color }]}>
-        {connectionLabels[status]}
-      </Text>
-    </Pressable>
+        <Feather name="chevron-down" size={14} color={colors.muted} />
+      </Pressable>
+      {children}
+    </View>
   );
 }
 
-const tabs = [
-  { id: "chats", icon: "message-circle" },
-  { id: "tickets", icon: "check-square" },
-] as const;
+const tabs = ["chats", "tickets"] as const;
 
-export type Tab = (typeof tabs)[number]["id"];
+export type Tab = (typeof tabs)[number];
 
 export type Page = Tab | { menuFor: Tab } | "pairing";
 
@@ -56,26 +69,38 @@ interface OfficeTabsProps {
 }
 
 export function OfficeTabs({ active, onSelect }: OfficeTabsProps) {
+  const [width, measure] = useState(0);
+
   return (
-    <View style={styles.tabs}>
-      {tabs.map(({ id, icon }) => {
-        const selected = id === active;
-        const color = selected ? colors.peach : colors.muted;
+    <View
+      style={styles.tabs}
+      onLayout={(e) => measure(e.nativeEvent.layout.width / 2)}
+    >
+      <Slider
+        width={width}
+        second={active === "tickets"}
+        style={styles.selection}
+      />
+      {tabs.map((id) => {
+        const selected = active === id;
 
         return (
           <Pressable
             key={id}
             accessibilityRole="tab"
+            accessibilityLabel={t[id]}
             accessibilityState={{ selected }}
             onPress={() => onSelect(id)}
-            style={({ pressed }) => [
-              styles.tab,
-              selected && styles.selected,
-              pressed && styles.pressed,
-            ]}
+            style={({ pressed }) => [styles.tab, pressed && shared.pressed]}
           >
-            <Feather name={icon} size={19} color={color} />
-            <Text style={[styles.tabLabel, { color }]}>{t[id]}</Text>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              maxFontSizeMultiplier={1.35}
+              style={[styles.label, selected && styles.selected]}
+            >
+              {t[id]}
+            </Text>
           </Pressable>
         );
       })}
@@ -84,23 +109,52 @@ export function OfficeTabs({ active, onSelect }: OfficeTabsProps) {
 }
 
 const styles = StyleSheet.create({
-  name: { ...shared.name, flexShrink: 1 },
-  tabs: {
-    paddingHorizontal: 16,
-    gap: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
-    flexDirection: "row",
-    paddingVertical: 8,
-  },
-  tab: {
-    ...shared.center,
+  bar: {
     ...shared.row,
-    flex: 1,
-    minHeight: 48,
-    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    justifyContent: "space-between",
+    minHeight: 56,
   },
-  selected: { backgroundColor: colors.peach + "16" },
-  pressed: { opacity: 0.7 },
-  tabLabel: { ...shared.caption, flexShrink: 1, fontWeight: "600" },
+  office: { ...shared.row, flex: 1, minHeight: 44, gap: 8 },
+  brand: {
+    ...shared.center,
+    width: 32,
+    height: 32,
+    borderRadius: 11,
+    backgroundColor: colors.peach + "14",
+  },
+  dot: {
+    position: "absolute",
+    bottom: -1,
+    right: -1,
+    width: 10,
+    height: 10,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: colors.bg,
+  },
+  name: { ...shared.heading, flexShrink: 1, letterSpacing: -0.45 },
+  tabs: {
+    ...shared.row,
+    gap: 0,
+    width: "48%",
+    maxWidth: 215,
+    minHeight: 44,
+    backgroundColor: colors.panel,
+    borderRadius: 24,
+  },
+  selection: {
+    position: "absolute",
+    top: 3,
+    bottom: 3,
+    left: 0,
+    borderColor: colors.panel,
+    borderWidth: 2,
+    borderRadius: 22,
+    backgroundColor: "#383a40",
+  },
+  tab: { ...shared.center, flex: 1, minHeight: 44, paddingHorizontal: 7 },
+  label: { fontSize: 14, color: colors.muted, fontWeight: "500" },
+  selected: { color: colors.ink, fontWeight: "600" },
 });

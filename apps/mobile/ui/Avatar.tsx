@@ -26,11 +26,11 @@ export function Avatar({
   const frame = {
     width: size,
     height: size,
-    borderRadius: size * 0.32,
-    borderColor: color + "26",
-    backgroundColor: color + "20",
+    borderRadius: size / 2,
+    borderColor: color + "16",
+    backgroundColor: color + "14",
   };
-  const portrait = { height: size * 0.88, width: size * 0.88 };
+  const portrait = { height: size * 0.87, width: size * 0.87 };
 
   return (
     <View style={[styles.avatar, frame]}>

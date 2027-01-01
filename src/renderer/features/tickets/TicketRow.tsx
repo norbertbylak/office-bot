@@ -14,7 +14,7 @@ import { IconButton } from "../../ui/Controls";
 import { MarkdownReply } from "../../shared/markdown/MarkdownReply";
 import { PetPortrait } from "../../shared/avatars/PetPortrait";
 import { useWorkAction, WorkError } from "../../shared/work/WorkUI";
-import { stageChange } from "./editableFields";
+import { stageChange } from "#shared/work/editableFields";
 
 export const ticketTransferType = "application/x-office-ticket";
 

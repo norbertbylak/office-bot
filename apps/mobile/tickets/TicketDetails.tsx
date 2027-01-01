@@ -18,9 +18,13 @@ import { canAnswer } from "../../../src/shared/work/decision";
 import { revisionOf } from "../../../src/shared/work/revision";
 import { ticketLimits } from "../../../src/shared/work/tickets";
 import { t } from "../strings";
-import { Button, Field, Header } from "../ui/Controls";
+import { TicketInput } from "./TicketInput";
+import { StageMark } from "./StageMark";
+import { Option } from "../ui/Sheet";
+import { Avatar } from "../ui/Avatar";
+import { Button, Header } from "../ui/Controls";
 import { Markdown } from "../ui/Markdown";
-import { shared } from "../ui/theme";
+import { shared, colors, avatarSize } from "../ui/theme";
 import { Comment } from "./Comment";
 import { Entry, suggestionLabel, TicketContext } from "./Discussion";
 import { Choice, Owner, ownerId } from "./TicketFields";
@@ -105,12 +109,12 @@ function consequence(question: Question, choice: string | null) {
 }
 
 interface ReplyProps extends TicketActionProps {
-  status: string;
   drafts: Drafts;
   agents: Summary["agents"];
 }
 
 interface TicketReplyProps extends ReplyProps {
+  commenting: boolean;
   onEditorLayout: (event: LayoutChangeEvent) => void;
   onFocus: () => void;
   onBlur: () => void;
@@ -118,7 +122,7 @@ interface TicketReplyProps extends ReplyProps {
 
 function TicketReply({
   ticket,
-  status,
+  commenting,
   drafts,
   busy,
   onSave,
@@ -175,8 +179,7 @@ function TicketReply({
 
   return (
     <>
-      <View style={shared.panel}>
-        <Text style={shared.accent}>{status}</Text>
+      <View style={styles.question}>
         {question.isOutput && (
           <Text style={shared.heading}>
             {t.result} · {t.version} {ticket.outputVersion ?? 1}
@@ -189,58 +192,65 @@ function TicketReply({
         {!!question.consultation?.reason && (
           <Markdown text={question.consultation.reason} />
         )}
-        {question.suggestions.map((item) => (
-          <Choice
-            key={item}
-            title={suggestionLabel(question, item)}
-            selected={choice === item}
-            onPress={() =>
-              setDraft({
-                comment,
-                uploads,
-                choice: choice === item ? null : item,
-              })
+        {!commenting && (
+          <View style={shared.wrap}>
+            {question.suggestions.map((item) => (
+              <Choice
+                key={item}
+                title={suggestionLabel(question, item)}
+                selected={choice === item}
+                onPress={() =>
+                  setDraft({
+                    comment,
+                    uploads,
+                    choice: choice === item ? null : item,
+                  })
+                }
+              />
+            ))}
+          </View>
+        )}
+      </View>
+      {!commenting && (
+        <View onLayout={onEditorLayout}>
+          <TicketInput
+            input={{
+              onFocus,
+              onBlur,
+              value: comment,
+              onChangeText: (value) =>
+                setDraft({ comment: value, choice, uploads }),
+              placeholder: t.answer,
+              maxLength: ticketLimits.reply,
+            }}
+            title={
+              decision && choice ? suggestionLabel(question, choice) : t.respond
             }
-          />
-        ))}
-      </View>
-      <View style={shared.stack} onLayout={onEditorLayout}>
-        <Field
-          style={styles.answer}
-          onFocus={onFocus}
-          onBlur={onBlur}
-          value={comment}
-          onChangeText={(value) =>
-            setDraft({ comment: value, choice, uploads })
-          }
-          placeholder={t.answer}
-          multiline
-          maxLength={ticketLimits.reply}
-        />
-        {question.acceptsFiles && (
-          <Uploads
-            files={uploads}
-            disabled={busy}
-            onChange={(files) => setDraft({ ...reply, uploads: files })}
-          />
-        )}
-        {question.isOutput && choice === "changes" && !comment.trim() && (
-          <Text style={shared.caption}>{t.required}</Text>
-        )}
-        <Button
-          primary
-          title={
-            decision && choice ? suggestionLabel(question, choice) : t.respond
-          }
-          disabled={busy || !canAnswer(question, { ...reply, files: uploads })}
-          onPress={submit}
-        />
-      </View>
+            showLabel={!!(decision && choice)}
+            busy={busy}
+            valid={canAnswer(question, { ...reply, files: uploads })}
+            onSend={submit}
+          >
+            {question.acceptsFiles && (
+              <Uploads
+                files={uploads}
+                disabled={busy}
+                onChange={(files) => setDraft({ ...reply, uploads: files })}
+              />
+            )}
+            {question.isOutput && choice === "changes" && !comment.trim() && (
+              <Text style={shared.caption}>{t.required}</Text>
+            )}
+          </TicketInput>
+        </View>
+      )}
     </>
   );
 }
 
 interface TicketDetailsProps extends ReplyProps {
+  status: string;
+  goal?: string;
   onBack: () => void;
   onEdit: () => void;
   onChat: (target: ChatTarget) => void;
@@ -252,6 +262,7 @@ interface TicketDetailsProps extends ReplyProps {
 export function TicketDetails({
   ticket,
   status,
+  goal,
   agents,
   onBack,
   onEdit,
@@ -281,12 +292,13 @@ export function TicketDetails({
   }
   const list = useRef<FlatList<DiscussionEntry>>(null);
   const discussionTop = useRef(0);
-  const editorTop = useRef(0);
+  const editorBottom = useRef(0);
+  const viewport = useRef(0);
   const [editing, setEditing] = useState(false);
 
   function revealEditor() {
     list.current?.scrollToOffset({
-      offset: editorTop.current,
+      offset: Math.max(0, editorBottom.current + 58 - viewport.current),
       animated: false,
     });
   }
@@ -297,11 +309,25 @@ export function TicketDetails({
   }
 
   function measureEditor({ nativeEvent }: LayoutChangeEvent) {
-    editorTop.current = nativeEvent.layout.y;
+    editorBottom.current = nativeEvent.layout.y + nativeEvent.layout.height;
     if (editing) {
       revealEditor();
     }
   }
+
+  const commentBox = ticket.canComment && (
+    <View onLayout={measureEditor}>
+      <Comment
+        drafts={drafts}
+        agents={agents}
+        ticket={ticket}
+        busy={busy}
+        onSave={onSave}
+        onFocus={focusEditor}
+        onBlur={() => setEditing(false)}
+      />
+    </View>
+  );
 
   return (
     <View style={shared.flex}>
@@ -324,11 +350,17 @@ export function TicketDetails({
         ref={list}
         data={ticket.activity.slice().reverse()}
         // The keyboard can shrink the list after the initial focus scroll.
-        onLayout={editing ? revealEditor : undefined}
+        onLayout={({ nativeEvent }) => {
+          viewport.current = nativeEvent.layout.height;
+          if (editing) {
+            revealEditor();
+          }
+        }}
         maintainVisibleContentPosition={
           editing ? undefined : { minIndexForVisible: 0 }
         }
         contentContainerStyle={styles.list}
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         keyExtractor={(entry, index) =>
           "reply" in entry
@@ -342,21 +374,31 @@ export function TicketDetails({
               discussionTop.current = nativeEvent.layout.height;
             }}
           >
-            <Text selectable style={shared.heading}>
+            <Text selectable style={styles.title}>
               {ticket.title}
             </Text>
-            <Owner agentId={ownerId(ticket)} agents={agents} />
-            {!ticket.question && <Text style={shared.caption}>{status}</Text>}
+            <View style={shared.row}>
+              <StageMark status={ticket.status} />
+              <Text style={[shared.caption, shared.shrink]}>{status}</Text>
+              <View style={shared.flex}>
+                <Owner agentId={ownerId(ticket)} agents={agents} />
+              </View>
+            </View>
+            {!!goal && (
+              <Text style={shared.caption}>
+                {t.goal} · {goal}
+              </Text>
+            )}
             {ticket.question && opened !== ticket.version && (
               <Text style={shared.caption}>{t.updated}</Text>
             )}
-            {ticket.question && !showComment ? (
+            {ticket.question ? (
               <TicketReply
                 key={replyKey(ticket)}
                 drafts={drafts}
                 agents={agents}
                 ticket={ticket}
-                status={status}
+                commenting={showComment}
                 onEditorLayout={measureEditor}
                 onFocus={focusEditor}
                 onBlur={() => setEditing(false)}
@@ -364,13 +406,18 @@ export function TicketDetails({
                 onSave={onSave}
               />
             ) : null}
+            {showComment && commentBox}
             {ticket.question && ticket.canComment && (
-              <Button
-                title={showComment ? t.replyInstead : t.commentInstead}
-                onPress={() =>
-                  setCommenting(showComment ? undefined : replyKey(ticket))
-                }
-              />
+              <Text
+                accessibilityRole="button"
+                style={styles.toggle}
+                onPress={() => {
+                  setEditing(false);
+                  setCommenting(showComment ? undefined : replyKey(ticket));
+                }}
+              >
+                {showComment ? t.replyInstead : t.commentInstead}
+              </Text>
             )}
             <TicketContext
               client={client}
@@ -389,10 +436,17 @@ export function TicketDetails({
 
               return (
                 agent && (
-                  <Button
+                  <Option
                     key={thread}
-                    icon="message-circle"
-                    title={[agent.name, title].filter(Boolean).join(" · ")}
+                    leading={
+                      <Avatar
+                        index={agent.avatar}
+                        name={agent.name}
+                        size={avatarSize.author}
+                      />
+                    }
+                    title={title || agent.name}
+                    hint={title ? agent.name : undefined}
                     onPress={() => onChat({ agent, thread })}
                   />
                 )
@@ -413,19 +467,7 @@ export function TicketDetails({
             )}
             {!!failure && <Text style={shared.error}>{failure}</Text>}
             <TicketAction ticket={ticket} busy={busy} onSave={onSave} />
-            {(!ticket.question || showComment) && ticket.canComment && (
-              <View onLayout={measureEditor}>
-                <Comment
-                  drafts={drafts}
-                  agents={agents}
-                  ticket={ticket}
-                  busy={busy}
-                  onSave={onSave}
-                  onFocus={focusEditor}
-                  onBlur={() => setEditing(false)}
-                />
-              </View>
-            )}
+            {!ticket.question && commentBox}
             {!!ticket.activity.length && (
               <Text style={shared.label}>
                 {t.activity} · {ticket.activity.length}
@@ -438,7 +480,8 @@ export function TicketDetails({
             {ticket.canDelete === false && (
               <Text style={shared.caption}>{t.locked}</Text>
             )}
-            <Button
+            <Option
+              danger
               title={t.remove}
               icon="trash-2"
               disabled={busy || ticket.canDelete === false}
@@ -476,6 +519,19 @@ export function TicketDetails({
 
 const styles = StyleSheet.create({
   list: { paddingBottom: 20 },
-  answer: { maxHeight: 96 },
+  title: { ...shared.title, fontSize: 23, letterSpacing: -0.6 },
+  question: {
+    ...shared.panel,
+    backgroundColor: colors.peach + "0C",
+    borderColor: colors.peach + "42",
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  toggle: {
+    ...shared.caption,
+    alignSelf: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    marginVertical: -9,
+  },
   entry: { ...shared.card, marginHorizontal: 20 },
 });

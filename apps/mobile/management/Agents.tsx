@@ -1,3 +1,4 @@
+import { Search, Option } from "../ui/Sheet";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { randomUUID } from "expo-crypto";
@@ -96,7 +97,7 @@ function Profile({
   );
 }
 
-function Provider({ member, run, busy, client, live }: Member) {
+export function Provider({ member, run, busy, client, live }: Member) {
   const { id: agentId, name, provider = "codex", model } = member.agent;
   const load = useCallback(
     async () => (await client.call("providerInfo", [provider])) as ProviderInfo,
@@ -104,17 +105,22 @@ function Provider({ member, run, busy, client, live }: Member) {
   );
   const { data, error } = useLive(load, live, "team");
   const [selected, select] = useState(model?.id);
+  const [query, search] = useState("");
   const current = data?.models.find((item) => item.id === selected);
   const [fast, setFast] = useState(model?.fast ?? false);
 
   return (
     <>
-      <Text style={shared.label}>{t.model}</Text>
+      {!!data?.version && (
+        <Text style={shared.caption}>
+          {provider} CLI · {data.version}
+        </Text>
+      )}
       <View style={shared.wrap}>
         {providerIds.map((id) => (
           <Choice
             key={id}
-            title={id}
+            title={id === "codex" ? "ChatGPT" : "Claude"}
             selected={provider === id}
             onPress={() =>
               run(
@@ -126,18 +132,30 @@ function Provider({ member, run, busy, client, live }: Member) {
         ))}
       </View>
       {!!error && <Text style={shared.error}>{error}</Text>}
-      <View style={shared.wrap}>
-        {data?.models.map((item) => (
-          <Choice
-            key={item.id}
-            title={item.label}
-            selected={selected === item.id}
-            onPress={() => select(item.id)}
+      {data && data.models.length > 6 && (
+        <Search
+          value={query}
+          onChangeText={search}
+          placeholder={t.searchModel}
+        />
+      )}
+      {data?.models
+        .filter((option) =>
+          option.label.toLowerCase().includes(query.trim().toLowerCase()),
+        )
+        .map((option) => (
+          <Option
+            key={option.id}
+            title={option.label}
+            selected={selected === option.id}
+            onPress={() => select(option.id)}
           />
         ))}
-      </View>
       {current?.supportsFast && (
         <Choice title="Fast" selected={fast} onPress={() => setFast(!fast)} />
+      )}
+      {!!current?.efforts.length && (
+        <Text style={shared.label}>{t.effort}</Text>
       )}
       {current && (
         <View style={shared.wrap}>
@@ -148,6 +166,7 @@ function Provider({ member, run, busy, client, live }: Member) {
             <Button
               key={effort}
               disabled={busy}
+              primary={current.id === model?.id && model.effort === effort}
               title={effort || t.save}
               onPress={() =>
                 run(
@@ -246,15 +265,16 @@ function Fact({ text, update, busy }: FactProps) {
   );
 }
 
-function Projects({
+export function Projects({
   client,
   live,
   state,
   member,
   thread,
+  picker = false,
   run,
   busy,
-}: Member & { thread?: string }) {
+}: Member & { thread?: string; picker?: boolean }) {
   const { id: agentId, name } = member.agent;
   const load = useCallback(
     () => client.context(agentId, thread),
@@ -268,39 +288,58 @@ function Projects({
   }
   const address = { agentId, thread, project: data.project };
 
-  return (
+  const options = (
     <>
       {!!error && <Text style={shared.error}>{error}</Text>}
-      <Text style={shared.label}>{t.destination}</Text>
       {[
-        privateSpace(agentId),
-        computerSpace(agentId),
-        ...locations.projects,
-      ].map((destination) => {
-        const label =
-          destination === computerSpace(agentId) ? t.computer : destination;
-        const title = destination === privateSpace(agentId) ? t.private : label;
+        {
+          destination: privateSpace(agentId),
+          title: t.private,
+          icon: "lock" as const,
+        },
+        {
+          destination: computerSpace(agentId),
+          title: t.computer,
+          icon: "monitor" as const,
+        },
+        ...locations.projects.map((destination) => ({
+          destination,
+          title: destination,
+          icon: "folder" as const,
+        })),
+      ].map(({ destination, title, icon }) => {
+        const access = projectAccess(locations, {
+          agentId,
+          project: destination,
+        });
 
         return (
-          <Choice
+          <Option
             key={destination}
-            title={
-              title +
-              " · " +
-              projectAccess(locations, { agentId, project: destination })
-            }
+            title={title}
+            icon={icon}
             selected={data.project === destination}
-            onPress={() => {
-              if (ready) {
-                run(
-                  { type: "selectLocation", ...address, destination },
-                  name + " → " + title,
-                );
-              }
-            }}
+            hint={access === "none" ? t.noneAccess : t[access]}
+            disabled={!ready || busy || access === "none"}
+            onPress={() =>
+              run(
+                { type: "selectLocation", ...address, destination },
+                name + " → " + title,
+              )
+            }
           />
         );
       })}
+    </>
+  );
+  if (picker) {
+    return options;
+  }
+
+  return (
+    <>
+      <Text style={shared.label}>{t.destination}</Text>
+      {options}
       <Text style={shared.label}>
         {t.add + " · " + t.projects + " · " + t.team}
       </Text>

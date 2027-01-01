@@ -1,3 +1,4 @@
+import { groupSteps } from "#shared/chat/activity";
 import {
   type LucideIcon,
   BookOpen,
@@ -28,44 +29,11 @@ const icons: Partial<Record<WorkKind, LucideIcon>> = {
   toolError: CircleAlert,
 };
 
-function groupSteps(steps: Step[]) {
-  const groups: { first: Step; count: number; details: Step[] }[] = [];
-  for (const step of steps) {
-    if (step.kind === "session" || step.kind === "resume") {
-      continue;
-    }
-    const previous = groups.at(-1);
-    if (previous?.first.kind === step.kind && grouped.has(step.kind)) {
-      previous.count++;
-      if (step.detail) {
-        previous.details.push(step);
-      }
-    } else {
-      groups.push({
-        first: step,
-        count: 1,
-        details: step.detail ? [step] : [],
-      });
-    }
-  }
-
-  return groups;
-}
-
 const plural: Partial<Record<WorkKind, "reads" | "commands" | "tools">> = {
   read: "reads",
   command: "commands",
   tool: "tools",
 };
-
-const grouped = new Set<WorkKind>([
-  "read",
-  "search",
-  "command",
-  "edit",
-  "tool",
-  "saved",
-]);
 
 export function ActivityLog({ steps }: { steps: Step[] }) {
   const { t } = useTranslation();

@@ -28,7 +28,6 @@ export interface ReplyDraft {
 export interface EditorDraft {
   draft: Extract<Action, { type: "ticket" }>["draft"];
   uploads?: Upload[];
-  dependencies?: string;
   removedFiles?: number[];
   newGoal?: string;
 }

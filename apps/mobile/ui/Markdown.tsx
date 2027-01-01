@@ -300,7 +300,7 @@ export const MarkdownPreview = memo(function MarkdownPreview({
   text: string;
 }) {
   return (
-    <Text numberOfLines={3} style={shared.caption}>
+    <Text numberOfLines={1} style={shared.caption}>
       {parseMarkdown(text.slice(0, 400)).map((node, index) => (
         <Text key={node.position?.start.offset}>
           {index > 0 && " "}

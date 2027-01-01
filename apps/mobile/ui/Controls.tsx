@@ -41,9 +41,10 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        primary && styles.primary,
         compact && styles.compact,
+        primary && styles.primary,
         pressed && shared.pressed,
+        pressed && compact && !primary && styles.highlight,
         disabled && styles.disabled,
       ]}
     >
@@ -56,8 +57,9 @@ export function Button({
 export function Field({ style, ...props }: TextInputProps) {
   return (
     <TextInput
-      accessibilityLabel={props.placeholder}
+      selectionColor={colors.peach}
       placeholderTextColor={colors.muted}
+      accessibilityLabel={props.placeholder}
       {...props}
       style={[styles.field, style]}
     />
@@ -87,9 +89,7 @@ export function Header({
   children,
 }: HeaderProps) {
   const detail = useContext(DetailContext);
-  const caption = [...new Set([subtitle, detail?.office].filter(Boolean))].join(
-    " · ",
-  );
+  const caption = subtitle || detail?.office;
 
   return (
     <View style={[shared.row, shared.head, detail && styles.detail]}>
@@ -98,7 +98,7 @@ export function Header({
         <Avatar name={title} index={avatar} size={avatarSize.header} />
       )}
       <View style={shared.flex}>
-        <Text numberOfLines={2} style={shared.heading}>
+        <Text numberOfLines={1} style={shared.heading}>
           {title}
         </Text>
         {!!caption && (
@@ -135,11 +135,17 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
     paddingHorizontal: 16,
     paddingVertical: 8,
-    backgroundColor: colors.panel,
-    borderRadius: 16,
+    backgroundColor: colors.raised,
+    borderRadius: 13,
   },
   primary: { backgroundColor: colors.peach },
-  compact: { paddingHorizontal: 10 },
+  compact: {
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    borderRadius: target / 2,
+    backgroundColor: "transparent",
+  },
+  highlight: { backgroundColor: colors.raised },
   disabled: { opacity: 0.4 },
   buttonText: { flexShrink: 1, fontSize: 15, fontWeight: "600" },
   field: {
@@ -147,8 +153,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 16,
     color: colors.ink,
-    backgroundColor: colors.panel,
-    borderRadius: 16,
+    backgroundColor: colors.raised,
+    borderRadius: 12,
     minHeight: target,
   },
 });

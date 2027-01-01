@@ -15,6 +15,7 @@ const remote = vi.hoisted(() => ({
   send: vi.fn(),
   subscribe: vi.fn(),
 }));
+vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "div" }));
 vi.mock("expo-clipboard", () => ({}));
 vi.mock("@office-bot/client", async (original) => ({
   ...(await original<typeof import("@office-bot/client")>()),
@@ -225,6 +226,7 @@ it.each([true, false])(
         title: "Work " + id,
         agentId,
         status: "backlog",
+        operation: agentId === "mira" ? "queue" : undefined,
       })),
     };
     const host = document.createElement("div");
@@ -250,12 +252,23 @@ it.each([true, false])(
         host.querySelectorAll("button"),
         (item) => item.getAttribute("aria-label") ?? "",
       );
-      expect(buttons.filter((label) => label.includes("TASK-"))).toHaveLength(
+      expect(buttons.filter((label) => label.startsWith("TASK-"))).toHaveLength(
         4,
       );
       expect(
         buttons.filter((label) => label.startsWith(t.start + " · ")),
       ).toEqual(management ? [t.start + " · 2"] : []);
+      expect(
+        buttons.filter((label) => label.startsWith(t.start + " TASK-")),
+      ).toEqual([t.start + " TASK-1", t.start + " TASK-4"]);
+      const section = Array.from(host.querySelectorAll("button")).find((item) =>
+        item.textContent?.includes("Backlog"),
+      );
+      expect(section).toBeDefined();
+      act(() => section!.click());
+      expect(host.textContent).not.toContain("Work 0");
+      act(() => section!.click());
+      expect(host.textContent).toContain("Work 0");
     } finally {
       act(() => root.unmount());
       vi.unstubAllGlobals();

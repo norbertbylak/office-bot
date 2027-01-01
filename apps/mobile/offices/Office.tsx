@@ -1,3 +1,4 @@
+import { Transition } from "../ui/Motion";
 import type { DesktopAction } from "../../../src/shared/chat/desktop";
 import { OfficeTools } from "../management/OfficeTools";
 import { LocalTickets } from "../tickets/LocalTickets";
@@ -35,9 +36,10 @@ interface OfficeProps extends OfficeSelection, NavigationProps {}
 interface ScreenProps {
   visible: boolean;
   children: ReactNode;
+  detail?: boolean;
 }
 
-function Screen({ visible, children }: ScreenProps) {
+function Screen({ visible, children, detail }: ScreenProps) {
   return (
     <View
       style={visible ? shared.flex : styles.hidden}
@@ -45,7 +47,13 @@ function Screen({ visible, children }: ScreenProps) {
       accessibilityElementsHidden={!visible}
       importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
     >
-      {children}
+      <Transition
+        visible={visible}
+        style={shared.flex}
+        axis={detail ? "horizontal" : "vertical"}
+      >
+        {children}
+      </Transition>
     </View>
   );
 }
@@ -140,7 +148,9 @@ export function Office({
               name={office}
               status={live.status}
               onPress={() => navigate({ menuFor: tab })}
-            />
+            >
+              <OfficeTabs active={tab} onSelect={navigate} />
+            </OfficeHeader>
           ) : (
             live.status !== "online" && (
               <Text style={styles.waiting}>
@@ -213,7 +223,11 @@ export function Office({
               >
                 {summary &&
                   nav.routes.map((route) => (
-                    <Screen key={route.key} visible={route === nav.active}>
+                    <Screen
+                      detail
+                      key={route.key}
+                      visible={route === nav.active}
+                    >
                       {route.tab === "chats" ? (
                         <ChatThread
                           {...common}
@@ -238,7 +252,6 @@ export function Office({
                     </Screen>
                   ))}
               </DetailContext.Provider>
-              {!nav.active && <OfficeTabs active={tab} onSelect={navigate} />}
             </>
           )}
         </View>

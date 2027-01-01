@@ -1,6 +1,6 @@
 import type { ChatTarget, TicketScreen as Screen } from "../offices/routes";
 import { useLayoutEffect, useRef, useCallback, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Keyboard, Text, View } from "react-native";
 import { useSubmission } from "./useSubmission";
 import type { Drafts } from "../drafts";
 import { type OfficeClient } from "@office-bot/client";
@@ -93,13 +93,24 @@ function TicketPage({
     drafts,
     ready && officeReady,
     summary.deviceId,
-    () => currentBack.current?.(),
+    ({ type }) => {
+      if (!currentBack.current) {
+        return;
+      }
+      if (type === "comment" || type === "answerTicket") {
+        Keyboard.dismiss();
+      } else {
+        currentBack.current();
+      }
+    },
   );
   let content: ReactNode;
   switch (screen.kind) {
     case "edit":
       content = (
         <TicketEditor
+          client={client}
+          live={live}
           ticket={screen.original}
           goals={board?.goals ?? []}
           drafts={drafts}
@@ -121,6 +132,7 @@ function TicketPage({
           office={summary.office.name}
           ticket={ticket}
           status={ticketStatus(ticket, board)}
+          goal={board?.goals?.find((item) => item.id === ticket.goalId)?.name}
           agents={summary.agents}
           busy={busy}
           onSave={onSave}

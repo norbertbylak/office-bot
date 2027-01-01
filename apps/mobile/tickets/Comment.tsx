@@ -1,14 +1,15 @@
 import { useDraft, type Drafts, replyKey } from "../drafts";
 import type { Submit } from "./useSubmission";
 import { useMentionEditor } from "../ui/useMentionEditor";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import type { Summary, Ticket } from "@office-bot/shared";
 
 import { messageRecipient } from "../../../src/shared/work/decision";
 import { revisionOf } from "../../../src/shared/work/revision";
 import { ticketLimits } from "../../../src/shared/work/tickets";
 import { t } from "../strings";
-import { Button, Field } from "../ui/Controls";
+import { TicketInput } from "./TicketInput";
+import { Button } from "../ui/Controls";
 import { shared } from "../ui/theme";
 
 interface CommentProps {
@@ -73,18 +74,17 @@ export function Comment({
   }
 
   return (
-    <View style={shared.stack}>
-      <Text style={shared.caption}>
-        {ticket.canMessage ? t.hint : t.noteOnly}
-      </Text>
-      <Field
-        multiline
-        onFocus={onFocus}
-        onBlur={onBlur}
-        editable={!busy}
-        placeholder={t.comment}
-        {...editor.input}
-      />
+    <TicketInput
+      title={title}
+      busy={busy}
+      valid={!!text.trim() && !unavailable}
+      onSend={submit}
+      showLabel={!!recipient}
+      input={{ ...editor.input, onFocus, onBlur, placeholder: t.comment }}
+    >
+      {ticket.canMessage && !text && (
+        <Text style={shared.caption}>{t.hint}</Text>
+      )}
       {editor.suggestions}
       {target && (
         <>
@@ -102,12 +102,6 @@ export function Comment({
           />
         </>
       )}
-      <Button
-        primary
-        title={title}
-        disabled={busy || !text.trim() || !!unavailable}
-        onPress={submit}
-      />
-    </View>
+    </TicketInput>
   );
 }

@@ -1,3 +1,4 @@
+import { updatedTicketIds } from "#shared/chat/ticketLinks";
 import type { ReactNode } from "react";
 import { LoaderCircle, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -41,9 +42,7 @@ export function Exchange({
   const permission = turn.steps.find((step) => step.kind === "accessGranted");
   const { cli: provider, login } = providerDetails[turn.provider];
 
-  const updates = turn.steps.some((step) => step.updatedTicketIds)
-    ? [...new Set(turn.steps.flatMap((step) => step.updatedTicketIds ?? []))]
-    : undefined;
+  const updates = updatedTicketIds(turn);
   const addedAgentIds = turn.steps.find(
     (step) => step.kind === "teamAdded",
   )?.addedAgentIds;
@@ -114,7 +113,7 @@ export function Exchange({
           turn={turn.id}
           flowId={flowId}
           addedAgentIds={addedAgentIds}
-          updatedTicketIds={updates}
+          updatedTicketIds={updates.length ? updates : undefined}
           {...work}
         />
       )}

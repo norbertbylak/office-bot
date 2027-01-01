@@ -1,10 +1,13 @@
 import type { DesktopAction } from "../../../src/shared/chat/desktop";
+import { StageMark } from "../tickets/StageMark";
+import { TurnActivity } from "./TurnActivity";
 import { confirm } from "../ui/confirm";
 import type { TurnReview } from "../../../src/shared/chat/review";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -42,6 +45,45 @@ interface TurnProps {
   onProposal?: (proposal: DesktopAction) => void;
 }
 
+interface LinksProps extends Pick<TurnProps, "turn" | "onTicket"> {
+  ids: number[];
+  label?: string;
+}
+
+function TicketLinks({ turn, ids, label, onTicket }: LinksProps) {
+  if (!ids.length) {
+    return null;
+  }
+
+  return (
+    <View style={styles.links}>
+      {ids.map((id) => {
+        const ticket = turn.ticketLinks?.find((item) => item.id === id);
+        const title = [label, "TASK-" + id].filter(Boolean).join(" · ");
+
+        return (
+          <Pressable
+            key={id}
+            accessibilityRole="button"
+            onPress={() => onTicket(id)}
+            style={({ pressed }) => [styles.link, pressed && shared.pressed]}
+          >
+            {ticket && <StageMark status={ticket.status} />}
+            <View style={shared.flex}>
+              <Text style={shared.caption}>{title}</Text>
+              {!!ticket && (
+                <Text style={shared.text} numberOfLines={2}>
+                  {ticket.title}
+                </Text>
+              )}
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 function Turn({
   agent,
   turn,
@@ -54,7 +96,7 @@ function Turn({
 }: TurnProps) {
   const [failure, setFailure] = useState("");
   const [review, setReview] = useState<TurnReview>();
-  const [details, show] = useState(false);
+
   async function act(retry: boolean) {
     try {
       setFailure("");
@@ -80,6 +122,7 @@ function Turn({
 
   return (
     <View style={[styles.turn, focused && styles.focus]}>
+      <TicketLinks turn={turn} ids={turn.ticketIds} onTicket={onTicket} />
       {!!(turn.text || turn.files.length) && (
         <View style={styles.message}>
           {turn.files.map((file) => (
@@ -91,48 +134,26 @@ function Turn({
         </View>
       )}
       <View style={styles.reply}>
-        <View style={shared.row}>
-          <Avatar name={agent.name} index={agent.avatar} size={28} />
-          <Text style={shared.name}>{agent.name}</Text>
-        </View>
+        <TurnActivity key={turn.status} turn={turn} />
         {!!turn.reply && <Markdown text={turn.reply} onTicket={onTicket} />}
-        {(["ticketIds", "created", "updated"] as const).map(
-          (kind) =>
-            turn[kind].length > 0 && (
-              <View key={kind} style={shared.wrap}>
-                {turn[kind].map((id) => (
-                  <Button
-                    key={id}
-                    title={
-                      {
-                        ticketIds: "",
-                        updated: t.ticketUpdated + " · ",
-                        created: t.created + " · ",
-                      }[kind] +
-                      "TASK-" +
-                      id
-                    }
-                    onPress={() => onTicket(id)}
-                  />
-                ))}
-              </View>
-            ),
-        )}
+        <TicketLinks
+          turn={turn}
+          ids={turn.created}
+          label={t.created}
+          onTicket={onTicket}
+        />
+        <TicketLinks
+          turn={turn}
+          ids={turn.updated.filter((id) => !turn.created.includes(id))}
+          label={t.ticketUpdated}
+          onTicket={onTicket}
+        />
         {turn.status === "complete" &&
           !turn.reply &&
           !turn.created.length &&
           !turn.updated.length && (
             <Text style={shared.caption}>{t.finished}</Text>
           )}
-        {!!turn.steps?.length && (
-          <Button title={t.activity} onPress={() => show(!details)} />
-        )}
-        {(details || turn.status === "running") &&
-          turn.steps?.map((step) => (
-            <Text key={step.id} selectable style={shared.caption}>
-              {step.kind} · {step.detail}
-            </Text>
-          ))}
         {onProposal &&
           turn.status === "complete" &&
           turn.steps?.map(
@@ -174,9 +195,6 @@ function Turn({
           />
         )}
         {!!failure && <Text style={shared.error}>{failure}</Text>}
-        {turn.status === "running" && (
-          <Text style={shared.caption}>{t.typing}</Text>
-        )}
         {!["complete", "running"].includes(turn.status) && (
           <Text style={shared.caption}>
             {turn.status === "denied"
@@ -192,7 +210,7 @@ function Turn({
 function EmptyChat({ agent }: { agent: Agent }) {
   return (
     <View style={styles.empty}>
-      <Avatar index={agent.avatar} name={agent.name} size={74} />
+      <Avatar index={agent.avatar} name={agent.name} size={100} />
       <Text style={shared.heading}>{agent.name}</Text>
       {!!agent.jobTitle && <Text style={shared.caption}>{agent.jobTitle}</Text>}
     </View>
@@ -224,7 +242,9 @@ export function ChatThread({
   agents,
   drafts,
 }: ChatThreadProps) {
-  const { agent, thread } = selected;
+  const { thread } = selected;
+  const agent =
+    agents.find((a) => a.id === selected.agent.id) ?? selected.agent;
   const [extras, showExtras] = useState(false);
   function openProposal(proposal: DesktopAction) {
     if (proposal.action === "chooseFiles") {
@@ -257,8 +277,8 @@ export function ChatThread({
         subtitle={subtitle}
       >
         <Button
-          title={t.projects}
-          icon="folder"
+          title={t.tools}
+          icon="settings"
           compact
           onPress={() => onTools()}
         />
@@ -295,6 +315,7 @@ export function ChatThread({
         agentId={agent.id}
         thread={thread}
         locationId={location.id}
+        projectName={subtitle}
         agents={agents}
         extras={extras}
         showExtras={showExtras}
@@ -354,7 +375,8 @@ function Timeline({
       }
       ListEmptyComponent={<EmptyChat agent={agent} />}
       keyExtractor={(turn) => turn.id}
-      contentContainerStyle={shared.body}
+      contentContainerStyle={[shared.body, !rows.length && styles.centered]}
+      showsVerticalScrollIndicator={false}
       renderItem={({ item }) => (
         <Turn
           turn={item}
@@ -377,14 +399,30 @@ function Timeline({
 
 const styles = StyleSheet.create({
   focus: { borderLeftWidth: 2, borderLeftColor: colors.mint, paddingLeft: 10 },
-  turn: { gap: 14 },
+  links: {
+    backgroundColor: colors.panel,
+    borderRadius: 16,
+    overflow: "hidden",
+  },
+  link: {
+    ...shared.row,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minHeight: 44,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  turn: { gap: 15, paddingBottom: 8 },
   message: {
-    ...shared.panel,
+    paddingVertical: 11,
+    paddingHorizontal: 15,
+    borderRadius: 21,
     alignSelf: "flex-end",
     maxWidth: "90%",
-    borderBottomRightRadius: 4,
-    backgroundColor: colors.peach + "1c",
+    borderBottomRightRadius: 7,
+    backgroundColor: colors.raised,
   },
-  reply: { gap: 5 },
+  reply: { gap: 9 },
+  centered: { flexGrow: 1, justifyContent: "center" },
   empty: { ...shared.center, gap: 10, paddingVertical: 30 },
 });
