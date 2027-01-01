@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { OfficeClient } from "@office-bot/client";
 import { Chats } from "../chats/Chats";
@@ -25,6 +25,10 @@ export function Office({
 }: OfficeProps) {
   const { active } = selection;
   const [client] = useState(() => new OfficeClient(active.grant, pinned));
+  const draftError = useSyncExternalStore(
+    active.drafts.subscribe,
+    () => active.drafts.failed,
+  );
   const live = useConnection(client);
   const load = useCallback(() => client.summary(), [client]);
   const { data: summary, error } = useLive(load, live, "summary");
@@ -49,6 +53,10 @@ export function Office({
         status={live.status}
         onPress={() => onNavigate("offices")}
       />
+      {live.status !== "online" && (
+        <Text style={styles.waiting}>{t.stale}</Text>
+      )}
+      {draftError && <Text style={shared.error}>{t.draftError}</Text>}
       {!!error && (
         <Text style={shared.error} onPress={() => live.refresh()}>
           {error} · {t.retry}
@@ -78,6 +86,7 @@ export function Office({
           <View style={page === "tickets" ? shared.flex : styles.hidden}>
             <Tickets
               key={notification?.id}
+              drafts={active.drafts}
               initialTicket={notification?.ticket}
               client={client}
               live={live}

@@ -51,6 +51,10 @@ export const pl = {
       "Przekieruj prywatny adres HTTPS na 127.0.0.1:4781. Możesz użyć „tailscale serve 4781” i wpisać otrzymany adres.",
     origin: "Prywatny adres HTTPS",
     newPhone: "Sparuj telefon",
+    management: "Zarządzaj",
+    stopManagement: "Wyłącz zarządzanie",
+    managementHint:
+      "Do końca udostępniania ten telefon może usuwać tickety, zmieniać uprawnienia zespołu, uruchamiać skrypty i zatwierdzać działania na hoście w biurze {{office}}. Sprawdź identyfikator telefonu.",
     revoke: "Cofnij dostęp",
     disable: "Przestań udostępniać komputer",
     offline: "Serwer niedostępny. Ponawiam połączenie…",

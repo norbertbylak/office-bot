@@ -31,6 +31,7 @@ import { WorkflowService } from "./workflows/workflow-service";
 
 export interface CommandContext {
   device: string;
+  files?: { name: string; content: Buffer }[];
   receipt: { id: string; digest: string };
 }
 
@@ -117,13 +118,27 @@ export class WorkService {
           .prepare("INSERT INTO accepted_commands VALUES(?,?)")
           .run(receipt.id, receipt.digest);
       }
+      // Inline mobile files commit with the operation receipt, including after a lost reply.
+      const attach = (ticket: number) =>
+        context?.files?.map(({ name, content }) => {
+          const row = this.db
+            .prepare(
+              "INSERT INTO ticket_files(ticket,name,content) VALUES (?,?,?)",
+            )
+            .run(ticket, name, content);
+          return { id: Number(row.lastInsertRowid), name };
+        }) ?? [];
       switch (command.type) {
         case "statuses":
           this.ticketService.setStatuses(command.previous, command.statuses);
           break;
         case "ticket": {
           const id = this.ticketService.save(command, undefined, authorId);
-          if (command.uploads || command.removedFiles?.length) {
+          if (
+            command.uploads ||
+            command.removedFiles?.length ||
+            context?.files?.length
+          ) {
             const removed = new Set(command.removedFiles);
             const ticket = this.tickets.get(id);
             for (const file of removed) {
@@ -150,6 +165,7 @@ export class WorkService {
               files: [
                 ...(ticket.files ?? []).filter((file) => !removed.has(file.id)),
                 ...files,
+                ...attach(id),
               ],
             });
           }
@@ -172,6 +188,7 @@ export class WorkService {
             command.reply,
             command.uploadIds,
             context?.device,
+            attach(command.current.id),
           );
           break;
         case "resumeTicket":
@@ -209,6 +226,7 @@ export class WorkService {
     reply: TicketReply,
     uploadIds: number[] = [],
     device?: string,
+    inline: { id: number; name: string }[] = [],
   ) {
     const ticket = this.tickets.current(expected);
     const question = pendingQuestion(ticket);
@@ -217,6 +235,7 @@ export class WorkService {
     const files = uploadIds.length
       ? moveDraftFiles(this.db, ticket.id, key, uploadIds)
       : [];
+    files.push(...inline);
     const change = answerQuestion(ticket, {
       ...validateReply(reply),
       ...(files.length && { files }),

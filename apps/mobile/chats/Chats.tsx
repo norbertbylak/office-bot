@@ -1,3 +1,6 @@
+import type { DesktopAction } from "../../../src/shared/chat/desktop";
+import { OfficeTools } from "../management/OfficeTools";
+import { Button } from "../ui/Controls";
 import { useState } from "react";
 import {
   ActivityIndicator,
@@ -15,7 +18,7 @@ import { explain, t } from "../strings";
 import { Avatar } from "../ui/Avatar";
 import { colors, shared } from "../ui/theme";
 import { ChatThread, type SelectedChat } from "./ChatThread";
-import type { Draft } from "./Composer";
+import type { Drafts } from "../drafts";
 import { HistoryFooter } from "./HistoryFooter";
 import { useHistory } from "./useHistory";
 
@@ -94,10 +97,11 @@ interface ChatsProps {
   client: OfficeClient;
   live: Live;
   summary: Summary;
-  drafts: Map<string, Draft>;
+  drafts: Drafts;
 }
 
 export function Chats({ client, live, summary, drafts }: ChatsProps) {
+  const [tools, showTools] = useState<boolean | DesktopAction>(false);
   const [selected, select] = useState<SelectedChat>();
   const [error, setError] = useState("");
   const [opening, setOpening] = useState(false);
@@ -118,7 +122,14 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
     setOpening(true);
     setError("");
     try {
-      const view = await client.chat(agent.id, thread, fresh);
+      const cached =
+        !fresh &&
+        live.status !== "online" &&
+        drafts.chats.get(thread ?? agent.id);
+      const view = cached || (await client.chat(agent.id, thread, fresh));
+      const address = { thread: view.thread, location: view.location };
+      drafts.chats.set(agent.id, address);
+      drafts.chats.set(view.thread, address);
       select({ agent, thread: view.thread, location: view.location });
     } catch (error) {
       setError(explain(error));
@@ -127,11 +138,28 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
     }
   }
 
+  if (tools) {
+    return (
+      <OfficeTools
+        client={client}
+        live={live}
+        summary={summary}
+        drafts={drafts}
+        back={() => showTools(false)}
+        proposal={tools === true ? undefined : tools}
+        selected={
+          selected && { agentId: selected.agent.id, thread: selected.thread }
+        }
+      />
+    );
+  }
   if (selected) {
     return (
       <ChatThread
         key={selected.thread}
+        agents={summary.agents}
         selected={selected}
+        onTools={(proposal) => showTools(proposal ?? true)}
         onBack={() => select(undefined)}
         onStart={() => void open(selected.agent, undefined, true)}
         client={client}
@@ -144,7 +172,14 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
   const agents = new Map(summary.agents.map((agent) => [agent.id, agent]));
   const header = (
     <View style={styles.header}>
-      <Text style={shared.title}>{t.chats}</Text>
+      <View style={shared.row}>
+        <Text style={[shared.title, shared.flex]}>{t.chats}</Text>
+        <Button
+          title={t.tools}
+          icon="settings"
+          onPress={() => showTools(true)}
+        />
+      </View>
       <Team agents={summary.agents} onSelect={(agent) => void open(agent)} />
       {opening && <ActivityIndicator color={colors.mint} />}
       {!!error && <Text style={shared.error}>{error}</Text>}

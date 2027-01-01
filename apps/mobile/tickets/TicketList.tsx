@@ -1,3 +1,4 @@
+import { confirm } from "../ui/confirm";
 import Feather from "@expo/vector-icons/Feather";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Board, Summary, Ticket } from "@office-bot/shared";
@@ -71,6 +72,8 @@ interface TicketListProps {
   onFilter: (filter: string) => void;
   onPage: (offset: number) => void;
   onNew: () => void;
+  busy: boolean;
+  onQueue: (tickets: Ticket[]) => void;
   onOpen: (id: number) => void;
 }
 
@@ -82,6 +85,8 @@ export function TicketList({
   onFilter,
   onPage,
   onNew,
+  onQueue,
+  busy,
   onOpen,
 }: TicketListProps) {
   const query = filter.trim().toLowerCase();
@@ -89,6 +94,10 @@ export function TicketList({
     board?.tickets.filter((item) =>
       (item.title + " TASK-" + item.id).toLowerCase().includes(query),
     ) ?? [];
+  const backlog = tickets.filter(
+    (item) =>
+      item.status === "backlog" && item.agentId && item.agentId !== "me",
+  );
   const firstRegular = tickets.find((item) => !item.question);
 
   return (
@@ -116,6 +125,21 @@ export function TicketList({
           returnKeyType="search"
         />
       </View>
+      {backlog.length > 1 && (
+        <Button
+          title={t.start + " · " + backlog.length}
+          disabled={busy}
+          onPress={() =>
+            confirm(
+              t.startWork,
+              backlog
+                .map((item) => "TASK-" + item.id + " · " + item.title)
+                .join("\n"),
+              () => onQueue(backlog),
+            )
+          }
+        />
+      )}
       <View>
         {!!tickets[0]?.question && <Text style={styles.needs}>{t.needs}</Text>}
         {tickets.map((ticket) => (

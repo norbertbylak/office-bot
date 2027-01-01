@@ -1,3 +1,4 @@
+import { desktopOperations } from "../../src/shared/chat/desktop";
 import { z } from "zod";
 
 export const protocolVersion = 1;
@@ -110,6 +111,15 @@ export const errors = z.enum([
   "incompatible",
   "limit",
   "busy",
+  "management",
+  "cancelled",
+  "activeOffice",
+  "linked",
+  "project",
+  "locked",
+  "hostOnly",
+  "activeFlow",
+  "duplicate",
 ]);
 export type Failure = z.infer<typeof errors>;
 export class RemoteError extends Error {
@@ -118,6 +128,7 @@ export class RemoteError extends Error {
   }
 }
 export interface Device {
+  management?: boolean;
   id: string;
   name: string;
   role: Role;
@@ -141,6 +152,7 @@ export type Control =
   | { type: "approve"; code: string }
   | { type: "cancel"; expires?: number }
   | { type: "revoke"; id: string }
+  | { type: "management"; id: string; enabled: boolean }
   | { type: "disable" };
 
 export const agent = z.object({
@@ -157,6 +169,8 @@ export const summary = z.object({
     z.object({ id, agentId: id, title: z.string(), preview: z.string() }),
   ),
   waiting: z.number(),
+  deviceId: id.optional(),
+  management: z.boolean().default(false),
   notifications: z.boolean().default(false),
 });
 export type Summary = z.infer<typeof summary>;
@@ -173,6 +187,25 @@ export const conversation = z.object({
       id,
       text: z.string(),
       reply: z.string(),
+      retry: z.boolean().optional(),
+      review: z.boolean().optional(),
+      steps: z
+        .array(
+          z.object({
+            id: z.string(),
+            kind: z.string(),
+            detail: z.string(),
+            desktopAction: z
+              .object({
+                action: z.enum(desktopOperations),
+                target: z.string(),
+                value: z.string(),
+                project: z.string(),
+              })
+              .optional(),
+          }),
+        )
+        .optional(),
       status: z.string(),
       files: z.array(z.object({ name: z.string() })),
     }),
@@ -183,7 +216,17 @@ const revision = z.strictObject({
   id: z.int().positive(),
   version: z.int().nonnegative(),
 });
+const fileRef = z.object({ id: z.int().positive(), name: z.string() });
+const stage = z.strictObject({ id, label: z.string() });
+const mentions = z.array(
+  z.strictObject({
+    agentId: id,
+    name: z.string(),
+    start: z.int().nonnegative(),
+  }),
+);
 export const board = z.object({
+  goals: z.array(z.object({ id: z.int(), name: z.string() })).optional(),
   statuses: z.array(z.object({ id, label: z.string() })),
   tickets: z.array(
     revision.strip().extend({
@@ -193,10 +236,21 @@ export const board = z.object({
       status: id,
       position: z.number(),
       editable: z.boolean(),
+      files: z.array(fileRef).optional(),
+      dependsOn: z.array(z.int()).optional(),
+      mentions: mentions.optional(),
+      goalId: z.int().nullable().optional(),
+      canDelete: z.boolean().optional(),
+      canComment: z.boolean().optional(),
+      canAddress: z.boolean().optional(),
+      reportFailed: z.boolean().optional(),
+      revisionFailed: z.boolean().optional(),
+      worktree: z.boolean().optional(),
       activity: z.array(z.object({ text: z.string(), at: z.number() })),
       question: z
         .object({
           text: z.string(),
+          id: z.int().optional(),
           suggestions: z.array(z.string()),
           requestType: z.enum(["question", "decision", "materials"]).optional(),
           isOutput: z.literal(true).optional(),
@@ -208,39 +262,6 @@ export const board = z.object({
 export type Board = z.infer<typeof board>;
 export type Ticket = Board["tickets"][number];
 const current = { current: revision };
-export const action = z.discriminatedUnion("type", [
-  z.strictObject({
-    type: z.literal("ticket"),
-    current: revision.optional(),
-    draft: z.strictObject({
-      title: z.string(),
-      description: z.string(),
-      agentId: id.nullable(),
-      status: id,
-    }),
-  }),
-  z.strictObject({
-    type: z.literal("comment"),
-    ...current,
-    text: z.string(),
-    position: z.int().nonnegative(),
-  }),
-  z.strictObject({
-    type: z.literal("answerTicket"),
-    ...current,
-    reply: z.strictObject({
-      choice: z.string().nullable(),
-      comment: z.string(),
-    }),
-  }),
-  z.strictObject({
-    type: z.literal("queue"),
-    tickets: z.array(revision).length(1),
-  }),
-  z.strictObject({ type: z.literal("pauseTicket"), ...current }),
-  z.strictObject({ type: z.literal("resumeTicket"), ...current }),
-]);
-export type Action = z.infer<typeof action>;
 export const maxUploadBytes = 6 * 1024 * 1024;
 export const attachment = z.strictObject({
   name: z
@@ -253,6 +274,87 @@ export const attachment = z.strictObject({
     .max((4 * maxUploadBytes) / 3)
     .pipe(z.base64()),
 });
+export const action = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("ticket"),
+    current: revision.optional(),
+    newGoal: z.string().optional(),
+    removedFiles: z.array(z.int().positive()).optional(),
+    files: z.array(attachment).max(64).optional(),
+    draft: z.strictObject({
+      mentions: mentions.optional(),
+      dependsOn: z.array(z.int().positive()).optional(),
+      goalId: z.int().positive().nullable().optional(),
+      project: z.string().nullable().optional(),
+      title: z.string(),
+      description: z.string(),
+      agentId: id.nullable(),
+      status: id,
+    }),
+  }),
+  z.strictObject({
+    type: z.literal("comment"),
+    mentions: mentions.optional(),
+    recipientId: id.optional(),
+    ...current,
+    text: z.string(),
+    position: z.int().nonnegative(),
+  }),
+  z.strictObject({
+    type: z.literal("answerTicket"),
+    files: z.array(attachment).max(64).optional(),
+    ...current,
+    reply: z.strictObject({
+      choice: z.string().nullable(),
+      comment: z.string(),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal("queue"),
+    tickets: z.array(revision).min(1),
+  }),
+  z.strictObject({
+    type: z.literal("deleteTicket"),
+    ...current,
+    position: z.int().nonnegative(),
+  }),
+  z.strictObject({ type: z.literal("takeQuestion"), ...current }),
+  z.strictObject({ type: z.literal("retryReport"), ...current }),
+  z.strictObject({ type: z.literal("retryRevision"), ...current }),
+  z.strictObject({
+    type: z.literal("statuses"),
+    previous: z.array(stage),
+    statuses: z.array(stage),
+  }),
+  z.strictObject({
+    type: z.literal("workflow"),
+    current: revision.optional(),
+    enabled: z.boolean(),
+    draft: z.strictObject({
+      name: z.string(),
+      schedule: z.enum(["manual", "daily", "weekdays", "interval"]),
+      minutes: z.int(),
+      time: z.string(),
+      steps: z.array(
+        z.strictObject({
+          agentId: z.string(),
+          project: z.string().optional(),
+          kind: z.enum(["agent", "condition", "script"]).optional(),
+          prompt: z.string(),
+          approval: z.boolean(),
+        }),
+      ),
+    }),
+  }),
+  z.strictObject({
+    type: z.enum(["run", "pause", "resume", "delete"]),
+    ...current,
+  }),
+  z.strictObject({ type: z.literal("cancel"), runId: z.int().positive() }),
+  z.strictObject({ type: z.literal("pauseTicket"), ...current }),
+  z.strictObject({ type: z.literal("resumeTicket"), ...current }),
+]);
+export type Action = z.infer<typeof action>;
 export const message = z.strictObject({
   agentId: id,
   thread: id,
@@ -260,6 +362,9 @@ export const message = z.strictObject({
   id,
   text: z.string().max(20000),
   file: attachment.optional(),
+  files: z.array(attachment).max(64).optional(),
+  ticketIds: z.array(z.int().positive()).max(12).optional(),
+  mentions: mentions.optional(),
 });
 export const readChat = z.strictObject({
   agentId: id,
@@ -276,3 +381,4 @@ export const accept = z.object({ accepted: z.literal(true) });
 export const result = z.object({ data: z.unknown() });
 export const request = z.object({ version: z.number(), payload: z.unknown() });
 export { z };
+export * from "./management";

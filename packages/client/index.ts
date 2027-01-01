@@ -15,6 +15,10 @@ import {
   offices,
   workspaceEntry,
   type Action,
+  type Management,
+  type OfficeRequest,
+  type AgentContext,
+  type ManagementCommand,
   type Event,
   type Session,
   type Role,
@@ -160,6 +164,24 @@ export class OfficeClient {
   }
   async stop(agentId: string, thread: string, turn: string) {
     accept.parse(await this.call("stopTurn", [{ agentId, thread, id: turn }]));
+  }
+  async officeRequest(command: OfficeRequest, current: string) {
+    await this.call("officeRequest", [command, current]);
+  }
+  async management() {
+    return (await this.call("management")) as Management;
+  }
+  async context(agentId: string, thread?: string) {
+    return (await this.call(
+      "agentContext",
+      thread ? [agentId, thread] : [agentId],
+    )) as AgentContext;
+  }
+  async manage(command: ManagementCommand, revision: string) {
+    await this.call("manage", [command, revision]);
+  }
+  async received(command: string, kind: "ticket" | "turn") {
+    return (await this.call("receipt", [command, kind])) === true;
   }
   async change(command: string, action: Action) {
     accept.parse(

@@ -2061,7 +2061,8 @@ try {
     "Contents/MacOS",
     build.productName,
   );
-  const args = ["--user-data-dir=" + profile];
+  // An ad-hoc build must never request the installed app's login keychain.
+  const args = ["--use-mock-keychain", "--user-data-dir=" + profile];
   // Hosted Intel Macs can lack a usable GPU. Keep the 3D office in the test.
   if (process.env.GITHUB_ACTIONS === "true" && target === "x64")
     args.push("--use-angle=swiftshader");

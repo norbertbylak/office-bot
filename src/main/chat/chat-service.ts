@@ -62,7 +62,7 @@ const mobileTools = new Set<string>([
 ] satisfies OfficeTool["name"][]);
 
 interface ActiveTurn {
-  mobile?: boolean;
+  mobile?: { canManage: () => boolean };
   request: SendRequest;
   agent: Agent;
   workspace: RunWorkspace;
@@ -125,7 +125,12 @@ export class ChatService {
     );
   }
 
-  retryMessage(address: ThreadAddress, turnId: string, confirmed: boolean) {
+  retryMessage(
+    address: ThreadAddress,
+    turnId: string,
+    confirmed: boolean,
+    mobile?: ActiveTurn["mobile"],
+  ) {
     const turn = this.store.chat(address, address.thread).turns.at(-1);
     if (!turn || turn.id !== turnId || turn.project !== address.project)
       throw new Error("Stale retry");
@@ -143,6 +148,7 @@ export class ChatService {
       },
       undefined,
       { status: turn.status, ...(turn.review && { review: turn.review }) },
+      mobile,
     );
   }
 
@@ -150,7 +156,7 @@ export class ChatService {
     request: SendRequest,
     job?: Job,
     retry?: ActiveTurn["retry"],
-    mobile?: { digest: string },
+    mobile?: { digest?: string; canManage: () => boolean },
   ) {
     validateMessage(request);
     const agent = this.store.access.agent(request.agentId);
@@ -166,7 +172,7 @@ export class ChatService {
       return;
     const turn = {
       request: { ...request },
-      mobile: !!mobile,
+      ...(mobile && { mobile }),
       retry,
       agent,
       job,
@@ -516,7 +522,11 @@ export class ChatService {
 
     let result = await send();
     while (result.tool) {
-      if (turn.mobile && !mobileTools.has(result.tool.name))
+      if (
+        turn.mobile &&
+        !mobileTools.has(result.tool.name) &&
+        !turn.mobile.canManage()
+      )
         throw new ProviderFailure("denied");
       signal.throwIfAborted();
       this.store.access.require(request);
@@ -569,7 +579,8 @@ export class ChatService {
       result = { ...result, memories: [] };
     if (result.workflow && this.store.access.require(request) !== "write")
       throw new ProviderFailure("denied");
-    if (turn.mobile && result.workflow) throw new ProviderFailure("denied");
+    if (turn.mobile && result.workflow && !turn.mobile.canManage())
+      throw new ProviderFailure("denied");
     return { result, selection: context.selection };
   }
 

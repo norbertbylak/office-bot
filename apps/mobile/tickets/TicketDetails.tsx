@@ -1,6 +1,13 @@
 import { useState } from "react";
+import { explain } from "../strings";
+import { type Drafts, replyKey, useDraft } from "../drafts";
+import type { Submit } from "./useSubmission";
+import { confirm } from "../ui/confirm";
+import type { OfficeClient } from "@office-bot/client";
+import { Files, Uploads } from "./Uploads";
+
 import { ScrollView, StyleSheet, Text, View } from "react-native";
-import type { Action, Summary, Ticket } from "@office-bot/shared";
+import type { Summary, Ticket } from "@office-bot/shared";
 import { canAnswer } from "../../../src/shared/work/decision";
 import { revisionOf } from "../../../src/shared/work/revision";
 import { ticketLimits } from "../../../src/shared/work/tickets";
@@ -12,12 +19,36 @@ import { Choice, Owner } from "./TicketFields";
 interface TicketActionProps {
   ticket: Ticket;
   busy: boolean;
-  onSave: (action: Action) => void;
+  onSave: Submit;
 }
 
 function TicketAction({ ticket, busy, onSave }: TicketActionProps) {
   const current = revisionOf(ticket);
 
+  const scope = "TASK-" + ticket.id + " · " + ticket.title;
+  if (
+    ticket.status === "consulting" ||
+    ticket.reportFailed ||
+    ticket.revisionFailed
+  ) {
+    const recovery = ticket.revisionFailed ? "retryRevision" : "takeQuestion";
+    const type = ticket.reportFailed ? "retryReport" : recovery;
+    const title = {
+      retryReport: t.report,
+      retryRevision: t.revision,
+      takeQuestion: t.take,
+    }[type];
+
+    return (
+      <Button
+        title={title}
+        disabled={busy}
+        onPress={() =>
+          confirm(title, ticket.title, () => onSave({ type, current }))
+        }
+      />
+    );
+  }
   switch (ticket.status) {
     case "backlog":
       return (
@@ -26,7 +57,11 @@ function TicketAction({ ticket, busy, onSave }: TicketActionProps) {
           icon="play"
           disabled={busy}
           title={t.start}
-          onPress={() => onSave({ type: "queue", tickets: [current] })}
+          onPress={() =>
+            confirm(scope, t.startWork, () =>
+              onSave({ type: "queue", tickets: [current] }),
+            )
+          }
         />
       );
     case "todo":
@@ -37,7 +72,11 @@ function TicketAction({ ticket, busy, onSave }: TicketActionProps) {
           icon="pause"
           disabled={busy}
           title={t.pause}
-          onPress={() => onSave({ type: "pauseTicket", current })}
+          onPress={() =>
+            confirm(scope, t.pause, () =>
+              onSave({ type: "pauseTicket", current }),
+            )
+          }
         />
       );
     case "blocked":
@@ -46,7 +85,11 @@ function TicketAction({ ticket, busy, onSave }: TicketActionProps) {
           icon="play"
           disabled={busy}
           title={t.resume}
-          onPress={() => onSave({ type: "resumeTicket", current })}
+          onPress={() =>
+            confirm(scope, t.startWork, () =>
+              onSave({ type: "resumeTicket", current }),
+            )
+          }
         />
       );
     default:
@@ -70,26 +113,75 @@ function suggestionLabel(
 
 interface ReplyProps extends TicketActionProps {
   status: string;
+  drafts: Drafts;
+  office: string;
+  agents: Summary["agents"];
 }
 
-function TicketReply({ ticket, status, onSave, busy }: ReplyProps) {
-  const [comment, setComment] = useState("");
-  const [choice, setChoice] = useState<string | null>(null);
+function TicketReply({
+  ticket,
+  status,
+  onSave,
+  busy,
+  drafts,
+  office,
+  agents,
+}: ReplyProps) {
+  const key = replyKey(ticket);
+  const [saved, save] = useDraft(drafts, key);
+  const { comment, choice, uploads, recipient } = saved ?? {
+    comment: "",
+    choice: null,
+  };
   const { question } = ticket;
   const reply = { choice, comment };
-  const valid = question ? canAnswer(question, reply) : !!comment.trim();
+  const target = agents.find((a) => a.id === recipient);
+  const valid = question
+    ? canAnswer(question, {
+        ...reply,
+        files: uploads?.map((file, id) => ({ name: file.name, id })),
+      })
+    : !!comment.trim() && (!recipient || !!target);
+  const scope = office + " · TASK-" + ticket.id + " · " + ticket.title;
 
   function submit() {
     const current = revisionOf(ticket);
     if (question) {
-      onSave({ type: "answerTicket", current, reply });
+      const send = () =>
+        onSave({ type: "answerTicket", current, reply, files: uploads }, key);
+      if (question.isOutput || question.requestType === "decision") {
+        confirm(
+          scope,
+          t.decision +
+            "\n" +
+            suggestionLabel(question, choice ?? "") +
+            "\n" +
+            comment,
+          send,
+        );
+      } else {
+        send();
+      }
     } else {
-      onSave({
-        type: "comment",
-        current,
-        text: comment,
-        position: ticket.position,
-      });
+      const send = () =>
+        onSave(
+          {
+            type: "comment",
+            current,
+            text: target ? "@" + target.name + " " + comment : comment,
+            position: ticket.position,
+            ...(target && {
+              mentions: [{ start: 0, agentId: target.id, name: target.name }],
+              recipientId: target.id,
+            }),
+          },
+          key,
+        );
+      if (target) {
+        confirm(scope, t.address + " · " + target.name + "\n" + comment, send);
+      } else {
+        send();
+      }
     }
   }
 
@@ -107,19 +199,51 @@ function TicketReply({ ticket, status, onSave, busy }: ReplyProps) {
                 key={item}
                 title={suggestionLabel(question, item)}
                 selected={choice === item}
-                onPress={() => setChoice(choice === item ? null : item)}
+                onPress={() =>
+                  save({
+                    ...saved,
+                    comment,
+                    choice: choice === item ? null : item,
+                  })
+                }
               />
             ))}
           </View>
         </View>
       )}
+      {!question && ticket.canAddress && (
+        <View style={shared.wrap}>
+          {agents.map((agent) => (
+            <Choice
+              key={agent.id}
+              title={"@" + agent.name}
+              selected={recipient === agent.id}
+              onPress={() =>
+                save({
+                  ...saved,
+                  comment,
+                  choice,
+                  recipient: recipient === agent.id ? undefined : agent.id,
+                })
+              }
+            />
+          ))}
+        </View>
+      )}
+      {question?.requestType === "materials" && question.id !== undefined && (
+        <Uploads
+          files={uploads}
+          onChange={(files) => save({ ...reply, uploads: files })}
+        />
+      )}
       <Field
         value={comment}
-        onChangeText={setComment}
+        onChangeText={(text) => save({ ...saved, choice, comment: text })}
         placeholder={question ? t.answer : t.comment}
         multiline
         maxLength={ticketLimits.comment}
       />
+      {saved && <Button title={t.discard} onPress={() => save()} />}
       <Button
         primary
         title={question ? t.respond : t.comment}
@@ -131,7 +255,7 @@ function TicketReply({ ticket, status, onSave, busy }: ReplyProps) {
 }
 
 interface TicketDetailsProps extends ReplyProps {
-  agents: Summary["agents"];
+  client: OfficeClient;
   onBack: () => void;
   onEdit: () => void;
 }
@@ -142,9 +266,25 @@ export function TicketDetails({
   agents,
   onBack,
   onEdit,
+  client,
+  drafts,
+  office,
   onSave,
   busy,
 }: TicketDetailsProps) {
+  const [failure, setFailure] = useState("");
+  async function showFolder() {
+    try {
+      const { revision } = await client.management();
+      await client.manage(
+        { type: "showTicketFolder", id: ticket.id },
+        revision,
+      );
+      setFailure("");
+    } catch (error) {
+      setFailure(explain(error));
+    }
+  }
   // The host sends only the tail of the activity log. Its absolute positions stay stable.
   const activity = ticket.activity
     .map((entry, index) => ({
@@ -172,12 +312,51 @@ export function TicketDetails({
             {ticket.description}
           </Text>
         )}
+        {ticket.worktree && (
+          <Button
+            title={t.folder}
+            disabled={busy}
+            onPress={() =>
+              confirm(t.folder, "TASK-" + ticket.id, () => void showFolder())
+            }
+          />
+        )}
+        {!!failure && <Text style={shared.error}>{failure}</Text>}
         <TicketAction ticket={ticket} busy={busy} onSave={onSave} />
-        <TicketReply
-          ticket={ticket}
-          status={status}
-          busy={busy}
-          onSave={onSave}
+        {!!ticket.files?.length && (
+          <Files files={ticket.files} client={client} owner={ticket.id} />
+        )}
+        {(ticket.question || ticket.canComment !== false) && (
+          <TicketReply
+            drafts={drafts}
+            office={office}
+            agents={agents}
+            ticket={ticket}
+            status={status}
+            busy={busy}
+            onSave={onSave}
+          />
+        )}
+        {ticket.canDelete === false && (
+          <Text style={shared.caption}>{t.locked}</Text>
+        )}
+        <Button
+          title={t.remove}
+          icon="trash-2"
+          disabled={busy || ticket.canDelete === false}
+          onPress={() =>
+            confirm(
+              office + " · TASK-" + ticket.id,
+              ticket.title + "\n" + t.removeTicket,
+              () =>
+                onSave({
+                  type: "deleteTicket",
+                  current: revisionOf(ticket),
+                  position: ticket.position,
+                }),
+              true,
+            )
+          }
         />
         {!!ticket.activity.length && (
           <Text style={shared.label}>{t.activity}</Text>

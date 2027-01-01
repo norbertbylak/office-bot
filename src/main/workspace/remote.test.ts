@@ -14,7 +14,7 @@ import { WorkspaceDirectory } from "./directory";
 import { WorkspaceHost } from "./host";
 import { serveOffice } from "./remote";
 
-async function start() {
+async function start(local?: import("./management").HostActions) {
   const root = mkdtempSync(join(tmpdir(), "office-remote-"));
   const directory = new WorkspaceDirectory(root);
   const host = new WorkspaceHost(directory, "codex", () => {}, true);
@@ -24,7 +24,12 @@ async function start() {
   const address = socket.address();
   if (!address || typeof address === "string") throw new Error();
   await new Promise<void>((resolve) => socket.close(() => resolve()));
-  const remote = serveOffice(host, "http://127.0.0.1:" + address.port);
+  const remote = serveOffice(
+    host,
+    "http://127.0.0.1:" + address.port,
+    [],
+    local,
+  );
   onTestFinished(() => {
     remote.close();
     host.shutdown();
@@ -443,5 +448,241 @@ it("keeps a scheduled workflow running after the desktop disconnects and routes 
   await phone.change("decision", answer);
   await phone.change("decision", answer);
   expect(store.work.runs.get(1).status).toBe("complete");
+  expect(provider).toHaveBeenCalledOnce();
+});
+
+async function managedOffice(local?: import("./management").HostActions) {
+  const context = await start(local);
+  const phone = await context.pair();
+  const owner = await context.pair("desktop");
+  const id = (await phone.summary()).deviceId!;
+  const grant = (enabled: boolean) =>
+    owner.call("devices", [{ type: "management", id, enabled }]);
+  return { ...context, owner, phone, grant };
+}
+
+it("requires a separate management grant and refuses a deletion after a concurrent desktop comment", async () => {
+  const { owner, phone, grant, pair } = await managedOffice();
+  const draft = {
+    title: "Brief",
+    description: "",
+    status: "backlog",
+    agentId: null,
+  };
+  await phone.change("new", {
+    type: "ticket",
+    draft,
+    files: [{ name: "notes.txt", data: "YQ==" }],
+  });
+  const ticket = (await phone.tickets()).tickets[0]!;
+  const current = { id: ticket.id, version: ticket.version };
+  const deletion = { type: "deleteTicket" as const, current, position: 0 };
+  await expect(phone.change("delete", deletion)).rejects.toThrow("management");
+  await expect(
+    phone.call("devices", [
+      {
+        type: "management",
+        id: (await phone.summary()).deviceId,
+        enabled: true,
+      },
+    ]),
+  ).rejects.toThrow("denied");
+  await grant(true);
+  await expect((await pair()).change("delete", deletion)).rejects.toThrow(
+    "management",
+  );
+  await expect(phone.call("offices")).rejects.toThrow("denied");
+  await owner.call("changeWork", [
+    { type: "comment", current, text: "Check this", position: 0 },
+    "desktop",
+  ]);
+  await expect(phone.change("delete", deletion)).rejects.toThrow("conflict");
+  expect(await phone.received("delete", "ticket")).toBe(false);
+  expect(
+    await phone.call("previewTicketFile", [ticket.id, ticket.files![0]!.id]),
+  ).toMatchObject({ content: "a" });
+  await phone.change("delete", { ...deletion, position: 1 });
+  await phone.change("delete", { ...deletion, position: 1 });
+  expect(await phone.received("delete", "ticket")).toBe(true);
+  expect((await owner.tickets()).tickets).toHaveLength(0);
+});
+
+it("rejects stale phone settings, checks live access requests and rechecks management during a tool call", async () => {
+  const { phone, owner, grant, host } = await managedOffice();
+  await grant(true);
+  const { revision } = await phone.management();
+  const change = {
+    kind: "execution" as const,
+    capability: "automatic" as const,
+    enabled: true,
+  };
+  await owner.call("changeAccess", [change]);
+  await expect(
+    phone.manage(
+      { type: "access", change: { ...change, enabled: false } },
+      revision,
+    ),
+  ).rejects.toThrow("conflict");
+  const { service } = host.runtime("home");
+  const { thread, location } = await phone.chat("mira");
+  const waiting = service.requests.ask(
+    { thread, agentId: "mira", project: "private:mira" },
+    {
+      question: "Delete the test ticket?",
+      targetId: "mira",
+      turnId: "turn",
+      temporary: true,
+      operation: "deleteTickets",
+    },
+    new AbortController().signal,
+  );
+  const state = await phone.management();
+  const decision = {
+    type: "decide" as const,
+    id: state.requests[0]!.id,
+    decision: "once" as const,
+  };
+  await expect(
+    phone.manage({ ...decision, decision: "always" }, state.revision),
+  ).rejects.toThrow("invalid");
+  await phone.manage(decision, state.revision);
+  expect(await waiting).toBe("once");
+  await expect(phone.manage(decision, state.revision)).rejects.toThrow(
+    "conflict",
+  );
+  const result = Promise.withResolvers<{
+    reply: string;
+    tool: {
+      name: "create_agents";
+      agents: { name: string; specialist: "designer" }[];
+    };
+  }>();
+  const provider = vi
+    .spyOn(providerFor("codex"), "sendMessage")
+    .mockReturnValueOnce(result.promise);
+  const send = (id: string) =>
+    phone.send({
+      id,
+      agentId: "mira",
+      thread,
+      locationId: location.id,
+      text: "Hire",
+    });
+  await send("one");
+  await vi.waitFor(() => expect(provider).toHaveBeenCalledOnce());
+  await grant(false);
+  result.resolve({
+    reply: "",
+    tool: {
+      name: "create_agents",
+      agents: [{ name: "Ada", specialist: "designer" }],
+    },
+  });
+  await vi.waitFor(async () =>
+    expect((await phone.chat("mira", thread)).turns.at(-1)?.status).toBe(
+      "denied",
+    ),
+  );
+  await expect(phone.management()).rejects.toThrow("management");
+  await grant(true);
+  provider.mockReturnValueOnce(result.promise);
+  await send("two");
+  await vi.waitFor(async () =>
+    expect((await phone.summary()).agents).toHaveLength(2),
+  );
+});
+
+it("recovers a lost comment acknowledgement and commits one copy of an inline file", async () => {
+  const { phone } = await managedOffice();
+  const action = {
+    type: "ticket" as const,
+    draft: { title: "Test", description: "", agentId: null, status: "backlog" },
+    files: [{ name: "brief.txt", data: "YQ==" }],
+  };
+  await phone.change("ticket", action);
+  await phone.change("ticket", action);
+  const ticket = (await phone.tickets()).tickets[0]!;
+  expect(ticket.files).toHaveLength(1);
+  const comment = {
+    type: "comment" as const,
+    current: { id: ticket.id, version: ticket.version },
+    text: "Only once",
+    position: 0,
+  };
+  const realFetch = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (...args) => {
+    await (await realFetch(...args)).text();
+    throw new Error("Dropped response");
+  });
+  await expect(phone.change("reply", comment)).rejects.toThrow("offline");
+  const resumed = new OfficeClient(phone.grant);
+  expect(await resumed.received("reply", "ticket")).toBe(true);
+  await resumed.change("reply", comment);
+  expect((await resumed.tickets()).tickets[0]?.activity).toHaveLength(1);
+});
+
+it("requires the local window for an office change and rechecks the grant after a native prompt", async () => {
+  const pending = Promise.withResolvers<boolean>();
+  const prompt = vi
+    .fn()
+    .mockResolvedValueOnce(false)
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValue(true);
+  const local = {
+    confirmOffice: prompt,
+    reload: vi.fn(),
+    language: vi.fn(),
+    pickProject: vi.fn(),
+    showTicketFolder: vi.fn(),
+    showSharedFolder: vi.fn(),
+    addSharedFiles: vi.fn(),
+  };
+  const { phone, host, grant } = await managedOffice(local);
+  const original = host.directory.read().current.name;
+  const rename = () =>
+    phone.officeRequest({ type: "rename", name: "Studio" }, original);
+  await grant(true);
+  await expect(rename()).rejects.toThrow("cancelled");
+  const change = rename();
+  await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(2));
+  await grant(false);
+  pending.resolve(true);
+  await expect(change).rejects.toThrow("management");
+  expect(host.directory.read().current.name).toBe(original);
+  await grant(true);
+  await rename();
+  expect((await phone.summary()).office.name).toBe("Studio");
+  await expect(rename()).rejects.toThrow("conflict");
+  await phone.officeRequest({ type: "remove" }, "Studio");
+  await expect(phone.summary()).rejects.toThrow("denied");
+});
+
+it("prevents a paused workflow from running twice after a lost phone acknowledgement", async () => {
+  const { phone, grant, host } = await managedOffice();
+  const draft = {
+    name: "Review",
+    schedule: "manual" as const,
+    minutes: 60,
+    time: "09:00",
+    steps: [{ agentId: "mira", prompt: "Review", approval: false }],
+  };
+  const action = { type: "workflow" as const, draft, enabled: false };
+  await expect(phone.change("flow", action)).rejects.toThrow("management");
+  await grant(true);
+  await phone.change("flow", action);
+  const workflow = (await phone.management()).workflows[0]!;
+  const provider = vi
+    .spyOn(providerFor("codex"), "sendMessage")
+    .mockResolvedValue({ reply: "Ready" });
+  const run = {
+    type: "run" as const,
+    current: { id: workflow.id, version: workflow.version },
+  };
+  await phone.change("run", run);
+  await vi.waitFor(() =>
+    expect(host.runtime("home").store.work.runs.get(1).status).toBe("complete"),
+  );
+  await phone.change("run", run);
+  expect((await phone.management()).runs).toHaveLength(1);
   expect(provider).toHaveBeenCalledOnce();
 });

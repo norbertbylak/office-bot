@@ -1,4 +1,7 @@
-import { useCallback } from "react";
+import type { DesktopAction } from "../../../src/shared/chat/desktop";
+import { confirm } from "../ui/confirm";
+import type { TurnReview } from "../../../src/shared/chat/review";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -9,11 +12,12 @@ import {
 import type { OfficeClient } from "@office-bot/client";
 import type { Conversation, Summary } from "@office-bot/shared";
 import { useLive, type Live } from "../data";
-import { t } from "../strings";
+import { t, explain } from "../strings";
 import { Avatar } from "../ui/Avatar";
 import { Button, Header } from "../ui/Controls";
 import { colors, shared } from "../ui/theme";
-import { Composer, type Draft } from "./Composer";
+import { Composer } from "./Composer";
+import type { Drafts } from "../drafts";
 import { HistoryFooter } from "./HistoryFooter";
 import { useHistory } from "./useHistory";
 
@@ -26,9 +30,39 @@ export type SelectedChat = Pick<Conversation, "thread" | "location"> & {
 interface TurnProps {
   agent: Agent;
   turn: Conversation["turns"][number];
+  client: OfficeClient;
+  thread: string;
+  ready: boolean;
+  onProposal?: (proposal: DesktopAction) => void;
 }
 
-function Turn({ agent, turn }: TurnProps) {
+function Turn({ agent, turn, client, thread, ready, onProposal }: TurnProps) {
+  const [failure, setFailure] = useState("");
+  const [review, setReview] = useState<TurnReview>();
+  const [details, show] = useState(false);
+  async function act(retry: boolean) {
+    try {
+      setFailure("");
+      if (retry) {
+        const { revision } = await client.management();
+        await client.manage(
+          { type: "retry", agentId: agent.id, thread, id: turn.id },
+          revision,
+        );
+      } else {
+        setReview(
+          (await client.call("reviewTurn", [
+            agent.id,
+            thread,
+            turn.id,
+          ])) as TurnReview,
+        );
+      }
+    } catch (error) {
+      setFailure(explain(error));
+    }
+  }
+
   return (
     <View style={styles.turn}>
       {!!(turn.text || turn.files.length) && (
@@ -55,12 +89,64 @@ function Turn({ agent, turn }: TurnProps) {
             {turn.reply}
           </Text>
         )}
+        {!!turn.steps?.length && (
+          <Button title={t.activity} onPress={() => show(!details)} />
+        )}
+        {details &&
+          turn.steps?.map((step) => (
+            <Text key={step.id} selectable style={shared.caption}>
+              {step.kind} · {step.detail}
+            </Text>
+          ))}
+        {onProposal &&
+          turn.status === "complete" &&
+          turn.steps?.map(
+            ({ id, desktopAction }) =>
+              desktopAction && (
+                <Button
+                  key={id}
+                  title={[t.tools, desktopAction.action, desktopAction.target]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  disabled={!ready}
+                  onPress={() => onProposal(desktopAction)}
+                />
+              ),
+          )}
+        {turn.review && (
+          <Button
+            title={t.review}
+            disabled={!ready}
+            onPress={() => void act(false)}
+          />
+        )}
+        {review?.files.map((file) => (
+          <Text key={file.path} selectable style={shared.caption}>
+            {file.path + "\n" + file.blocks.map((b) => b.text).join("")}
+          </Text>
+        ))}
+        {turn.retry && (
+          <Button
+            title={t.retry}
+            disabled={!ready}
+            onPress={() =>
+              confirm(
+                agent.name,
+                t.retryTurn + "\n" + turn.text,
+                () => void act(true),
+              )
+            }
+          />
+        )}
+        {!!failure && <Text style={shared.error}>{failure}</Text>}
         {turn.status === "running" && (
           <Text style={shared.caption}>{t.typing}</Text>
         )}
         {!["complete", "running"].includes(turn.status) && (
           <Text style={shared.caption}>
-            {t.failedReply} · {turn.status}
+            {turn.status === "denied"
+              ? t.deniedTurn
+              : t.failedReply + " · " + turn.status}
           </Text>
         )}
       </View>
@@ -82,25 +168,37 @@ interface ChatThreadProps {
   client: OfficeClient;
   live: Live;
   selected: SelectedChat;
+  agents: Summary["agents"];
   onBack: () => void;
   onStart: () => void;
-  drafts: Map<string, Draft>;
+  onTools: (proposal?: DesktopAction) => void;
+  drafts: Drafts;
 }
 
 export function ChatThread({
   client,
   live,
   selected,
+  agents,
   onBack,
   onStart,
+  onTools,
   drafts,
 }: ChatThreadProps) {
   const { agent, thread } = selected;
+  const [extras, showExtras] = useState(false);
+  function openProposal(proposal: DesktopAction) {
+    if (proposal.action === "chooseFiles") {
+      showExtras(true);
+    } else {
+      onTools(proposal);
+    }
+  }
   const load = useCallback(
     () => client.chat(agent.id, thread),
     [client, agent.id, thread],
   );
-  const { data, error } = useLive(load, live, "chat:" + agent.id);
+  const { data, error, ready } = useLive(load, live, "chat:" + agent.id);
   const { rows, ...history } = useHistory(
     data?.turns.slice().reverse() ?? [],
     !!data?.more,
@@ -122,6 +220,12 @@ export function ChatThread({
         avatar={agent.avatar}
         subtitle={subtitle}
       >
+        <Button
+          title={t.projects}
+          icon="folder"
+          compact
+          onPress={() => onTools()}
+        />
         <Button title={t.fresh} icon="edit" compact onPress={onStart} />
       </Header>
       {!data && !error && <ActivityIndicator color={colors.mint} />}
@@ -136,16 +240,32 @@ export function ChatThread({
         ListEmptyComponent={data ? <EmptyChat agent={agent} /> : undefined}
         keyExtractor={(turn) => turn.id}
         contentContainerStyle={shared.body}
-        renderItem={({ item }) => <Turn turn={item} agent={agent} />}
+        renderItem={({ item }) => (
+          <Turn
+            turn={item}
+            onProposal={
+              item.id === data?.turns.at(-1)?.id ? openProposal : undefined
+            }
+            agent={agent}
+            client={client}
+            thread={thread}
+            ready={ready}
+          />
+        )}
       />
       {!!error && <Text style={shared.error}>{error}</Text>}
       <Composer
+        extras={extras}
+        showExtras={showExtras}
         client={client}
         live={live}
         agentId={agent.id}
         thread={thread}
         locationId={location.id}
-        conversation={data}
+        agents={agents}
+        conversation={
+          ready || data?.turns.at(-1)?.status === "running" ? data : undefined
+        }
         drafts={drafts}
       />
     </View>

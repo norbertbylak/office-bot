@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import { useOffices } from "./useOffices";
 
 const native = vi.hoisted(() => ({
-  restore: vi.fn(),
+  restore: vi.fn<() => Promise<string>>(),
   initial: vi.fn(),
   listen: vi.fn(),
   clear: vi.fn(),
@@ -14,7 +14,10 @@ const native = vi.hoisted(() => ({
 vi.mock("../lan", () => ({ pinned: vi.fn() }));
 vi.mock("react-native", () => ({ Alert: {}, Platform: { OS: "ios" } }));
 vi.mock("expo-localization", () => ({ getLocales: () => [] }));
-vi.mock("expo-secure-store", () => ({ getItemAsync: native.restore }));
+vi.mock("expo-secure-store", () => ({
+  getItemAsync: (key: string) =>
+    key.startsWith("office.drafts.") ? Promise.resolve(null) : native.restore(),
+}));
 vi.mock("expo-notifications", () => ({
   getLastNotificationResponse: native.initial,
   clearLastNotificationResponse: native.clear,
