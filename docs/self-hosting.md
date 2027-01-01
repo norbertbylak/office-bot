@@ -7,9 +7,9 @@ This source preview is for one owner using trusted devices. Choose the computer 
 Use this route for an office running inside the desktop app. You need a trusted local network that lets devices talk to each other. The computer can also use Ethernet on that LAN. You can leave the router settings alone.
 
 1. Open a terminal in the repository root. Follow [Run on macOS](../README.md#run-on-macos) to sign in to a CLI and start the desktop. Open a local workspace. For a test office choose **Workspace** and **Ask when needed** under **Agent access**.
-2. Connect your phone to the same Wi-Fi and [install the phone app](#install-the-phone-app). Leave the desktop and Metro running.
+2. Connect your phone to the same Wi-Fi and [install the phone app](#install-the-phone-app). Keep the desktop app running.
 3. On the computer click the workspace icon at the top left → **Connections → Devices → Pair a phone**. Allow local network access if prompted. If you already share through a proxy, read [switching routes](#switching-routes) first.
-4. In Office Bot on the phone tap **Scan QR code**. Allow camera and local network access if prompted. Scan the code in the desktop window. The office opens automatically. The terminal QR from Metro opens the development build and cannot pair an office.
+4. In Office Bot on the phone tap **Scan QR code**. Allow camera and local network access if prompted. Scan the code in the desktop window. The office opens automatically.
 5. Check that the phone appears under **Paired devices**. Create a backlog ticket on the phone and check it on the computer. Reopen the mobile app to check reconnection.
 
 **Keep the QR private.** Anyone who can reach the computer and scan the code first gets access to this office, including the ability to start agents. The code works once for up to two minutes. Close the pairing dialog to cancel a visible Wi-Fi invitation. Under **Devices**, use **Revoke** to remove a paired phone.
@@ -18,16 +18,9 @@ Use this route for an office running inside the desktop app. You need a trusted 
 
 ## Install the phone app
 
-The source preview uses a native [Expo development build](https://docs.expo.dev/guides/local-app-development/). Rebuild any version installed before Wi-Fi pairing. Expo Go and a Metro reload alone do not include the native TLS module. If you keep generated native projects from an earlier checkout, run `pnpm --filter @office-bot/mobile exec expo prebuild --platform ios` (or `android`) to refresh their settings.
+We plan to distribute the iPhone app through TestFlight. Once you have an invitation, install Office Bot from TestFlight and [pair over Wi-Fi](#pair-over-wi-fi).
 
-From the repository root, install dependencies once with `pnpm install --frozen-lockfile`. Connect the phone by USB. In a separate terminal, use the command for your device.
-
-| Phone   | Preparation                                                                                                                               | Install and start                                   |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| iPhone  | Use a Mac with Xcode and signing configured. Trust the Mac and enable [Developer Mode](https://docs.expo.dev/guides/ios-developer-mode/). | `pnpm --filter @office-bot/mobile ios --device`     |
-| Android | Install the Android toolchain, enable [USB debugging](https://developer.android.com/studio/run/device) and authorize the computer.        | `pnpm --filter @office-bot/mobile android --device` |
-
-Choose your phone in the device list. On later launches, use `pnpm mobile` and open Office Bot on the phone. Keep Metro on a trusted development network. The development build must reach Metro to load its code, separately from the connection to the office. The repository does not ship a signed mobile app.
+For Android development, connect your phone by USB with USB debugging enabled and run `pnpm --filter @office-bot/mobile android --device`. Keep Metro running while using the development build.
 
 ## Switching routes
 
@@ -90,7 +83,7 @@ For direct access, follow [Pair over Wi-Fi](#pair-over-wi-fi). For proxy access,
 
 ![Devices in an example office after pairing a phone on a loopback test host](media/remote-devices.png)
 
-Optional ticket notifications need a development or production build configured with your Expo project and [push credentials](https://docs.expo.dev/push-notifications/push-notifications-setup/). No credentials ship with the project. Enabling notifications sends a device token, generic alert and routing IDs to the [Expo push service](https://docs.expo.dev/push-notifications/sending-notifications/). Opening an alert fetches the ticket with the current grant. Delivery is best effort. Check Tickets for pending work.
+Ticket notifications are optional and available on supported builds. Enabling them sends a device token, generic alert and routing IDs to the [Expo push service](https://docs.expo.dev/push-notifications/sending-notifications/). Opening an alert fetches the ticket with the current grant. Check Tickets for pending work.
 
 ## Run as a service
 

@@ -4,7 +4,8 @@
   "main": "index.ts",
   "scripts": {
     "start": "expo start --dev-client",
-    "ios": "expo run:ios",
+    "ios": "pnpm ios:prepare && expo run:ios",
+    "ios:prepare": "expo prebuild --platform ios --no-clean --no-install",
     "android": "expo run:android",
     "export": "expo export --platform all --max-workers 1 --output-dir ../../.cache/mobile-export"
   },
@@ -13,6 +14,7 @@
     "@office-bot/client": "workspace:*",
     "@office-bot/shared": "workspace:*",
     "expo": "58.1.5",
+    "expo-application": "~58.1.2",
     "expo-camera": "~58.0.15",
     "expo-crypto": "~58.0.9",
     "expo-dev-client": "~58.0.23",

@@ -33,8 +33,7 @@
         }
       ],
       "expo-secure-store",
-      "expo-localization",
-      "expo-notifications"
+      "expo-localization"
     ]
   }
 }

@@ -187,6 +187,9 @@ importers:
       expo:
         specifier: 58.1.5
         version: 58.1.5(@babel/core@7.29.17)(@expo/dom-webview@58.0.2)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@5.9.3)
+      expo-application:
+        specifier: ~58.1.2
+        version: 58.1.2(expo@58.1.5)
       expo-camera:
         specifier: ~58.0.15
         version: 58.0.15(@types/emscripten@1.41.6)(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)

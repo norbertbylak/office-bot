@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { getIosPushNotificationServiceEnvironmentAsync } from "expo-application";
 import type { OfficeClient } from "@office-bot/client";
 import type { Live } from "../data";
 import { explain, t } from "../strings";
@@ -43,6 +45,16 @@ export function OfficeMenu({
 }: OfficeMenuProps) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [supportsPush, setSupportsPush] = useState(Platform.OS !== "ios");
+
+  useEffect(() => {
+    if (Platform.OS === "ios") {
+      // Check the installed profile, even if Metro is serving a different config.
+      void getIosPushNotificationServiceEnvironmentAsync()
+        .then((environment) => setSupportsPush(!!environment))
+        .catch(() => setSupportsPush(false));
+    }
+  }, []);
 
   async function toggleNotifications() {
     setSaving(true);
@@ -95,7 +107,7 @@ export function OfficeMenu({
           </View>
         ))}
         <Button primary icon="plus" title={t.newOffice} onPress={onAdd} />
-        {live.status === "online" && (
+        {live.status === "online" && (supportsPush || notifications) && (
           <Button
             title={notifications ? t.disable : t.notify}
             icon="bell"
