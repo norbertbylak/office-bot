@@ -17,13 +17,13 @@ import { Avatar } from "../ui/Avatar";
 import { Button, Header } from "../ui/Controls";
 import { colors, shared } from "../ui/theme";
 import { Composer } from "./Composer";
-import type { Drafts } from "../drafts";
+import type { ChatAddress, Drafts } from "../drafts";
 import { HistoryFooter } from "./HistoryFooter";
 import { useHistory } from "./useHistory";
 
 type Agent = Summary["agents"][number];
 
-export type SelectedChat = Pick<Conversation, "thread" | "location"> & {
+export type SelectedChat = Pick<ChatAddress, "thread" | "location"> & {
   agent: Agent;
 };
 
@@ -228,7 +228,9 @@ export function ChatThread({
         />
         <Button title={t.fresh} icon="edit" compact onPress={onStart} />
       </Header>
-      {!data && !error && <ActivityIndicator color={colors.mint} />}
+      {!data && !error && live.status === "online" && (
+        <ActivityIndicator color={colors.mint} />
+      )}
       <FlatList
         inverted={rows.length > 0}
         data={rows}

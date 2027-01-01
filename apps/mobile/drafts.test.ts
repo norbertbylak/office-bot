@@ -111,3 +111,31 @@ it("lists unsent threads after restart and removes only the discarded draft", as
     false,
   );
 });
+
+it("opens the selected draft after restart without a cached chat or a confirmed project", async () => {
+  const saved = new Drafts("offline");
+  const first = { id: "one", text: "First", locationId: "original" };
+  const second = { id: "two", text: "Second", locationId: "other" };
+  saved.set("chat:first", first);
+  saved.set("chat:second", second);
+  await saved.flush();
+
+  const drafts = await new Drafts("offline").restore();
+  expect(drafts.localChat("mira", "first", true)).toEqual({
+    agentId: "mira",
+    thread: "first",
+    location: { kind: "draft", id: "original" },
+  });
+  // The socket may still look connected when the user taps another row.
+  expect(drafts.localChat("mira", "second", false)?.location.id).toBe("other");
+  drafts.set("chat:first", { ...first, text: "Edited offline" });
+  drafts.set("chat:second", undefined);
+  await drafts.flush();
+
+  const reopened = await new Drafts("offline").restore();
+  expect(reopened.localChat("mira", "second", true)).toBeUndefined();
+  expect(reopened.get("chat:first")).toEqual({
+    ...first,
+    text: "Edited offline",
+  });
+});

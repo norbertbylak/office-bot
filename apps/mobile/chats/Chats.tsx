@@ -12,7 +12,7 @@ import {
   View,
 } from "react-native";
 import type { OfficeClient } from "@office-bot/client";
-import type { Summary } from "@office-bot/shared";
+import { RemoteError, type Summary } from "@office-bot/shared";
 import type { Live } from "../data";
 import { explain, t } from "../strings";
 import { Avatar } from "../ui/Avatar";
@@ -106,7 +106,10 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
   const local = useSyncExternalStore(drafts.subscribe, () =>
     selected ? undefined : drafts.readChats(),
   );
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<{
+    message: string;
+    untilRefresh?: Summary;
+  }>();
   const [opening, setOpening] = useState(false);
   const { rows, ...history } = useHistory(
     summary.threads,
@@ -123,12 +126,10 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
       return;
     }
     setOpening(true);
-    setError("");
+    setFailure(undefined);
     try {
       const cached =
-        !fresh &&
-        live.status !== "online" &&
-        drafts.chats.get(thread ?? agent.id);
+        !fresh && drafts.localChat(agent.id, thread, live.status !== "online");
       const view = cached || (await client.chat(agent.id, thread, fresh));
       const address = {
         agentId: agent.id,
@@ -139,7 +140,12 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
       drafts.chats.set(view.thread, address);
       select({ agent, thread: view.thread, location: view.location });
     } catch (error) {
-      setError(explain(error));
+      const offline =
+        error instanceof RemoteError && error.reason === "offline";
+      setFailure({
+        message: explain(error),
+        untilRefresh: offline ? summary : undefined,
+      });
     } finally {
       setOpening(false);
     }
@@ -206,7 +212,10 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
       </View>
       <Team agents={summary.agents} onSelect={(agent) => void open(agent)} />
       {opening && <ActivityIndicator color={colors.mint} />}
-      {!!error && <Text style={shared.error}>{error}</Text>}
+      {failure &&
+        (!failure.untilRefresh || failure.untilRefresh === summary) && (
+          <Text style={shared.error}>{failure.message}</Text>
+        )}
       <Text style={shared.label}>{t.recent}</Text>
     </View>
   );

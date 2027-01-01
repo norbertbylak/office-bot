@@ -151,7 +151,7 @@ export function Composer({
           <Text style={shared.text}>{t.moved}</Text>
           <Button
             title={t.useLocation}
-            disabled={busy}
+            disabled={busy || !conversation || live.status !== "online"}
             onPress={() => change({ locationId })}
           />
         </View>

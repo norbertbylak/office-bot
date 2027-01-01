@@ -13,6 +13,11 @@ import type {
 export type ChatDraft = Omit<z.infer<typeof message>, "agentId" | "thread"> & {
   uncertain?: boolean;
 };
+export interface ChatAddress {
+  agentId: string;
+  thread: string;
+  location: Conversation["location"] | { kind: "draft"; id: string };
+}
 export type Upload = z.infer<typeof attachment>;
 export interface ReplyDraft {
   comment: string;
@@ -53,13 +58,30 @@ export function replyKey(ticket: Ticket) {
 export class Drafts {
   private tickets = new Map<number, Ticket>();
   private pages = new Map<number, Board>();
-  readonly chats = new Map<
-    string,
-    Pick<Conversation, "location" | "thread"> & { agentId: string }
-  >();
+  readonly chats = new Map<string, ChatAddress>();
 
   private chatDrafts = new Map<string, ChatDraft>();
   readChats = (): ReadonlyMap<string, ChatDraft> => this.chatDrafts;
+
+  localChat(
+    agentId: string,
+    thread: string | undefined,
+    offline: boolean,
+  ): ChatAddress | undefined {
+    // A restored draft can open before the socket detects a disconnect.
+    // Only the live thread query can confirm its current destination.
+    if (thread) {
+      const draft = this.chatDrafts.get(thread);
+      if (draft) {
+        return {
+          agentId,
+          thread,
+          location: { kind: "draft", id: draft.locationId },
+        };
+      }
+    }
+    return offline ? this.chats.get(thread ?? agentId) : undefined;
+  }
 
   private indexChat(key: keyof Values) {
     if (!key.startsWith("chat:")) return;
