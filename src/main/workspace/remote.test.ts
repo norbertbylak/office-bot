@@ -445,3 +445,126 @@ it("keeps a scheduled workflow running after the desktop disconnects and routes 
   expect(store.work.runs.get(1).status).toBe("complete");
   expect(provider).toHaveBeenCalledOnce();
 });
+
+it("finds older mobile messages across both page boundaries and hides unavailable conversations", async () => {
+  const { host, pair } = await start();
+  const client = await pair();
+  const { store } = host.runtime("home");
+  const address = { agentId: "mira", project: "private:mira" };
+  const thread = store.newChat(address);
+  for (let i = 0; i < 82; i++) {
+    const turn = {
+      ...address,
+      thread,
+      id: "archive-" + i,
+      text: "Question " + i,
+    };
+    store.start(turn, "codex");
+    store.finish(turn, "complete", {
+      reply: i === 0 ? "Oldest ŁÓDŹ note" : "",
+    });
+  }
+  for (let i = 0; i < 61; i++) {
+    const turn = {
+      ...address,
+      thread: store.newChat(address),
+      id: "new-" + i,
+      text: "Next " + i,
+    };
+    store.start(turn, "codex");
+    store.finish(turn, "complete");
+  }
+  const summary = await client.summary();
+  expect(summary.threads.some((item) => item.id === thread)).toBe(false);
+  expect(summary.threads[0]).toMatchObject({
+    status: "complete",
+    preview: "",
+  });
+  expect(summary.threads[0]?.at).toBeGreaterThan(0);
+  const result = await client.searchChats("łódź");
+  expect(result.matches).toMatchObject([
+    { id: "archive-0", thread, author: "agent", snippet: "Oldest ŁÓDŹ note" },
+  ]);
+  const focus = await client.chat(
+    "mira",
+    thread,
+    false,
+    undefined,
+    result.matches[0]!.id,
+  );
+  expect(focus.turns.map((turn) => turn.id)).toEqual(["archive-0"]);
+  const page = await client.searchChats("Question");
+  expect(page.more).toBe(true);
+  expect(page.matches[0]).toMatchObject({ author: "user", id: "archive-81" });
+  expect(
+    (await client.searchChats("Question", page.matches.at(-1)!.id)).matches[0]
+      ?.id,
+  ).toBe("archive-51");
+  expect((await client.searchChats("Mira")).more).toBe(true);
+  store.db
+    .prepare("UPDATE threads SET title=? WHERE id=?")
+    .run("Renamed", thread);
+  expect((await client.searchChats("Renamed")).matches).toHaveLength(1);
+  store.db
+    .prepare("UPDATE threads SET project=? WHERE id=?")
+    .run("/unavailable", thread);
+  expect((await client.searchChats("łódź")).matches).toEqual([]);
+  await expect(client.chat("mira", thread)).rejects.toThrow("denied");
+});
+
+it("links a created or updated ticket outside the first page to its visible chats", async () => {
+  const { host, pair } = await start();
+  const client = await pair();
+  const { store } = host.runtime("home");
+  const address = { agentId: "mira", project: "private:mira" };
+  const original = {
+    ...address,
+    thread: store.newChat(address),
+    id: "plan",
+    text: "Plan the release",
+  };
+  const draft = {
+    title: "Verify",
+    description: "",
+    agentId: null,
+    status: "backlog",
+  };
+  store.start(original, "codex");
+  store.finish(original, "complete", {
+    tickets: [{ ...draft, backlog: true }],
+  });
+  for (let i = 0; i < 41; i++)
+    store.work.change({
+      type: "ticket",
+      draft: { ...draft, title: "Extra " + i },
+    });
+  const update = {
+    ...address,
+    thread: store.newChat(address),
+    id: "edit",
+    text: "Change the plan",
+  };
+  store.start(update, "codex");
+  store.conversations.activity(update.id, {
+    kind: "ticketsUpdated",
+    detail: "TASK-1",
+    updatedTicketIds: [1],
+  });
+  expect((await client.summary()).threads[0]?.status).toBe("running");
+  store.finish(update, "complete");
+  expect(
+    (await client.chat("mira", original.thread)).turns[0]?.created,
+  ).toEqual([1]);
+  expect((await client.chat("mira", update.thread)).turns[0]?.updated).toEqual([
+    1,
+  ]);
+  expect((await client.tickets()).tickets.some((item) => item.id === 1)).toBe(
+    false,
+  );
+  const selected = (await client.tickets(40, 1)).tickets[0]!;
+  expect(selected.chats.map((chat) => chat.thread)).toEqual([
+    update.thread,
+    original.thread,
+  ]);
+  expect((await client.tickets(0, 999)).tickets).toEqual([]);
+});

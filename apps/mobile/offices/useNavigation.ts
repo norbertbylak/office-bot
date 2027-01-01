@@ -1,0 +1,120 @@
+import { useEffect, useRef, useState } from "react";
+import { BackHandler, Keyboard } from "react-native";
+import type { OfficeClient } from "@office-bot/client";
+import { explain } from "../strings";
+import type { Tab } from "./OfficeNavigation";
+import type { TicketNotification } from "./notifications";
+import {
+  closeRoute,
+  current,
+  openRoute,
+  type ChatTarget,
+  type Detail,
+  type Route,
+} from "./routes";
+
+export interface NavigationProps {
+  page: Tab | "offices";
+  onNavigate: (page: Tab | "offices" | "pairing") => void;
+  notification?: Pick<TicketNotification, "ticket" | "id">;
+}
+
+export function useNavigation(
+  client: OfficeClient,
+  { page, onNavigate, notification }: NavigationProps,
+) {
+  const [routes, setRoutes] = useState<Route[]>([]);
+  const [handled, setHandled] = useState<string>();
+  const [opening, setOpening] = useState(false);
+  const [failure, setFailure] = useState<{
+    message: string;
+    target: ChatTarget;
+  }>();
+  const request = useRef(0);
+  const active = page === "offices" ? undefined : current(routes, page);
+
+  if (notification && notification.id !== handled) {
+    setHandled(notification.id);
+    setRoutes(
+      openRoute(
+        routes,
+        {
+          tab: "tickets",
+          screen: { kind: "details", id: notification.ticket },
+        },
+        active,
+      ),
+    );
+    setFailure(undefined);
+    setOpening(false);
+  }
+
+  useEffect(() => {
+    function cancel() {
+      request.current++;
+    }
+
+    return cancel;
+  }, [notification]);
+
+  function navigate(tab: NavigationProps["page"]) {
+    Keyboard.dismiss();
+    request.current++;
+    setOpening(false);
+    setFailure(undefined);
+    onNavigate(tab);
+  }
+
+  function open(detail: Detail) {
+    setRoutes(openRoute(routes, detail, active));
+    navigate(detail.tab);
+  }
+
+  async function loadChat(target: ChatTarget) {
+    const { agent, thread, focus, fresh } = target;
+    const id = ++request.current;
+    setOpening(true);
+    setFailure(undefined);
+    try {
+      const view = await client.chat(agent.id, thread, fresh, undefined, focus);
+      if (request.current !== id) return;
+      open({
+        tab: "chats",
+        chat: {
+          agent,
+          thread: view.thread,
+          location: view.location,
+          focus,
+          view,
+        },
+      });
+    } catch (error) {
+      if (request.current !== id) return;
+      setFailure({ message: explain(error), target });
+      setOpening(false);
+    }
+  }
+
+  function back() {
+    if (!active) return false;
+    const next = closeRoute(routes, active);
+    setRoutes(next.routes);
+    navigate(next.tab);
+    return true;
+  }
+
+  useEffect(() => {
+    if (!active) return;
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      back,
+    );
+    return () => subscription.remove();
+  });
+
+  function openChat(target: ChatTarget) {
+    if (!opening) void loadChat(target);
+  }
+
+  return { routes, active, open, openChat, opening, failure, back, navigate };
+}

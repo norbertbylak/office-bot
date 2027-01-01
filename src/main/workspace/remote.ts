@@ -18,6 +18,7 @@ import {
   id,
   message,
   readChat,
+  chatSearch,
   RemoteError,
   stop,
   summary,
@@ -35,6 +36,7 @@ import { isProvider } from "#shared/chat/providers";
 import type { WorkCommand } from "#shared/work/board";
 import { providerAccounts } from "../providers/accounts";
 import { receiveFiles, previewUpload } from "./remote-files";
+import { visibleChats, searchChats } from "./remote-chats";
 import { importFiles } from "./chat-files";
 import {
   commandContext,
@@ -286,10 +288,12 @@ export function serveOffice(
             pending.set(workspace, waiting(workspace));
           return accepted;
         }
+        case "searchChats": {
+          const { query, before } = chatSearch.parse(input);
+          return searchChats(store, query, before);
+        }
         case "summary": {
-          const history = store.conversations
-            .history()
-            .filter((row) => row.last);
+          const history = visibleChats(store);
           const cursor = id.optional().parse(input);
           const offset = cursor
             ? history.findIndex((row) => row.thread === cursor) + 1
@@ -312,13 +316,20 @@ export function serveOffice(
               id: row.thread,
               agentId: row.agentId,
               title: row.title,
-              preview: row.last?.preview ?? "",
+              preview: row.last.preview,
+              at: row.last.at,
+              status: row.last.status,
             })),
           });
         }
         case "conversation": {
-          const { agentId, thread, fresh, before } = readChat.parse(input);
-          if (before && (!thread || fresh)) throw new RemoteError("invalid");
+          const { agentId, thread, fresh, before, through } =
+            readChat.parse(input);
+          if (
+            (before && through) ||
+            ((before || through) && (!thread || fresh))
+          )
+            throw new RemoteError("invalid");
           const address = { agentId, project: store.access.current(agentId) };
           if (thread) threadAddress(runtime, agentId, thread);
           const view = store.chat(
@@ -326,15 +337,29 @@ export function serveOffice(
             fresh ? store.newChat(address) : thread,
           );
           if (view.projectUnavailable) throw new RemoteError("denied");
-          const end = before
-            ? view.turns.findIndex((turn) => turn.id === before)
+          const cursor = before ?? through;
+          const index = cursor
+            ? view.turns.findIndex((turn) => turn.id === cursor)
             : view.turns.length;
-          if (end < 0) throw new RemoteError("conflict");
+          if (index < 0) throw new RemoteError("conflict");
+          const end = through ? index + 1 : index;
+          const created = Map.groupBy(
+            store.work.tickets.list(),
+            (ticket) => ticket.source,
+          );
           return conversation.parse({
             ...view,
             location: location(agentId, view.project),
             more: end > 80,
-            turns: view.turns.slice(Math.max(0, end - 80), end),
+            turns: view.turns.slice(Math.max(0, end - 80), end).map((turn) => ({
+              ...turn,
+              created: created.get(turn.id)?.map((ticket) => ticket.id) ?? [],
+              updated: [
+                ...new Set(
+                  turn.steps.flatMap((step) => step.updatedTicketIds ?? []),
+                ),
+              ],
+            })),
           });
         }
         case "send":
@@ -368,6 +393,7 @@ export function serveOffice(
                 const question = pendingQuestion(ticket);
                 return {
                   ...ticket,
+                  chats: selected ? visibleChats(store, selected) : [],
                   editable:
                     !ticketLocked(ticket) && !isAutomaticStatus(ticket.status),
                   position: ticket.activity?.length ?? 0,

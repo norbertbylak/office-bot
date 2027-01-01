@@ -1,10 +1,17 @@
-import { useCallback, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Text, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { pendingCommand, type OfficeClient } from "@office-bot/client";
-import type { Action, Summary, Ticket } from "@office-bot/shared";
+import type { Action, Summary } from "@office-bot/shared";
 import { useLive, type Live } from "../data";
-import { explain } from "../strings";
+import type { ChatTarget, TicketScreen } from "../offices/routes";
+import { explain, t } from "../strings";
 import { Header } from "../ui/Controls";
 import { shared } from "../ui/theme";
 import { TicketDetails } from "./TicketDetails";
@@ -16,16 +23,14 @@ interface TicketsProps {
   client: OfficeClient;
   live: Live;
   summary: Summary;
-  initialTicket?: number;
+  visible?: boolean;
+  screen: TicketScreen;
+  onOpen: (screen: Exclude<TicketScreen, { kind: "list" }>) => void;
+  onBack: () => void;
+  onChat: (target: ChatTarget) => void;
 }
 
-// Pin the revision that was opened for editing, even if a newer one arrives.
-type Screen =
-  | { kind: "list" }
-  | { kind: "details"; id: number }
-  | { kind: "edit"; original?: Ticket };
-
-function selectedTicket(screen: Screen) {
+function selectedTicket(screen: TicketScreen) {
   if (screen.kind === "edit") {
     return screen.original?.id;
   }
@@ -37,11 +42,12 @@ export function Tickets({
   client,
   live,
   summary,
-  initialTicket,
+  screen,
+  visible,
+  onOpen,
+  onBack,
+  onChat,
 }: TicketsProps) {
-  const [screen, setScreen] = useState<Screen>(
-    initialTicket ? { kind: "details", id: initialTicket } : { kind: "list" },
-  );
   const [offset, setOffset] = useState(0);
   const [filter, setFilter] = useState("");
   const [failure, setFailure] = useState("");
@@ -55,11 +61,15 @@ export function Tickets({
   const { data: board, error } = useLive(load, live, "board");
   const busy = sending || live.status !== "online";
 
-  function back() {
-    setScreen({ kind: "list" });
-    setFailure("");
-    submission.clear();
-  }
+  // An acknowledgement may arrive after Back or a switch to another section.
+  const currentBack = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => {
+    currentBack.current = visible ? onBack : undefined;
+
+    return () => {
+      currentBack.current = undefined;
+    };
+  }, [visible, onBack]);
 
   async function save(action: Action) {
     if (busy) {
@@ -68,7 +78,8 @@ export function Tickets({
     setSending(true);
     try {
       await client.change(submission.idFor(action), action);
-      back();
+      submission.clear();
+      currentBack.current?.();
     } catch (error) {
       setFailure(explain(error));
     } finally {
@@ -89,8 +100,8 @@ export function Tickets({
           filter={filter}
           onFilter={setFilter}
           onPage={setOffset}
-          onNew={() => setScreen({ kind: "edit" })}
-          onOpen={(id) => setScreen({ kind: "details", id })}
+          onNew={() => onOpen({ kind: "edit" })}
+          onOpen={(id) => onOpen({ kind: "details", id })}
         />
       );
       break;
@@ -100,7 +111,7 @@ export function Tickets({
           ticket={screen.original}
           statuses={board?.statuses ?? []}
           agents={summary.agents}
-          onBack={back}
+          onBack={onBack}
           busy={busy || !board}
           onSave={onSave}
         />
@@ -116,11 +127,15 @@ export function Tickets({
           agents={summary.agents}
           busy={busy}
           onSave={onSave}
-          onBack={back}
-          onEdit={() => setScreen({ kind: "edit", original: ticket })}
+          onBack={onBack}
+          onChat={onChat}
+          onEdit={() => onOpen({ kind: "edit", original: ticket })}
         />
       ) : (
-        <Header title={"TASK-" + screen.id} back={back} />
+        <>
+          <Header title={"TASK-" + screen.id} back={onBack} />
+          {board && <Text style={shared.error}>{t.missingTicket}</Text>}
+        </>
       );
     }
   }
@@ -128,7 +143,10 @@ export function Tickets({
   return (
     <View style={shared.flex}>
       {!!(failure || error) && (
-        <Text style={shared.error}>{failure || error}</Text>
+        <Text style={shared.error} onPress={() => live.refresh()}>
+          {failure || error}
+          {!failure && " · " + t.retry}
+        </Text>
       )}
       {content}
     </View>

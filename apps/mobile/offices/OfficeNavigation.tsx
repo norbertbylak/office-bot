@@ -4,7 +4,7 @@ import type { ConnectionState } from "@office-bot/client";
 import { t } from "../strings";
 import { colors, shared } from "../ui/theme";
 
-const connectionLabels = {
+export const connectionLabels = {
   online: t.online,
   offline: t.reconnect,
   connecting: t.connecting,

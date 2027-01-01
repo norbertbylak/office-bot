@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
-  ActivityIndicator,
   FlatList,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,10 +11,12 @@ import {
 import type { OfficeClient } from "@office-bot/client";
 import type { Summary } from "@office-bot/shared";
 import type { Live } from "../data";
-import { explain, t } from "../strings";
+import type { ChatTarget } from "../offices/routes";
+import { t } from "../strings";
 import { Avatar } from "../ui/Avatar";
+import { Button, Field } from "../ui/Controls";
 import { colors, shared } from "../ui/theme";
-import { ChatThread, type SelectedChat } from "./ChatThread";
+import { ChatSearch } from "./ChatSearch";
 import type { Draft } from "./Composer";
 import { HistoryFooter } from "./HistoryFooter";
 import { useHistory } from "./useHistory";
@@ -28,29 +30,23 @@ interface TeamProps {
 
 function Team({ agents, onSelect }: TeamProps) {
   return (
-    <ScrollView
-      horizontal
-      accessibilityLabel={t.team}
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.team}
-      style={styles.strip}
-    >
+    <ScrollView accessibilityLabel={t.team}>
       {agents.map((agent) => (
         <Pressable
           key={agent.id}
           accessibilityRole="button"
-          style={({ pressed }) => [styles.agent, pressed && shared.pressed]}
+          style={({ pressed }) => [styles.thread, pressed && shared.pressed]}
           onPress={() => onSelect(agent)}
         >
-          <Avatar name={agent.name} index={agent.avatar} size={64} />
-          <Text numberOfLines={1} style={styles.name}>
-            {agent.name}
-          </Text>
-          {!!agent.jobTitle && (
-            <Text numberOfLines={1} style={styles.job}>
-              {agent.jobTitle}
+          <Avatar name={agent.name} index={agent.avatar} />
+          <View style={shared.flex}>
+            <Text numberOfLines={1} style={shared.name}>
+              {agent.name}
             </Text>
-          )}
+            {!!agent.jobTitle && (
+              <Text style={shared.caption}>{agent.jobTitle}</Text>
+            )}
+          </View>
         </Pressable>
       ))}
     </ScrollView>
@@ -60,10 +56,26 @@ function Team({ agents, onSelect }: TeamProps) {
 interface ThreadRowProps {
   agent: Agent;
   thread: Summary["threads"][number];
+  draft?: Draft;
   onPress: () => void;
 }
 
-function ThreadRow({ agent, thread, onPress }: ThreadRowProps) {
+function ThreadRow({ agent, thread, draft, onPress }: ThreadRowProps) {
+  const { status, preview, at } = thread;
+  const unsent = draft?.text.trim() || draft?.file?.name;
+  let caption = preview || (status === "complete" ? t.finished : "");
+  let accent;
+  if (unsent) {
+    caption = t.draft + " · " + unsent;
+    accent = styles.draft;
+  } else if (status === "running") {
+    caption = t.typing;
+    accent = styles.state;
+  } else if (status && status !== "complete") {
+    caption = t.stopped;
+  }
+  const time = at && new Date(at);
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -74,16 +86,26 @@ function ThreadRow({ agent, thread, onPress }: ThreadRowProps) {
       <View style={styles.preview}>
         <View style={shared.row}>
           <Text numberOfLines={1} style={[shared.name, shared.flex]}>
-            {thread.title || agent.name}
+            {agent.name}
           </Text>
-          {!!thread.title && (
-            <Text numberOfLines={1} style={styles.author}>
-              {agent.name}
+          {!!time && (
+            <Text style={shared.caption}>
+              {time.toDateString() === new Date().toDateString()
+                ? time.toLocaleTimeString(undefined, {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })
+                : time.toLocaleDateString()}
             </Text>
           )}
         </View>
-        <Text style={shared.caption} numberOfLines={2}>
-          {thread.preview || t.typing}
+        {!!thread.title && (
+          <Text numberOfLines={1} style={shared.text}>
+            {thread.title}
+          </Text>
+        )}
+        <Text style={[shared.caption, accent]} numberOfLines={2}>
+          {caption}
         </Text>
       </View>
     </Pressable>
@@ -95,12 +117,13 @@ interface ChatsProps {
   live: Live;
   summary: Summary;
   drafts: Map<string, Draft>;
+  onOpen: (target: ChatTarget) => void;
 }
 
-export function Chats({ client, live, summary, drafts }: ChatsProps) {
-  const [selected, select] = useState<SelectedChat>();
-  const [error, setError] = useState("");
-  const [opening, setOpening] = useState(false);
+export function Chats({ client, live, summary, drafts, onOpen }: ChatsProps) {
+  const [choosing, setChoosing] = useState(false);
+  const [search, setSearch] = useState<string>();
+  const query = search?.trim();
   const { rows, ...history } = useHistory(
     summary.threads,
     summary.more,
@@ -110,80 +133,139 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
       return { rows: page.threads, more: page.more };
     },
   );
-
-  async function open(agent: Agent, thread?: string, fresh = false) {
-    if (opening) {
-      return;
-    }
-    setOpening(true);
-    setError("");
-    try {
-      const view = await client.chat(agent.id, thread, fresh);
-      select({ agent, thread: view.thread, location: view.location });
-    } catch (error) {
-      setError(explain(error));
-    } finally {
-      setOpening(false);
-    }
-  }
-
-  if (selected) {
-    return (
-      <ChatThread
-        key={selected.thread}
-        selected={selected}
-        onBack={() => select(undefined)}
-        onStart={() => void open(selected.agent, undefined, true)}
-        client={client}
-        live={live}
-        drafts={drafts}
-      />
-    );
-  }
-
   const agents = new Map(summary.agents.map((agent) => [agent.id, agent]));
-  const header = (
-    <View style={styles.header}>
-      <Text style={shared.title}>{t.chats}</Text>
-      <Team agents={summary.agents} onSelect={(agent) => void open(agent)} />
-      {opening && <ActivityIndicator color={colors.mint} />}
-      {!!error && <Text style={shared.error}>{error}</Text>}
-      <Text style={shared.label}>{t.recent}</Text>
-    </View>
+
+  // Unsent first messages have no entry in host history yet.
+  const listed = new Set(rows.map(({ id }) => id));
+  const pending = Array.from(drafts).flatMap(([id, draft]) =>
+    !listed.has(id) && (draft.text || draft.file)
+      ? [{ id, agentId: draft.agentId, title: t.fresh, preview: "" }]
+      : [],
   );
+  const threads = [...pending, ...rows];
+
+  function start(agent: Agent) {
+    setChoosing(false);
+    onOpen({ agent, fresh: true });
+  }
 
   return (
-    <FlatList
-      contentContainerStyle={styles.list}
-      data={rows}
-      keyExtractor={(thread) => thread.id}
-      ListHeaderComponent={header}
-      ListEmptyComponent={<Text style={shared.caption}>{t.empty}</Text>}
-      ListFooterComponent={<HistoryFooter {...history} />}
-      renderItem={({ item }) => {
-        const agent = agents.get(item.agentId);
+    <View style={styles.list}>
+      <View style={styles.header}>
+        {search === undefined ? (
+          <>
+            <Text style={[shared.heading, shared.flex]}>{t.chats}</Text>
+            <Button
+              compact
+              title={t.findChat}
+              icon="search"
+              onPress={() => setSearch("")}
+            />
+            <Button
+              compact
+              primary
+              title={t.fresh}
+              icon="edit"
+              onPress={() => setChoosing(true)}
+            />
+          </>
+        ) : (
+          <>
+            <Field
+              style={shared.flex}
+              autoFocus
+              value={search}
+              maxLength={200}
+              placeholder={t.findChat}
+              returnKeyType="search"
+              onChangeText={setSearch}
+            />
+            <Button
+              compact
+              title={t.cancel}
+              icon="x"
+              onPress={() => setSearch(undefined)}
+            />
+          </>
+        )}
+      </View>
+      {query ? (
+        <ChatSearch
+          key={query}
+          query={query}
+          client={client}
+          live={live}
+          agents={summary.agents}
+          onOpen={onOpen}
+        />
+      ) : (
+        <FlatList
+          data={threads}
+          ListEmptyComponent={
+            <>
+              <Text style={shared.caption}>{t.empty}</Text>
+              <Team agents={summary.agents} onSelect={start} />
+            </>
+          }
+          keyboardShouldPersistTaps="handled"
+          ListFooterComponent={<HistoryFooter {...history} />}
+          renderItem={({ item }) => {
+            const agent = agents.get(item.agentId);
 
-        return agent ? (
-          <ThreadRow
-            agent={agent}
-            thread={item}
-            onPress={() => void open(agent, item.id)}
+            return agent ? (
+              <ThreadRow
+                agent={agent}
+                thread={item}
+                draft={drafts.get(item.id)}
+                onPress={() => onOpen({ agent, thread: item.id })}
+              />
+            ) : null;
+          }}
+        />
+      )}
+      <Modal
+        visible={choosing}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setChoosing(false)}
+      >
+        <View style={styles.overlay}>
+          <Pressable
+            style={shared.flex}
+            accessibilityLabel={t.cancel}
+            onPress={() => setChoosing(false)}
           />
-        ) : null;
-      }}
-    />
+          <View style={styles.sheet}>
+            <View style={shared.row}>
+              <Text style={[shared.heading, shared.flex]}>{t.fresh}</Text>
+              <Button
+                compact
+                icon="x"
+                title={t.cancel}
+                onPress={() => setChoosing(false)}
+              />
+            </View>
+            <Team agents={summary.agents} onSelect={start} />
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  list: { padding: 20 },
-  header: { gap: 16, paddingBottom: 8 },
-  team: { gap: 6, paddingHorizontal: 14 },
-  strip: { marginHorizontal: -20 },
-  agent: { alignItems: "center", width: 84, gap: 5 },
-  name: { ...shared.name, fontSize: 14, maxWidth: "100%" },
-  job: { ...shared.caption, fontSize: 12, maxWidth: "100%", marginTop: -4 },
+  list: { flex: 1, paddingHorizontal: 16 },
+  header: { ...shared.row, paddingVertical: 8 },
+  overlay: { flex: 1, backgroundColor: "#0008" },
+  sheet: {
+    ...shared.panel,
+    maxHeight: "78%",
+    paddingBottom: 36,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
   thread: { ...shared.card, ...shared.row, gap: 12 },
-  preview: { flex: 1, gap: 3 },
-  author: { ...shared.caption, maxWidth: "35%", fontSize: 13 },
+  preview: { flex: 1, gap: 2 },
+  draft: { color: colors.peach },
+  state: { color: colors.mint },
 });

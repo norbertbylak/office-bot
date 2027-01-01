@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { File } from "expo-file-system";
 import { getDocumentAsync } from "expo-document-picker";
@@ -10,10 +10,7 @@ import { explain, t } from "../strings";
 import { Button, Field } from "../ui/Controls";
 import { colors, shared } from "../ui/theme";
 
-export type Draft = Omit<
-  Parameters<OfficeClient["send"]>[0],
-  "agentId" | "thread"
->;
+export type Draft = Omit<Parameters<OfficeClient["send"]>[0], "thread">;
 
 interface ComposerProps {
   client: OfficeClient;
@@ -22,6 +19,7 @@ interface ComposerProps {
   thread: string;
   locationId: string;
   conversation?: Conversation;
+  onSent: () => void;
   drafts: Map<string, Draft>;
 }
 
@@ -32,10 +30,12 @@ export function Composer({
   thread,
   locationId,
   conversation,
+  onSent,
   drafts,
 }: ComposerProps) {
   const [draft, setDraft] = useState<Draft>(
-    () => drafts.get(thread) ?? { text: "", id: randomUUID(), locationId },
+    () =>
+      drafts.get(thread) ?? { agentId, text: "", id: randomUUID(), locationId },
   );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,7 +52,13 @@ export function Composer({
     file?: Draft["file"],
     destination = hasDraft ? draft.locationId : locationId,
   ) {
-    const next = { text, file, locationId: destination, id: randomUUID() };
+    const next = {
+      agentId,
+      text,
+      file,
+      locationId: destination,
+      id: randomUUID(),
+    };
     drafts.set(thread, next);
     setDraft(next);
   }
@@ -100,7 +106,8 @@ export function Composer({
         if (drafts.get(thread)?.id === draft.id) {
           drafts.delete(thread);
         }
-        setDraft({ text: "", id: randomUUID(), locationId });
+        setDraft({ agentId, text: "", id: randomUUID(), locationId });
+        onSent();
       }
     } catch (error) {
       setError(explain(error));
@@ -124,12 +131,22 @@ export function Composer({
         </View>
       )}
       {draft.file && (
-        <Button
-          title={draft.file.name}
-          icon="x"
+        <Pressable
+          style={styles.file}
+          accessibilityRole="button"
+          accessibilityLabel={t.removeFile + " · " + draft.file.name}
           disabled={busy}
           onPress={() => change(draft.text)}
-        />
+        >
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="middle"
+            style={[shared.caption, shared.flex]}
+          >
+            {draft.file.name}
+          </Text>
+          <Text style={shared.heading}>×</Text>
+        </Pressable>
       )}
       <View style={styles.composer}>
         <Button
@@ -162,12 +179,14 @@ export function Composer({
 }
 
 const styles = StyleSheet.create({
+  file: { ...shared.row, marginHorizontal: 18, minHeight: 40 },
   composer: {
     ...shared.row,
+    alignItems: "flex-end",
     gap: 0,
-    padding: 4,
+    padding: 2,
     marginHorizontal: 12,
-    marginVertical: 10,
+    marginVertical: 4,
     backgroundColor: colors.panel,
     borderWidth: 1,
     borderColor: colors.line,
@@ -175,7 +194,8 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    maxHeight: 156,
+    maxHeight: 108,
+    lineHeight: 21,
     paddingHorizontal: 6,
     textAlignVertical: "center",
   },

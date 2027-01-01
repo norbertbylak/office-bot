@@ -11,6 +11,7 @@ import {
   summary,
   board,
   conversation,
+  chatResults,
   id,
   offices,
   workspaceEntry,
@@ -150,9 +151,22 @@ export class OfficeClient {
       await this.call("tickets", selected ? [0, selected] : [offset]),
     );
   }
-  async chat(agentId: string, thread?: string, fresh = false, before?: string) {
+  async searchChats(query: string, before?: string) {
+    return chatResults.parse(
+      await this.call("searchChats", [{ query, before }]),
+    );
+  }
+  async chat(
+    agentId: string,
+    thread?: string,
+    fresh = false,
+    before?: string,
+    through?: string,
+  ) {
     return conversation.parse(
-      await this.call("conversation", [{ agentId, thread, fresh, before }]),
+      await this.call("conversation", [
+        { agentId, thread, fresh, before, through },
+      ]),
     );
   }
   async send(input: z.infer<typeof message>) {

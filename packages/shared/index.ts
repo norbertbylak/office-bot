@@ -149,12 +149,37 @@ export const agent = z.object({
   jobTitle: z.string(),
   avatar: z.number(),
 });
+const chatLink = z.object({ agentId: id, thread: id, title: z.string() });
+export const chatSearch = z.strictObject({
+  query: z.string().trim().min(1).max(200),
+  before: id.optional(),
+});
+export const chatResults = z.object({
+  more: z.boolean(),
+  matches: z.array(
+    chatLink.extend({
+      id,
+      at: z.number(),
+      author: z.enum(["user", "agent"]),
+      snippet: z.string(),
+    }),
+  ),
+});
+export type ChatMatch = z.infer<typeof chatResults>["matches"][number];
+
 export const summary = z.object({
   more: z.boolean().default(false),
   office: workspaceEntry,
   agents: z.array(agent),
   threads: z.array(
-    z.object({ id, agentId: id, title: z.string(), preview: z.string() }),
+    z.object({
+      id,
+      agentId: id,
+      title: z.string(),
+      preview: z.string(),
+      status: id.optional(),
+      at: z.number().optional(),
+    }),
   ),
   waiting: z.number(),
   notifications: z.boolean().default(false),
@@ -173,6 +198,9 @@ export const conversation = z.object({
       id,
       text: z.string(),
       reply: z.string(),
+      ticketIds: z.array(z.int().positive()).default([]),
+      created: z.array(z.int().positive()).default([]),
+      updated: z.array(z.int().positive()).default([]),
       status: z.string(),
       files: z.array(z.object({ name: z.string() })),
     }),
@@ -193,6 +221,7 @@ export const board = z.object({
       status: id,
       position: z.number(),
       editable: z.boolean(),
+      chats: z.array(chatLink).default([]),
       activity: z.array(z.object({ text: z.string(), at: z.number() })),
       question: z
         .object({
@@ -265,6 +294,7 @@ export const readChat = z.strictObject({
   agentId: id,
   thread: id.optional(),
   fresh: z.boolean().optional(),
+  through: id.optional(),
   before: id.optional(),
 });
 export const stop = z.strictObject({ agentId: id, thread: id, id });

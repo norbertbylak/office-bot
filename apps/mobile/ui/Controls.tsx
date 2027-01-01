@@ -1,3 +1,4 @@
+import { createContext, useContext } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import Feather from "@expo/vector-icons/Feather";
 import {
@@ -63,6 +64,12 @@ export function Field({ style, ...props }: TextInputProps) {
   );
 }
 
+export const DetailContext = createContext<{
+  office: string;
+  other: "chats" | "tickets";
+  switchTab: () => void;
+} | null>(null);
+
 interface HeaderProps {
   title: string;
   avatar?: number;
@@ -78,26 +85,38 @@ export function Header({
   back,
   children,
 }: HeaderProps) {
+  const detail = useContext(DetailContext);
+  const caption = [subtitle, detail?.office].filter(Boolean).join(" · ");
+
   return (
-    <View style={[shared.row, shared.head]}>
+    <View style={[shared.row, shared.head, detail && styles.detail]}>
       <Button icon="chevron-left" title={t.back} compact onPress={back} />
-      {avatar !== undefined && <Avatar name={title} index={avatar} size={38} />}
+      {avatar !== undefined && <Avatar name={title} index={avatar} size={32} />}
       <View style={shared.flex}>
         <Text numberOfLines={1} style={shared.heading}>
           {title}
         </Text>
-        {!!subtitle && (
+        {!!caption && (
           <Text numberOfLines={1} style={shared.caption}>
-            {subtitle}
+            {caption}
           </Text>
         )}
       </View>
       {children}
+      {detail && (
+        <Button
+          title={t[detail.other]}
+          compact
+          icon={detail.other === "chats" ? "message-circle" : "check-square"}
+          onPress={detail.switchTab}
+        />
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  detail: { gap: 6, paddingVertical: 4, paddingHorizontal: 8 },
   button: {
     ...shared.row,
     ...shared.center,

@@ -4,6 +4,7 @@ import type { Action, Summary, Ticket } from "@office-bot/shared";
 import { canAnswer } from "../../../src/shared/work/decision";
 import { revisionOf } from "../../../src/shared/work/revision";
 import { ticketLimits } from "../../../src/shared/work/tickets";
+import type { ChatTarget } from "../offices/routes";
 import { t } from "../strings";
 import { Button, Field, Header } from "../ui/Controls";
 import { colors, shared } from "../ui/theme";
@@ -69,12 +70,12 @@ function suggestionLabel(
 }
 
 interface ReplyProps extends TicketActionProps {
-  status: string;
+  choice: string | null;
 }
 
-function TicketReply({ ticket, status, onSave, busy }: ReplyProps) {
+function TicketReply({ ticket, choice, onSave, busy }: ReplyProps) {
   const [comment, setComment] = useState("");
-  const [choice, setChoice] = useState<string | null>(null);
+
   const { question } = ticket;
   const reply = { choice, comment };
   const valid = question ? canAnswer(question, reply) : !!comment.trim();
@@ -94,26 +95,9 @@ function TicketReply({ ticket, status, onSave, busy }: ReplyProps) {
   }
 
   return (
-    <>
-      {question && (
-        <View style={shared.panel}>
-          <Text style={styles.question}>{status}</Text>
-          <Text selectable style={shared.text}>
-            {question.text}
-          </Text>
-          <View style={shared.wrap}>
-            {question.suggestions.map((item) => (
-              <Choice
-                key={item}
-                title={suggestionLabel(question, item)}
-                selected={choice === item}
-                onPress={() => setChoice(choice === item ? null : item)}
-              />
-            ))}
-          </View>
-        </View>
-      )}
+    <View style={styles.reply}>
       <Field
+        style={styles.input}
         value={comment}
         onChangeText={setComment}
         placeholder={question ? t.answer : t.comment}
@@ -122,18 +106,22 @@ function TicketReply({ ticket, status, onSave, busy }: ReplyProps) {
       />
       <Button
         primary
+        icon="arrow-up"
+        compact
         title={question ? t.respond : t.comment}
         disabled={busy || !valid}
         onPress={submit}
       />
-    </>
+    </View>
   );
 }
 
-interface TicketDetailsProps extends ReplyProps {
+interface TicketDetailsProps extends TicketActionProps {
+  status: string;
   agents: Summary["agents"];
   onBack: () => void;
   onEdit: () => void;
+  onChat: (target: ChatTarget) => void;
 }
 
 export function TicketDetails({
@@ -142,9 +130,12 @@ export function TicketDetails({
   agents,
   onBack,
   onEdit,
+  onChat,
   onSave,
   busy,
 }: TicketDetailsProps) {
+  const { question } = ticket;
+  const [choice, setChoice] = useState<string | null>(null);
   // The host sends only the tail of the activity log. Its absolute positions stay stable.
   const activity = ticket.activity
     .map((entry, index) => ({
@@ -157,10 +148,11 @@ export function TicketDetails({
     <View style={shared.flex}>
       <Header title={"TASK-" + ticket.id} back={onBack}>
         {ticket.editable && (
-          <Button title={t.edit} icon="edit-2" onPress={onEdit} />
+          <Button title={t.edit} compact icon="edit-2" onPress={onEdit} />
         )}
       </Header>
       <ScrollView
+        keyboardDismissMode="on-drag"
         contentContainerStyle={shared.body}
         keyboardShouldPersistTaps="handled"
       >
@@ -172,13 +164,40 @@ export function TicketDetails({
             {ticket.description}
           </Text>
         )}
+        {!!ticket.chats.length && <Text style={shared.label}>{t.related}</Text>}
+        {ticket.chats.map(({ thread, agentId, title }) => {
+          const agent = agents.find((item) => item.id === agentId);
+
+          return (
+            agent && (
+              <Button
+                key={thread}
+                icon="message-circle"
+                title={[agent.name, title].filter(Boolean).join(" · ")}
+                onPress={() => onChat({ agent, thread })}
+              />
+            )
+          );
+        })}
         <TicketAction ticket={ticket} busy={busy} onSave={onSave} />
-        <TicketReply
-          ticket={ticket}
-          status={status}
-          busy={busy}
-          onSave={onSave}
-        />
+        {question && (
+          <View style={shared.panel}>
+            <Text style={styles.question}>{status}</Text>
+            <Text selectable style={shared.text}>
+              {question.text}
+            </Text>
+            <View style={shared.wrap}>
+              {question.suggestions.map((item) => (
+                <Choice
+                  key={item}
+                  title={suggestionLabel(question, item)}
+                  selected={choice === item}
+                  onPress={() => setChoice(choice === item ? null : item)}
+                />
+              ))}
+            </View>
+          </View>
+        )}
         {!!ticket.activity.length && (
           <Text style={shared.label}>{t.activity}</Text>
         )}
@@ -193,10 +212,23 @@ export function TicketDetails({
           </View>
         ))}
       </ScrollView>
+      <TicketReply
+        ticket={ticket}
+        choice={choice}
+        busy={busy}
+        onSave={onSave}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  reply: {
+    ...shared.row,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    alignItems: "flex-end",
+  },
+  input: { flex: 1, maxHeight: 108 },
   question: { ...shared.name, color: colors.peach },
 });
