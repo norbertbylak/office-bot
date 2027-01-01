@@ -36,20 +36,22 @@ module.exports = function withIosBuild(config, { enableRemoteNotifications }) {
       outputs.push(JSON.stringify(metroAddress));
     }
 
-    // Expo only requests provisioning updates when it selects the team itself.
-    // Let it renew short-lived Personal Team profiles on subsequent device builds.
-    if (!enableRemoteNotifications && !config.ios?.appleTeamId) {
-      const { target } = project.getTarget(
-        "com.apple.product-type.application",
-      );
-      const builds = IOSConfig.XcodeUtils.getBuildConfigurationsForListId(
-        project,
-        target.buildConfigurationList,
-      );
-      for (const [, { buildSettings }] of builds) {
-        if (buildSettings.CODE_SIGN_STYLE === "Automatic") {
-          delete buildSettings.DEVELOPMENT_TEAM;
-        }
+    const { target } = project.getTarget("com.apple.product-type.application");
+    const builds = IOSConfig.XcodeUtils.getBuildConfigurationsForListId(
+      project,
+      target.buildConfigurationList,
+    );
+    for (const [, { buildSettings }] of builds) {
+      // Copy Pods Resources writes an undeclared temporary file under Pods.
+      buildSettings.ENABLE_USER_SCRIPT_SANDBOXING = "NO";
+
+      // Expo only requests provisioning updates when it selects the team itself.
+      if (
+        !enableRemoteNotifications &&
+        !config.ios?.appleTeamId &&
+        buildSettings.CODE_SIGN_STYLE === "Automatic"
+      ) {
+        delete buildSettings.DEVELOPMENT_TEAM;
       }
     }
     return mod;

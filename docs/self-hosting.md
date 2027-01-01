@@ -34,7 +34,7 @@ You can test pairing, chats, tickets and live updates on your iPhone with an [Ap
 
 4. Allow any macOS signing prompts. Once Office Bot opens, leave Metro running and [scan the QR in the desktop app](#pair-over-wi-fi).
 
-The command refreshes the generated project in place before running Expo. It removes stale push entitlements and declares the Metro address file (`ip.txt`) as a build output. Leave Xcode's build phases and script sandbox settings alone. The raw `expo run:ios` command skips this refresh on an existing project.
+The command refreshes the generated project in place before running Expo. It removes stale push entitlements and declares the Metro address file (`ip.txt`) as a build output. It disables Xcode's script sandbox for the app target so CocoaPods can write its temporary resource list under `Pods`. The raw `expo run:ios` command skips this refresh on an existing project.
 
 **If installation fails**
 
