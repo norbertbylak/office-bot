@@ -26,6 +26,12 @@ const english = {
   duplicate: "An agent already uses this name.",
   activeFlow: "This agent is assigned to an active workflow.",
   draft: "Draft",
+  localDrafts: "Drafts on this device",
+  noDrafts: "No saved drafts in this section.",
+  verifyDraft:
+    "You can edit this draft. Sending will be available after the host verifies access and the project.",
+  chatUnavailable:
+    "This conversation is unavailable. You can still edit or discard your draft.",
   agentRequired: "Assign this ticket to an agent before starting work.",
   assignAgent: "Assign an agent",
   draftError: "Could not save or restore drafts on this device.",
@@ -220,6 +226,12 @@ const polish: Strings = {
   duplicate: "Agent o tej nazwie już istnieje.",
   activeFlow: "Agent bierze udział w aktywnym workflow.",
   draft: "Szkic",
+  localDrafts: "Szkice na tym urządzeniu",
+  noDrafts: "Brak zapisanych szkiców w tej sekcji.",
+  verifyDraft:
+    "Możesz edytować szkic. Wysyłka będzie możliwa po sprawdzeniu dostępu i projektu przez hosta.",
+  chatUnavailable:
+    "Ta rozmowa jest niedostępna. Nadal możesz edytować lub odrzucić szkic.",
   agentRequired: "Aby rozpocząć pracę, przypisz ten ticket do agenta.",
   assignAgent: "Przypisz agenta",
   draftError: "Nie udało się zapisać lub odtworzyć szkiców na urządzeniu.",

@@ -1,6 +1,7 @@
 import type { DesktopAction } from "../../../src/shared/chat/desktop";
 import { OfficeTools } from "../management/OfficeTools";
-import { Button } from "../ui/Controls";
+import { Composer } from "./Composer";
+import { Button, Header } from "../ui/Controls";
 import { useState, useSyncExternalStore } from "react";
 import {
   ActivityIndicator,
@@ -17,8 +18,8 @@ import type { Live } from "../data";
 import { explain, t } from "../strings";
 import { Avatar } from "../ui/Avatar";
 import { colors, shared } from "../ui/theme";
-import { ChatThread, type SelectedChat } from "./ChatThread";
-import type { Drafts } from "../drafts";
+import { ChatThread } from "./ChatThread";
+import type { ChatAddress, Drafts } from "../drafts";
 import { HistoryFooter } from "./HistoryFooter";
 import { useHistory } from "./useHistory";
 
@@ -61,8 +62,8 @@ function Team({ agents, onSelect }: TeamProps) {
 }
 
 interface ThreadRowProps {
-  agent: Agent;
-  thread: Summary["threads"][number];
+  agent?: Agent;
+  thread: Pick<Summary["threads"][number], "title" | "preview">;
   onPress: () => void;
 }
 
@@ -73,13 +74,13 @@ function ThreadRow({ agent, thread, onPress }: ThreadRowProps) {
       style={({ pressed }) => [styles.thread, pressed && shared.pressed]}
       onPress={onPress}
     >
-      <Avatar name={agent.name} index={agent.avatar} />
+      {agent && <Avatar name={agent.name} index={agent.avatar} />}
       <View style={styles.preview}>
         <View style={shared.row}>
           <Text numberOfLines={1} style={[shared.name, shared.flex]}>
-            {thread.title || agent.name}
+            {thread.title || agent?.name}
           </Text>
-          {!!thread.title && (
+          {!!thread.title && agent && (
             <Text numberOfLines={1} style={styles.author}>
               {agent.name}
             </Text>
@@ -96,15 +97,21 @@ function ThreadRow({ agent, thread, onPress }: ThreadRowProps) {
 interface ChatsProps {
   client: OfficeClient;
   live: Live;
-  summary: Summary;
+  summary?: Summary;
+  ready: boolean;
   drafts: Drafts;
 }
 
-export function Chats({ client, live, summary, drafts }: ChatsProps) {
+export function Chats({ client, live, summary, ready, drafts }: ChatsProps) {
   const [tools, showTools] = useState<boolean | DesktopAction>(false);
-  const [selected, select] = useState<SelectedChat>();
+  const [selection, select] =
+    useState<Pick<ChatAddress, "thread" | "location">>();
+  const agents = new Map(summary?.agents.map((agent) => [agent.id, agent]));
+  const agentId = selection && drafts.chats.get(selection.thread)?.agentId;
+  const agent = agentId ? agents.get(agentId) : undefined;
+  const selected = selection && agent && { ...selection, agent };
   const local = useSyncExternalStore(drafts.subscribe, () =>
-    selected ? undefined : drafts.readChats(),
+    selection ? undefined : drafts.readChats(),
   );
   const [failure, setFailure] = useState<{
     message: string;
@@ -112,8 +119,8 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
   }>();
   const [opening, setOpening] = useState(false);
   const { rows, ...history } = useHistory(
-    summary.threads,
-    summary.more,
+    summary?.threads ?? [],
+    summary?.more ?? false,
     async (before) => {
       const page = await client.summary(before);
 
@@ -138,7 +145,7 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
       };
       drafts.chats.set(agent.id, address);
       drafts.chats.set(view.thread, address);
-      select({ agent, thread: view.thread, location: view.location });
+      select(address);
     } catch (error) {
       const offline =
         error instanceof RemoteError && error.reason === "offline";
@@ -151,7 +158,7 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
     }
   }
 
-  if (tools) {
+  if (tools && summary) {
     return (
       <OfficeTools
         client={client}
@@ -166,12 +173,13 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
       />
     );
   }
-  if (selected) {
+  if (selected && summary) {
     return (
       <ChatThread
         key={selected.thread}
         agents={summary.agents}
         selected={selected}
+        officeReady={ready}
         onTools={(proposal) => showTools(proposal ?? true)}
         onBack={() => select(undefined)}
         onStart={() => void open(selected.agent, undefined, true)}
@@ -182,22 +190,28 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
     );
   }
 
-  const agents = new Map(summary.agents.map((agent) => [agent.id, agent]));
-  const restored = new Map(
-    summary.draftThreads?.map((row) => [row.id, row.agentId]),
-  );
-  const pending = [...(local ?? [])].flatMap(([id, draft]) => {
-    const agentId = drafts.chats.get(id)?.agentId ?? restored.get(id);
-    const agent = agentId && agents.get(agentId);
-    if (!agent) {
-      return [];
-    }
+  if (selection) {
+    return (
+      <LocalChat
+        key={selection.thread}
+        thread={selection.thread}
+        locationId={selection.location.id}
+        drafts={drafts}
+        live={live}
+        client={client}
+        back={() => select(undefined)}
+        unavailable={!!summary}
+      />
+    );
+  }
+  const pending = [...(local ?? [])].map(([id, draft]) => {
+    const agentId = drafts.chats.get(id)?.agentId;
     const preview =
       draft.text.trim() ||
       draft.files?.[0]?.name ||
       (draft.ticketIds?.length ? "TASK-" + draft.ticketIds[0] : draft.text);
 
-    return [{ id, agentId: agent.id, title: t.draft, preview }];
+    return { id, agentId, title: t.draft, preview };
   });
   const pinned = new Set(pending.map(({ id }) => id));
   const header = (
@@ -205,18 +219,21 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
       <View style={shared.row}>
         <Text style={[shared.title, shared.flex]}>{t.chats}</Text>
         <Button
+          disabled={!summary}
           title={t.tools}
           icon="settings"
           onPress={() => showTools(true)}
         />
       </View>
-      <Team agents={summary.agents} onSelect={(agent) => void open(agent)} />
+      {summary && (
+        <Team agents={summary.agents} onSelect={(agent) => void open(agent)} />
+      )}
       {opening && <ActivityIndicator color={colors.mint} />}
       {failure &&
         (!failure.untilRefresh || failure.untilRefresh === summary) && (
           <Text style={shared.error}>{failure.message}</Text>
         )}
-      <Text style={shared.label}>{t.recent}</Text>
+      <Text style={shared.label}>{summary ? t.recent : t.localDrafts}</Text>
     </View>
   );
 
@@ -226,20 +243,73 @@ export function Chats({ client, live, summary, drafts }: ChatsProps) {
       data={[...pending, ...rows.filter((row) => !pinned.has(row.id))]}
       keyExtractor={(thread) => thread.id}
       ListHeaderComponent={header}
-      ListEmptyComponent={<Text style={shared.caption}>{t.empty}</Text>}
+      ListEmptyComponent={
+        <Text style={shared.caption}>{summary ? t.empty : t.noDrafts}</Text>
+      }
       ListFooterComponent={<HistoryFooter {...history} />}
       renderItem={({ item }) => {
-        const agent = agents.get(item.agentId);
+        const owner = item.agentId ? agents.get(item.agentId) : undefined;
+        function openRow() {
+          if (owner) {
+            void open(owner, item.id);
 
-        return agent ? (
-          <ThreadRow
-            agent={agent}
-            thread={item}
-            onPress={() => void open(agent, item.id)}
-          />
-        ) : null;
+            return;
+          }
+          const draft = drafts.readChats().get(item.id);
+          if (draft) {
+            select({
+              thread: item.id,
+              location: { kind: "draft", id: draft.locationId },
+            });
+          }
+        }
+
+        return <ThreadRow agent={owner} thread={item} onPress={openRow} />;
       }}
     />
+  );
+}
+
+interface LocalChatProps extends Pick<
+  ChatsProps,
+  "drafts" | "client" | "live"
+> {
+  thread: string;
+  locationId: string;
+  back: () => void;
+  unavailable: boolean;
+}
+
+function LocalChat({
+  thread,
+  locationId,
+  back,
+  unavailable,
+  drafts,
+  client,
+  live,
+}: LocalChatProps) {
+  const [extras, showExtras] = useState(false);
+
+  return (
+    <View style={shared.flex}>
+      <Header title={t.draft} back={back} />
+      <View style={[shared.flex, shared.body]}>
+        <Text style={shared.caption}>
+          {unavailable ? t.chatUnavailable : t.verifyDraft}
+        </Text>
+      </View>
+      <Composer
+        thread={thread}
+        locationId={locationId}
+        drafts={drafts}
+        client={client}
+        live={live}
+        extras={extras}
+        showExtras={showExtras}
+        agents={[]}
+      />
+    </View>
   );
 }
 

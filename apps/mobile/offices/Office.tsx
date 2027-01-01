@@ -1,11 +1,12 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { OfficeClient } from "@office-bot/client";
 import { Chats } from "../chats/Chats";
 import { Tickets } from "../tickets/Tickets";
 import { useConnection, useLive } from "../data";
 import { t } from "../strings";
 import { pinned } from "../lan";
+import { LocalTickets } from "../tickets/LocalTickets";
 import { colors, shared } from "../ui/theme";
 import { OfficeMenu, type OfficeSelection } from "./OfficeMenu";
 import { OfficeHeader, OfficeTabs, type Tab } from "./OfficeNavigation";
@@ -30,11 +31,21 @@ export function Office({
     () => active.drafts.failed,
   );
   const live = useConnection(client);
-  const load = useCallback(
-    () => client.summary(undefined, [...active.drafts.readChats().keys()]),
-    [active.drafts, client],
-  );
-  const { data: summary, error } = useLive(load, live, "summary");
+  const load = useCallback(async () => {
+    const { drafts } = active;
+    const summary = await client.summary(undefined, [
+      ...drafts.readChats().keys(),
+    ]);
+    for (const { id, agentId } of summary.draftThreads ?? []) {
+      const address = drafts.localChat(agentId, id, false);
+      if (address) {
+        drafts.chats.set(id, address);
+      }
+    }
+
+    return summary;
+  }, [active, client]);
+  const { data: summary, error, ready } = useLive(load, live, "summary");
 
   if (page === "offices" || live.status === "denied") {
     return (
@@ -66,7 +77,6 @@ export function Office({
         </Text>
       )}
       {!!summary?.waiting && <Text style={styles.waiting}>{t.waiting}</Text>}
-      {!summary && !error && <ActivityIndicator color={colors.mint} />}
       {summary && summary.agents.length === 0 && (
         <View style={shared.body}>
           <Text style={shared.title}>{t.test}</Text>
@@ -75,11 +85,12 @@ export function Office({
           </Text>
         </View>
       )}
-      {summary && summary.agents.length > 0 && (
+      {(!summary || summary.agents.length > 0) && (
         <>
           {/* Keep both editors mounted when switching tabs. */}
           <View style={page === "chats" ? shared.flex : styles.hidden}>
             <Chats
+              ready={ready}
               drafts={active.drafts}
               client={client}
               live={live}
@@ -87,14 +98,19 @@ export function Office({
             />
           </View>
           <View style={page === "tickets" ? shared.flex : styles.hidden}>
-            <Tickets
-              key={notification?.id}
-              drafts={active.drafts}
-              initialTicket={notification?.ticket}
-              client={client}
-              live={live}
-              summary={summary}
-            />
+            {summary ? (
+              <Tickets
+                officeReady={ready}
+                key={notification?.id}
+                drafts={active.drafts}
+                initialTicket={notification?.ticket}
+                client={client}
+                live={live}
+                summary={summary}
+              />
+            ) : (
+              <LocalTickets drafts={active.drafts} />
+            )}
           </View>
           <OfficeTabs active={page} onSelect={onNavigate} />
         </>

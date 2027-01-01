@@ -23,7 +23,7 @@ import { useHistory } from "./useHistory";
 
 type Agent = Summary["agents"][number];
 
-export type SelectedChat = Pick<ChatAddress, "thread" | "location"> & {
+type SelectedChat = Pick<ChatAddress, "thread" | "location"> & {
   agent: Agent;
 };
 
@@ -168,6 +168,7 @@ interface ChatThreadProps {
   client: OfficeClient;
   live: Live;
   selected: SelectedChat;
+  officeReady: boolean;
   agents: Summary["agents"];
   onBack: () => void;
   onStart: () => void;
@@ -179,6 +180,7 @@ export function ChatThread({
   client,
   live,
   selected,
+  officeReady,
   agents,
   onBack,
   onStart,
@@ -198,7 +200,12 @@ export function ChatThread({
     () => client.chat(agent.id, thread),
     [client, agent.id, thread],
   );
-  const { data, error, ready } = useLive(load, live, "chat:" + agent.id);
+  const {
+    data,
+    error,
+    ready: threadReady,
+  } = useLive(load, live, "chat:" + agent.id);
+  const ready = officeReady && threadReady;
   const { rows, ...history } = useHistory(
     data?.turns.slice().reverse() ?? [],
     !!data?.more,
@@ -266,7 +273,10 @@ export function ChatThread({
         locationId={location.id}
         agents={agents}
         conversation={
-          ready || data?.turns.at(-1)?.status === "running" ? data : undefined
+          officeReady &&
+          (threadReady || data?.turns.at(-1)?.status === "running")
+            ? data
+            : undefined
         }
         drafts={drafts}
       />

@@ -17,7 +17,7 @@ import { RemoteError } from "@office-bot/shared";
 interface ComposerProps {
   client: OfficeClient;
   live: Live;
-  agentId: string;
+  agentId?: string;
   agents: Summary["agents"];
   thread: string;
   locationId: string;
@@ -55,7 +55,11 @@ export function Composer({
   const canSend = !moved && !!(draft.text.trim() || count);
   const sendLabel = draft.uncertain ? t.retry : t.send;
   const disabled =
-    busy || !conversation || live.status !== "online" || (!running && !canSend);
+    busy ||
+    !agentId ||
+    !conversation ||
+    live.status !== "online" ||
+    (!running && !canSend);
 
   function change(patch: Partial<Draft>) {
     const next = {
@@ -96,7 +100,7 @@ export function Composer({
     setTicket("");
   }
   async function submit() {
-    if (disabled) {
+    if (disabled || !agentId) {
       return;
     }
     setBusy(true);

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Drafts, replyKey } from "./drafts";
+import { Drafts, draftQuestion, replyKey } from "./drafts";
 import type { Ticket } from "@office-bot/shared";
 
 vi.mock("expo-secure-store", () => {
@@ -52,6 +52,14 @@ it("restores separate drafts after an activity refresh, edit and notification wi
   expect(
     restored.get(replyKey({ ...ticket, position: 1, version: 2 })),
   ).toEqual(comment);
+  expect(restored.ticketDraftKeys()).toEqual([
+    key,
+    "editor:1:1",
+    "reply:2:comment",
+    replyKey(result),
+  ]);
+  expect(draftQuestion(replyKey(result))).toBe(result.question.text);
+  expect(draftQuestion(key)).toBeUndefined();
   expect(restored.get("chat:thread")?.text).toBe("Chat");
   expect(restored.get("chat:other")).toBeUndefined();
   expect(

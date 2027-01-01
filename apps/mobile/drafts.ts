@@ -47,6 +47,22 @@ interface Values {
   pending: Pending;
 }
 
+export type TicketDraftKey = Exclude<
+  keyof Values,
+  "pending" | `chat:${string}`
+>;
+
+export function draftQuestion(key: TicketDraftKey) {
+  const start = key.indexOf("{");
+  if (!key.startsWith("reply:") || start < 0) return;
+  try {
+    const question = JSON.parse(key.slice(start)) as Ticket["question"];
+    return typeof question?.text === "string" ? question.text : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function replyKey(ticket: Ticket) {
   const question = ticket.question;
   if (!question) return `reply:${ticket.id}:comment` as const;
@@ -91,6 +107,13 @@ export class Drafts {
     if (draft && (draft.text || draft.files?.length || draft.ticketIds?.length))
       this.chatDrafts.set(thread, draft);
     else this.chatDrafts.delete(thread);
+  }
+
+  ticketDraftKeys() {
+    return Object.keys(this.values).filter(
+      (key): key is TicketDraftKey =>
+        key.startsWith("reply:") || key.startsWith("editor:"),
+    );
   }
 
   cacheBoard(offset: number, selected: number | undefined, page: Board) {

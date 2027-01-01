@@ -18,6 +18,7 @@ interface TicketsProps {
   client: OfficeClient;
   live: Live;
   summary: Summary;
+  officeReady: boolean;
   initialTicket?: number;
   drafts: Drafts;
 }
@@ -40,6 +41,7 @@ export function Tickets({
   client,
   live,
   summary,
+  officeReady,
   initialTicket,
   drafts,
 }: TicketsProps) {
@@ -64,7 +66,14 @@ export function Tickets({
     notice,
     busy,
     submit: onSave,
-  } = useSubmission(client, live, drafts, ready, summary.deviceId, back);
+  } = useSubmission(
+    client,
+    live,
+    drafts,
+    ready && officeReady,
+    summary.deviceId,
+    back,
+  );
   let content: ReactNode;
   switch (screen.kind) {
     case "list":
