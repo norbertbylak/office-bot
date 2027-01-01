@@ -19,7 +19,11 @@ module.exports = {
     {
       name: "portable-workspace-code",
       severity: "error",
-      from: { path: "^(packages/(shared|client)|apps/mobile)/" },
+      from: {
+        path: "^(packages/(shared|client)|apps/mobile)/",
+        // Metro configuration runs in Node before bundling the phone client.
+        pathNot: "^apps/mobile/metro[.]config[.]js$",
+      },
       to: { dependencyTypes: ["core"] },
     },
     {

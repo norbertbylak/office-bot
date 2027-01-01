@@ -32,9 +32,8 @@ import {
 interface TicketListProps {
   client: OfficeClient;
   live: Live;
-  agents: Summary["agents"];
+  summary: Summary;
   drafts: Drafts;
-  device?: string;
   officeReady: boolean;
   onNew: () => void;
   onOpen: (id: number) => void;
@@ -43,10 +42,9 @@ interface TicketListProps {
 export function TicketList({
   client,
   live,
-  agents,
+  summary: { agents, deviceId, management },
   onNew,
   drafts,
-  device,
   officeReady,
   onOpen,
 }: TicketListProps) {
@@ -73,7 +71,7 @@ export function TicketList({
     live,
     drafts,
     ready && officeReady,
-    device,
+    deviceId,
     () => {},
   );
   const backlog =
@@ -190,7 +188,7 @@ export function TicketList({
         </ScrollView>
       )}
       {notice}
-      {backlog.length > 1 && (
+      {management && backlog.length > 1 && (
         <Button
           title={t.start + " · " + backlog.length}
           disabled={busy}
