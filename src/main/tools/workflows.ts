@@ -111,7 +111,11 @@ export class WorkflowTools {
       }
       if (tool.action === "resume" && flow.schedule === "manual")
         throw new Error("Manual schedule");
-      change({ type: tool.action, current });
+      change({
+        type: tool.action,
+        current,
+        ...(tool.input && { input: tool.input }),
+      });
       if (tool.action === "delete") return { deleted: flow.name };
     }
     const saved = work.flows.get(flow.id);

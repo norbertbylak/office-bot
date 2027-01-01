@@ -10,11 +10,19 @@ import {
   accept,
   summary,
   board,
+  ticketPreview,
+  type TicketFile,
+  type TicketFilters,
   conversation,
+  chatResults,
   id,
   offices,
   workspaceEntry,
   type Action,
+  type Management,
+  type OfficeRequest,
+  type AgentContext,
+  type ManagementCommand,
   type Event,
   type Session,
   type Role,
@@ -142,17 +150,57 @@ export class OfficeClient {
   async create(name: string) {
     return workspaceEntry.parse(await this.call("create", [name]));
   }
-  async summary(before?: string) {
+  async summary(before?: string, draftThreads?: string[]) {
+    if (draftThreads?.length) {
+      try {
+        return summary.parse(
+          await this.call("summary", [before ?? null, draftThreads]),
+        );
+      } catch (error) {
+        // Older hosts only accept a string cursor. Keep normal history available.
+        if (!(error instanceof RemoteError && error.reason === "invalid"))
+          throw error;
+      }
+    }
     return summary.parse(await this.call("summary", before ? [before] : []));
   }
-  async tickets(offset = 0, selected?: number) {
+  async tickets(
+    offset = 0,
+    selected?: number,
+    query = "",
+    decisions = false,
+    filters: TicketFilters = {},
+  ) {
     return board.parse(
-      await this.call("tickets", selected ? [0, selected] : [offset]),
+      await this.call("tickets", [
+        { ...filters, offset, selected, query, decisions },
+      ]),
     );
   }
-  async chat(agentId: string, thread?: string, fresh = false, before?: string) {
+  async ticketFile(
+    ticket: number,
+    { id, question }: Pick<TicketFile, "id" | "question">,
+  ) {
+    return ticketPreview.parse(
+      await this.call("ticketFile", [{ ticket, file: id, question }]),
+    );
+  }
+  async searchChats(query: string, before?: string) {
+    return chatResults.parse(
+      await this.call("searchChats", [{ query, before }]),
+    );
+  }
+  async chat(
+    agentId: string,
+    thread?: string,
+    fresh = false,
+    before?: string,
+    through?: string,
+  ) {
     return conversation.parse(
-      await this.call("conversation", [{ agentId, thread, fresh, before }]),
+      await this.call("conversation", [
+        { agentId, thread, fresh, before, through },
+      ]),
     );
   }
   async send(input: z.infer<typeof message>) {
@@ -160,6 +208,30 @@ export class OfficeClient {
   }
   async stop(agentId: string, thread: string, turn: string) {
     accept.parse(await this.call("stopTurn", [{ agentId, thread, id: turn }]));
+  }
+  async officeRequest(command: OfficeRequest, current: string) {
+    await this.call("officeRequest", [command, current]);
+  }
+  async management() {
+    return (await this.call("management")) as Management;
+  }
+  async context(agentId: string, thread?: string) {
+    return (await this.call(
+      "agentContext",
+      thread ? [agentId, thread] : [agentId],
+    )) as AgentContext;
+  }
+  async manage(command: ManagementCommand, revision: string) {
+    await this.call("manage", [command, revision]);
+  }
+  async received(command: string, kind: "ticket" | "turn") {
+    return (await this.call("receipt", [command, kind])) === true;
+  }
+  // Check the original receipt before retrying an uncertain command. The
+  // live revision and comment position may have advanced since it was sent.
+  async retryChange(command: string, action: Action) {
+    if (!(await this.received(command, "ticket")))
+      await this.change(command, action);
   }
   async change(command: string, action: Action) {
     accept.parse(

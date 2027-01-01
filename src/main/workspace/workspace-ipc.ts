@@ -1,3 +1,4 @@
+import type { HostActions } from "./management";
 import { DesktopConnections } from "./connections";
 import {
   app,
@@ -58,11 +59,88 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
     for (const topic of topics)
       window.webContents.send("workspace:changed:" + topic);
   };
+  const actions: HostActions = {
+    async confirmOffice(office, device, command) {
+      if (remote.scope) return false;
+      const title =
+        command.type === "remove"
+          ? "Permanently delete this office, including all conversations, tickets and files?"
+          : "Allow this phone to change the desktop?";
+      const detail = [
+        device,
+        office,
+        command.type,
+        "name" in command ? command.name : "",
+        command.type === "language" ? command.language : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const result = await dialog.showMessageBox(activeWindow(), {
+        type: "warning",
+        message: title,
+        detail,
+        buttons: [
+          "Cancel",
+          command.type === "remove" ? "Delete office" : "Allow",
+        ],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      return !remote.scope && result.response === 1;
+    },
+    reload: () => activeWindow().webContents.reload(),
+    language: (code) =>
+      activeWindow().webContents.send("workspace:language", code),
+    async pickProject() {
+      const result = await dialog.showOpenDialog(activeWindow(), {
+        properties: ["openDirectory", "createDirectory"],
+      });
+      if (result.canceled || !result.filePaths[0]) return null;
+      const project = await realpath(result.filePaths[0]);
+      const root = await realpath(directory.root);
+      if (
+        project === root ||
+        project.startsWith(root + sep) ||
+        root.startsWith(project + sep)
+      )
+        throw new Error("Cannot share Office Bot data");
+      return project;
+    },
+    async showTicketFolder({ store, dataDir }, id) {
+      const project = store.work.tickets.get(id).worktreeProject;
+      if (!project || !store.locations().projects.includes(project))
+        throw new Error("Missing project");
+      const tree = await ticketCheckout(dataDir, project, id, false);
+      if (!tree || (await shell.openPath(tree.directory)))
+        throw new Error("Worktree unavailable");
+    },
+    async showSharedFolder({ dataDir }, path) {
+      if (path !== undefined) {
+        shell.showItemInFolder(await sharedFilePath(dataDir, path));
+        return;
+      }
+      const error = await shell.openPath(sharedDirectory(dataDir));
+      if (error) throw new Error(error);
+    },
+    async addSharedFiles({ dataDir, changed }, authorize) {
+      const selection = await dialog.showOpenDialog(activeWindow(), {
+        properties: ["openFile", "multiSelections"],
+      });
+      if (selection.canceled) return null;
+      authorize();
+      try {
+        return await importSharedFiles(dataDir, selection.filePaths);
+      } finally {
+        changed("files");
+      }
+    },
+  };
   const remote = new DesktopConnections(
     directory.root,
     changed,
     () => activeWindow().webContents.reload(),
     () => windowFor()?.webContents.send("workspace:reconnected"),
+    actions,
   );
   const localNotify: NotifyWorkspace = (...topics) => {
     if (!remote.scope) changed(...topics);
@@ -207,49 +285,17 @@ export function registerWorkspace(windowFor: () => BrowserWindow | null) {
   );
   scoped("addProject", async ({ store, changed }, address, team, select) => {
     store.checkAddress(address);
-    const result = await dialog.showOpenDialog(activeWindow(), {
-      properties: ["openDirectory", "createDirectory"],
-    });
-    if (result.canceled || !result.filePaths[0]) return null;
-    const project = await realpath(result.filePaths[0]);
-    const root = await realpath(directory.root);
-    if (
-      project === root ||
-      project.startsWith(root + sep) ||
-      root.startsWith(project + sep)
-    )
-      throw new Error("Cannot share Office Bot data");
+    const project = await actions.pickProject();
+    if (!project) return null;
     const locations = store.addProject(address, project, team, select);
     if (select) changed(chatTopic(address.agentId), "history");
     return locations;
   });
-  scoped("showTicketFolder", async ({ store, dataDir }, id) => {
-    const project = store.work.tickets.get(id).worktreeProject;
-    if (!project || !store.locations().projects.includes(project))
-      throw new Error("Missing project");
-    const tree = await ticketCheckout(dataDir, project, id, false);
-    if (!tree || (await shell.openPath(tree.directory)))
-      throw new Error("Worktree unavailable");
-  });
-  scoped("showSharedFolder", async ({ dataDir }, path) => {
-    if (path !== undefined) {
-      shell.showItemInFolder(await sharedFilePath(dataDir, path));
-      return;
-    }
-    const error = await shell.openPath(sharedDirectory(dataDir));
-    if (error) throw new Error(error);
-  });
-  scoped("addSharedFiles", async ({ dataDir, changed }) => {
-    const selection = await dialog.showOpenDialog(activeWindow(), {
-      properties: ["openFile", "multiSelections"],
-    });
-    if (selection.canceled) return null;
-    try {
-      return await importSharedFiles(dataDir, selection.filePaths);
-    } finally {
-      changed("files");
-    }
-  });
+  scoped("showTicketFolder", actions.showTicketFolder);
+  scoped("showSharedFolder", actions.showSharedFolder);
+  scoped("addSharedFiles", (runtime) =>
+    actions.addSharedFiles(runtime, () => {}),
+  );
   scoped("chooseTicketFiles", async ({ store }, key, draft) => {
     const selection = await dialog.showOpenDialog(activeWindow(), {
       properties: ["openFile", "multiSelections"],

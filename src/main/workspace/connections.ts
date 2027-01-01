@@ -33,6 +33,7 @@ import type {
 } from "#shared/workspace/bridge";
 import type { WorkspaceChange } from "#shared/workspace/directory";
 import type { WorkspaceHost } from "./host";
+import type { HostActions } from "./management";
 import { serveOffice } from "./remote";
 import { localRoute, type LocalRoute } from "@office-bot/host/lan";
 import { bonjourName, wifiAddress } from "./wifi";
@@ -72,6 +73,7 @@ export class DesktopConnections {
     private readonly changed: NotifyWorkspace,
     private readonly reload: () => void,
     private readonly reconnect: () => void,
+    private readonly actions: HostActions,
   ) {
     this.path = join(root, "paired-hosts.bin");
     this.sharing = join(root, "sharing.json");
@@ -212,7 +214,7 @@ export class DesktopConnections {
   }
 
   private async share(host: WorkspaceHost, route: string | LocalRoute) {
-    const local = serveOffice(host, route);
+    const local = serveOffice(host, route, [], this.actions);
     this.local = local;
     try {
       await local.server.listen(defaultPort);

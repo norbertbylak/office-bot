@@ -14,6 +14,12 @@
 - **UI.** Check mouse and keyboard paths, focus and Chromium accessible names. Verify English defaults and Polish translations. Look for lost drafts, stale state and duplicate effects.
 - **Delivery.** Check dependency and lockfile changes, asset sources, licenses and package contents. Review CI permissions and ensure untrusted changes cannot access release credentials.
 
+## Scope and routing
+
+Keep the reviewer profile and workflow steps focused on the assigned scope. Reference this guide for the verdict and routing. A scheduled review skips draft PRs. For a manual review, accept a draft only when the owner explicitly targets it. Validate the repository, PR number and current head before reviewing. A workflow with its own selection script must opt into the manual target using [run input](workflows.md).
+
+For overlapping work, review the combined revision and test the transitions across the affected features. Passing checks on separate branches cannot verify integration. Report **APPROVE** to the requester without creating implementation work. Only actionable blockers justify a change request.
+
 ## Weigh the evidence
 
 Match CI results to the reviewed SHA. Check `pnpm check`, `pnpm build` and a test that would catch the specific regression. For main, preload or packaging changes, check `pnpm package`, unpacked startup and `pnpm test:desktop` on macOS. For UI changes, inspect sanitized screenshots and input paths from a disposable profile. Follow [contributor verification](../CONTRIBUTING.md#local-checks).

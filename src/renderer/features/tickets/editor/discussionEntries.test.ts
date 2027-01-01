@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Ticket, TicketQuestion } from "#shared/work/tickets";
-import { discussionEntries } from "./discussionEntries";
+import { discussionEntries } from "#shared/work/discussionEntries";
 
 it("shows a stored result exactly once and keeps the outstanding question out of the reply history", () => {
   const question: TicketQuestion = {

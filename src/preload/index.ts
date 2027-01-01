@@ -95,4 +95,10 @@ const bridge: WorkspaceBridge = {
     };
   },
 };
+ipcRenderer.on("workspace:language", (_event, language: unknown) => {
+  if (language === "en" || language === "pl")
+    window.dispatchEvent(
+      new CustomEvent("office-language", { detail: language }),
+    );
+});
 contextBridge.exposeInMainWorld("officeBot", bridge);

@@ -3,11 +3,11 @@ import { Alert } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { OfficeClient } from "@office-bot/client";
 import { session, type Session, z } from "@office-bot/shared";
-import type { Draft } from "../chats/Composer";
+import { Drafts } from "../drafts";
 import { t } from "../strings";
 import { pinned } from "../lan";
 import { watchTickets } from "./notifications";
-import type { Tab } from "./OfficeNavigation";
+import type { Page } from "./OfficeNavigation";
 
 const storeKey = "office.sessions.v1";
 const savedOffices = z.array(z.object({ grant: session, name: z.string() }));
@@ -15,7 +15,7 @@ const savedOffices = z.array(z.object({ grant: session, name: z.string() }));
 export interface SavedOffice {
   grant: Session;
   name: string;
-  drafts: Map<string, Draft>;
+  drafts: Drafts;
 }
 
 export function officeKey({
@@ -25,16 +25,30 @@ export function officeKey({
   return host + ":" + workspace;
 }
 
+function draftsFor(grant: Session) {
+  return new Drafts("office.drafts." + grant.host + "." + grant.workspace);
+}
+
 async function restoreOffices(): Promise<SavedOffice[]> {
   const value = await SecureStore.getItemAsync(storeKey);
   const rows = value ? savedOffices.parse(JSON.parse(value)) : [];
 
-  return rows.map((row) => ({ ...row, drafts: new Map<string, Draft>() }));
+  return Promise.all(
+    rows.map(async (row) => {
+      const drafts = draftsFor(row.grant);
+      try {
+        await drafts.restore();
+      } catch {
+        Alert.alert(t.draftError);
+      }
+      return { ...row, drafts };
+    }),
+  );
 }
 
 export function useOffices() {
   const [offices, setOffices] = useState<SavedOffice[]>();
-  const [page, setPage] = useState<Tab | "offices" | "pairing">("chats");
+  const [page, setPage] = useState<Page>("chats");
   const [notification, setNotification] = useState<{
     office: SavedOffice;
     ticket: number;
@@ -68,7 +82,7 @@ export function useOffices() {
   }, []);
 
   async function update(next: SavedOffice[]) {
-    // Store only grants and names. Message drafts stay in memory per office.
+    // Draft writes never rewrite the device grants.
     await SecureStore.setItemAsync(
       storeKey,
       JSON.stringify(next.map(({ grant, name }) => ({ grant, name }))),
@@ -86,7 +100,13 @@ export function useOffices() {
     );
 
     await update([
-      { grant, name: office.name, drafts: new Map() },
+      {
+        grant,
+        name: office.name,
+        drafts:
+          offices?.find((item) => officeKey(item.grant) === officeKey(grant))
+            ?.drafts ?? draftsFor(grant),
+      },
       ...(others ?? []),
     ]);
   }
@@ -103,6 +123,7 @@ export function useOffices() {
       Alert.alert(t.fail);
       return;
     }
+    await item.drafts.forget().catch(() => Alert.alert(t.draftError));
     // Forgetting works even when the host is offline.
     await new OfficeClient(item.grant, pinned)
       .call("disconnect")

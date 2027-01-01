@@ -23,8 +23,7 @@ const question = z.strictObject({
 
 const reply = z.string();
 const tickets = z.array(ticket);
-const chat = {
-  workflow: workflow.nullable(),
+const conversation = {
   reply,
   memories: z.array(
     z.strictObject({
@@ -35,6 +34,7 @@ const chat = {
   tickets,
   approvalTitle: z.string().nullable(),
 };
+const chat = { workflow: workflow.nullable(), ...conversation };
 const step = { reply, outcome: z.enum(["done", "blocked"]) };
 const revision = { ...step, question: question.nullable() };
 
@@ -42,6 +42,7 @@ export const answerFormats = {
   repair: format(
     z.strictObject({ reply, dependencies: z.array(z.array(z.string())) }),
   ),
+  mobile: format(z.strictObject({ ...conversation, tool: officeTools.mobile })),
   chat: format(z.strictObject({ ...chat, tool: officeTools.chat })),
   manager: format(
     z.strictObject({

@@ -26,6 +26,7 @@ const run: OfficeTool = {
   name: "control_workflow",
   id: 1,
   action: "run",
+  input: null,
   runId: null,
 };
 const update = {

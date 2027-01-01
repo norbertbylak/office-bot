@@ -11,6 +11,26 @@ import {
 const assignment = [...collaboration, useProject] as const;
 const chat = [...assignment, ...interactive] as const;
 
+// Enforce the device grant before intermediate writes and manager delegation.
+export const mobileTools = new Set<string>([
+  "ask_agent",
+  "search_tickets",
+  "read_tickets",
+  "attach_files",
+  "comment_ticket",
+  "plan_ticket",
+  "update_tickets",
+  "control_ticket",
+  "search_guidance",
+  "search_memory",
+  "list_shared",
+  "read_shared",
+  "read_agent",
+  "search_history",
+  "read_chat",
+  "read_review",
+] satisfies z.infer<(typeof chat)[number]>["name"][]);
+
 const setState = tool(
   "set_workflow_state",
   "Stage one string value for this workflow. Null removes it. Changes persist only after the entire run succeeds.",
@@ -18,6 +38,9 @@ const setState = tool(
 );
 
 const loops = {
+  mobile: z
+    .union(chat.filter((item) => mobileTools.has(item.shape.name.value)))
+    .nullable(),
   chat: z.union([...chat, delegate]).nullable(),
   manager: z.union([...chat, createAgents, requestAccess]).nullable(),
   ticket: z.union(assignment).nullable(),

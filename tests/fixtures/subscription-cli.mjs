@@ -245,7 +245,9 @@ if (args.includes("status")) {
       }
       const attempt = (attempts.get(key) ?? 0) + 1;
       attempts.set(key, attempt);
-      if (scripted?.networkFailure && !context.retry) {
+      // A resumed session can retain the previous request's retry in context.
+      // Only a retry of this input can recover its simulated network failure.
+      if (scripted?.networkFailure && !input?.retry) {
         if (scripted.fileChanged)
           emitItem({ id: "changed", type: "fileChange" });
         const error = { message: "ECONNRESET" };

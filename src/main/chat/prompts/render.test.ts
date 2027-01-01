@@ -9,6 +9,7 @@ it("expands trusted sections once and preserves user placeholders and replacemen
   };
   const modes: PromptMode[] = [
     "chat",
+    "mobile",
     "manager",
     "peer",
     "delegated",

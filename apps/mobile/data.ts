@@ -12,7 +12,7 @@ import {
   OfficeClient,
   type ConnectionState,
 } from "@office-bot/client";
-import { type Event } from "@office-bot/shared";
+import { RemoteError, type Event } from "@office-bot/shared";
 import { explain } from "./strings";
 
 export function useConnection(client: OfficeClient) {
@@ -39,6 +39,7 @@ export function useConnection(client: OfficeClient) {
     let close = client.subscribe(refresh, setStatus);
     const subscription = AppState.addEventListener("change", (state) => {
       close();
+      setStatus("offline");
       if (state === "active") close = client.subscribe(refresh, setStatus);
     });
     return () => {
@@ -61,6 +62,17 @@ export function useLive<T>(load: () => Promise<T>, live: Live, topic: string) {
           function refresh(event?: Event) {
             if (
               !event ||
+              (topic === "management" &&
+                event.topics.some((t) =>
+                  [
+                    "board",
+                    "team",
+                    "requests",
+                    "progress",
+                    "memory",
+                    "history",
+                  ].includes(t),
+                )) ||
               event.topics.includes(topic) ||
               (topic === "summary" &&
                 event.topics.some((t) =>
@@ -74,12 +86,26 @@ export function useLive<T>(load: () => Promise<T>, live: Live, topic: string) {
         },
         load,
         topic,
+        true,
       ),
     [load, subscribe, topic],
   );
   const snapshot = useSyncExternalStore(store.subscribe, store.read);
   return {
     data: snapshot.data,
-    error: snapshot.failed ? explain(snapshot.error) : "",
+    ready:
+      !!snapshot.data &&
+      live.status === "online" &&
+      !snapshot.stale &&
+      !snapshot.failed,
+    error:
+      snapshot.failed &&
+      !(
+        live.status !== "online" &&
+        snapshot.error instanceof RemoteError &&
+        snapshot.error.reason === "offline"
+      )
+        ? explain(snapshot.error)
+        : "",
   };
 }

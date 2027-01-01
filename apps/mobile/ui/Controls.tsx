@@ -1,3 +1,4 @@
+import { createContext, useContext } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import Feather from "@expo/vector-icons/Feather";
 import {
@@ -10,7 +11,7 @@ import {
 } from "react-native";
 import { t } from "../strings";
 import { Avatar } from "./Avatar";
-import { colors, shared } from "./theme";
+import { avatarSize, colors, shared, target } from "./theme";
 
 interface ButtonProps {
   title: string;
@@ -63,6 +64,13 @@ export function Field({ style, ...props }: TextInputProps) {
   );
 }
 
+export const DetailContext = createContext<{
+  office: string;
+  other: "chats" | "tickets";
+  switchTab: () => void;
+  openMenu: () => void;
+} | null>(null);
+
 interface HeaderProps {
   title: string;
   avatar?: number;
@@ -78,32 +86,55 @@ export function Header({
   back,
   children,
 }: HeaderProps) {
+  const detail = useContext(DetailContext);
+  const caption = [...new Set([subtitle, detail?.office].filter(Boolean))].join(
+    " · ",
+  );
+
   return (
-    <View style={[shared.row, shared.head]}>
+    <View style={[shared.row, shared.head, detail && styles.detail]}>
       <Button icon="chevron-left" title={t.back} compact onPress={back} />
-      {avatar !== undefined && <Avatar name={title} index={avatar} size={38} />}
+      {avatar !== undefined && (
+        <Avatar name={title} index={avatar} size={avatarSize.header} />
+      )}
       <View style={shared.flex}>
-        <Text numberOfLines={1} style={shared.heading}>
+        <Text numberOfLines={2} style={shared.heading}>
           {title}
         </Text>
-        {!!subtitle && (
-          <Text numberOfLines={1} style={shared.caption}>
-            {subtitle}
+        {!!caption && (
+          <Text
+            accessibilityRole={detail ? "button" : undefined}
+            onPress={detail?.openMenu}
+            numberOfLines={1}
+            style={shared.caption}
+          >
+            {caption}
           </Text>
         )}
       </View>
       {children}
+      {detail && (
+        <Button
+          title={t[detail.other]}
+          compact
+          icon={detail.other === "chats" ? "message-circle" : "check-square"}
+          onPress={detail.switchTab}
+        />
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  detail: { gap: 6, paddingVertical: 4, paddingHorizontal: 8 },
   button: {
     ...shared.row,
     ...shared.center,
-    minHeight: 46,
-    minWidth: 46,
+    minHeight: target,
+    minWidth: target,
+    maxWidth: "100%",
     paddingHorizontal: 16,
+    paddingVertical: 8,
     backgroundColor: colors.panel,
     borderRadius: 16,
   },
@@ -118,6 +149,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
     backgroundColor: colors.panel,
     borderRadius: 16,
-    minHeight: 48,
+    minHeight: target,
   },
 });

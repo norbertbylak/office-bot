@@ -91,7 +91,9 @@ export function outputQuestion(
 
 export function canAnswer(
   question: Pick<TicketQuestion, "requestType" | "suggestions" | "isOutput">,
-  reply: TicketReply,
+  reply: Pick<TicketReply, "choice" | "comment"> & {
+    files?: readonly { name: string }[];
+  },
 ) {
   const { choice, comment } = reply;
   if (reply.files?.length && question.requestType !== "materials") return false;
@@ -131,15 +133,18 @@ export function answerQuestion(
   };
 }
 
+export function canResume(ticket: Ticket) {
+  return (
+    ticket.status === "blocked" &&
+    !ticket.approval &&
+    !rejected(ticket) &&
+    !!ticket.agentId &&
+    ticket.agentId !== officeOwnerId
+  );
+}
+
 export function resumeTicket(ticket: Ticket): Partial<Ticket> {
-  if (
-    ticket.status !== "blocked" ||
-    ticket.approval ||
-    rejected(ticket) ||
-    !ticket.agentId ||
-    ticket.agentId === officeOwnerId
-  )
-    throw new Error("Cannot resume ticket");
+  if (!canResume(ticket)) throw new Error("Cannot resume ticket");
   return { status: "todo" };
 }
 

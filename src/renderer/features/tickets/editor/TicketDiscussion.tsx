@@ -16,7 +16,7 @@ import { PetPortrait } from "../../../shared/avatars/PetPortrait";
 import { MarkdownReply } from "../../../shared/markdown/MarkdownReply";
 import { useDraft } from "../../../shared/workspace/drafts";
 import { useWorkAction, WorkError } from "../../../shared/work/WorkUI";
-import { discussionEntries } from "./discussionEntries";
+import { discussionEntries } from "#shared/work/discussionEntries";
 import { TicketFiles } from "./TicketFiles";
 import { TicketComposer } from "./TicketComposer";
 

@@ -184,7 +184,13 @@ it("does not accept an approved workflow that reports success without writing th
     })
     .mockResolvedValueOnce({
       reply: "Enabling",
-      tool: { name: "control_workflow", id: 1, action: "resume", runId: null },
+      tool: {
+        name: "control_workflow",
+        id: 1,
+        action: "resume",
+        input: null,
+        runId: null,
+      },
     })
     .mockResolvedValueOnce({ reply: "Enabled" })
     .mockResolvedValueOnce({ reply: "SYNC-8492 resolved", outcome: "done" })

@@ -88,6 +88,9 @@ export class ConversationRepository {
           WHERE t.thread=h.id AND (
             $ticket IN (SELECT value FROM json_each(c.tickets))
             OR t.id=(SELECT json_extract(data,'$.source') FROM tickets WHERE id=$ticket)
+            OR EXISTS (SELECT 1 FROM turn_work w, json_each(w.steps) step,
+              json_each(step.value,'$.updatedTicketIds') changed
+              WHERE w.turn=t.id AND changed.value=$ticket)
           )
         ))
         ORDER BY CASE WHEN $ticket IS NOT NULL THEN (
@@ -120,6 +123,30 @@ export class ConversationRepository {
           draftFile: String(row.draftFile),
         }),
       }));
+  }
+
+  // Use turn order for stable paging even when a new message arrives.
+  *messages(before?: string) {
+    const rows = this.db
+      .prepare(
+        `
+      SELECT t.id,t.thread,t.text,t.reply,c.automatic,c.tickets,w.started_at,
+        t.rowid=(SELECT max(u.rowid) FROM turns u WHERE u.thread=t.thread) AS latest
+      FROM turns t JOIN turn_context c ON c.turn=t.id JOIN turn_work w ON w.turn=t.id
+      WHERE t.rowid < COALESCE((SELECT rowid FROM turns WHERE id=?),9223372036854775807)
+      ORDER BY t.rowid DESC`,
+      )
+      .iterate(before ?? null);
+    for (const row of rows) {
+      yield {
+        id: String(row.id),
+        thread: String(row.thread),
+        text: this.messageText(row),
+        reply: String(row.reply),
+        at: Number(row.started_at),
+        latest: !!row.latest,
+      };
+    }
   }
 
   search(address: ChatAddress, query: string, offset: number) {

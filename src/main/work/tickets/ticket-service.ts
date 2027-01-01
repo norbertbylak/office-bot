@@ -14,6 +14,7 @@ import {
 } from "#shared/work/decision";
 import type { Revision } from "#shared/work/revision";
 import {
+  hasAgent,
   ticketLimits,
   ticketLocked,
   rejected,
@@ -47,6 +48,8 @@ import { recoveryFor } from "./recovery";
 import type { TicketJob } from "../job";
 import { TicketRecords } from "../records";
 import { ticketTitle, validateStatuses, validateTicket } from "../validation";
+
+export class AgentRequired extends Error {}
 
 export class TicketService {
   readonly tickets: TicketRecords;
@@ -350,9 +353,9 @@ export class TicketService {
   queue(references: Revision[]) {
     for (const ref of references) {
       const item = this.tickets.current(ref);
+      if (!hasAgent(item.agentId))
+        throw new AgentRequired("Assign an agent before starting work");
       if (
-        !item.agentId ||
-        item.agentId === officeOwnerId ||
         item.status !== "backlog" ||
         !item.project ||
         !this.access.canUse({ agentId: item.agentId, project: item.project })

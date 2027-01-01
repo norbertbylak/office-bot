@@ -460,6 +460,7 @@ interface DevicesProps {
 function Devices({ office, remote }: DevicesProps) {
   const { t } = useTranslation();
   const [state, setState] = useState<PairingState>();
+  const [grant, setGrant] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<"wifi" | "other">();
 
@@ -586,7 +587,51 @@ function Devices({ office, remote }: DevicesProps) {
                   </span>
                   <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">
                     {device.name}
+                    <small className="block text-muted">
+                      {device.id.slice(0, 8)}
+                    </small>
                   </span>
+                  {grant === device.id && !device.management ? (
+                    <div className="flex-1 text-xs">
+                      <p>{t("remote.managementHint", { office })}</p>
+                      <Button
+                        disabled={busy}
+                        onClick={() => {
+                          setGrant(undefined);
+                          void apply({
+                            type: "management",
+                            id: device.id,
+                            enabled: true,
+                          });
+                        }}
+                      >
+                        {t("remote.approve")}
+                      </Button>
+                      <Button tone="ghost" onClick={() => setGrant(undefined)}>
+                        {t("station.cancel")}
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      tone="ghost"
+                      disabled={busy}
+                      onClick={() =>
+                        device.management
+                          ? void apply({
+                              type: "management",
+                              id: device.id,
+                              enabled: false,
+                            })
+                          : setGrant(device.id)
+                      }
+                    >
+                      {t(
+                        device.management
+                          ? "remote.stopManagement"
+                          : "remote.management",
+                      )}
+                    </Button>
+                  )}
                   <Button
                     disabled={busy}
                     tone="ghost"

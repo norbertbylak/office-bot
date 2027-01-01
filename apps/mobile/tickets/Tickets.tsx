@@ -1,10 +1,12 @@
-import { useCallback, useState, type ReactNode } from "react";
+import type { ChatTarget, TicketScreen as Screen } from "../offices/routes";
+import { useLayoutEffect, useRef, useCallback, type ReactNode } from "react";
 import { Text, View } from "react-native";
-import { randomUUID } from "expo-crypto";
-import { pendingCommand, type OfficeClient } from "@office-bot/client";
-import type { Action, Summary, Ticket } from "@office-bot/shared";
+import { useSubmission } from "./useSubmission";
+import type { Drafts } from "../drafts";
+import { type OfficeClient } from "@office-bot/client";
+import type { Summary } from "@office-bot/shared";
 import { useLive, type Live } from "../data";
-import { explain } from "../strings";
+import { t } from "../strings";
 import { Header } from "../ui/Controls";
 import { shared } from "../ui/theme";
 import { TicketDetails } from "./TicketDetails";
@@ -16,15 +18,14 @@ interface TicketsProps {
   client: OfficeClient;
   live: Live;
   summary: Summary;
-  initialTicket?: number;
+  officeReady: boolean;
+  drafts: Drafts;
+  screen: Screen;
+  visible: boolean;
+  onChat: (target: ChatTarget) => void;
+  onOpen: (screen: Exclude<Screen, { kind: "list" }>) => void;
+  onBack: () => void;
 }
-
-// Pin the revision that was opened for editing, even if a newer one arrives.
-type Screen =
-  | { kind: "list" }
-  | { kind: "details"; id: number }
-  | { kind: "edit"; original?: Ticket };
-
 function selectedTicket(screen: Screen) {
   if (screen.kind === "edit") {
     return screen.original?.id;
@@ -33,71 +34,76 @@ function selectedTicket(screen: Screen) {
   return screen.kind === "details" ? screen.id : undefined;
 }
 
-export function Tickets({
+export function Tickets(props: TicketsProps) {
+  const { client, live, summary, drafts, officeReady, onOpen } = props;
+  if (props.screen.kind === "list") {
+    return (
+      <TicketList
+        client={client}
+        live={live}
+        agents={summary.agents}
+        device={summary.deviceId}
+        drafts={drafts}
+        officeReady={officeReady}
+        onNew={() => onOpen({ kind: "edit" })}
+        onOpen={(id) => onOpen({ kind: "details", id })}
+      />
+    );
+  }
+
+  return <TicketPage {...props} screen={props.screen} />;
+}
+
+function TicketPage({
   client,
   live,
   summary,
-  initialTicket,
-}: TicketsProps) {
-  const [screen, setScreen] = useState<Screen>(
-    initialTicket ? { kind: "details", id: initialTicket } : { kind: "list" },
-  );
-  const [offset, setOffset] = useState(0);
-  const [filter, setFilter] = useState("");
-  const [failure, setFailure] = useState("");
-  const [sending, setSending] = useState(false);
-  const [submission] = useState(() => pendingCommand(randomUUID));
+  officeReady,
+  drafts,
+  screen,
+  onOpen,
+  onChat,
+  onBack: back,
+  visible,
+}: TicketsProps & { screen: Exclude<Screen, { kind: "list" }> }) {
+  const offset = 0;
+  const currentBack = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => {
+    currentBack.current = visible ? back : undefined;
+
+    return () => {
+      currentBack.current = undefined;
+    };
+  }, [visible, back]);
   const selected = selectedTicket(screen);
-  const load = useCallback(
-    () => client.tickets(offset, selected),
-    [client, offset, selected],
+  const load = useCallback(async () => {
+    const page = await client.tickets(offset, selected);
+    drafts.cacheBoard(offset, selected, page);
+
+    return page;
+  }, [client, drafts, offset, selected]);
+  const { data, error, ready } = useLive(load, live, "board");
+  const board = data ?? drafts.cachedBoard(offset, selected);
+  const {
+    notice,
+    busy,
+    submit: onSave,
+  } = useSubmission(
+    client,
+    live,
+    drafts,
+    ready && officeReady,
+    summary.deviceId,
+    () => currentBack.current?.(),
   );
-  const { data: board, error } = useLive(load, live, "board");
-  const busy = sending || live.status !== "online";
-
-  function back() {
-    setScreen({ kind: "list" });
-    setFailure("");
-    submission.clear();
-  }
-
-  async function save(action: Action) {
-    if (busy) {
-      return;
-    }
-    setSending(true);
-    try {
-      await client.change(submission.idFor(action), action);
-      back();
-    } catch (error) {
-      setFailure(explain(error));
-    } finally {
-      setSending(false);
-      live.refresh();
-    }
-  }
-
-  const onSave = (action: Action) => void save(action);
   let content: ReactNode;
   switch (screen.kind) {
-    case "list":
-      content = (
-        <TicketList
-          board={board}
-          agents={summary.agents}
-          offset={offset}
-          filter={filter}
-          onFilter={setFilter}
-          onPage={setOffset}
-          onNew={() => setScreen({ kind: "edit" })}
-          onOpen={(id) => setScreen({ kind: "details", id })}
-        />
-      );
-      break;
     case "edit":
       content = (
         <TicketEditor
           ticket={screen.original}
+          goals={board?.goals ?? []}
+          drafts={drafts}
           statuses={board?.statuses ?? []}
           agents={summary.agents}
           onBack={back}
@@ -110,25 +116,36 @@ export function Tickets({
       const ticket = board?.tickets.find((item) => item.id === screen.id);
       content = ticket ? (
         <TicketDetails
-          key={[ticket.id, ticket.version, ticket.position].join("-")}
+          key={ticket.id}
+          drafts={drafts}
+          client={client}
+          office={summary.office.name}
           ticket={ticket}
           status={ticketStatus(ticket, board)}
           agents={summary.agents}
           busy={busy}
           onSave={onSave}
           onBack={back}
-          onEdit={() => setScreen({ kind: "edit", original: ticket })}
+          onChat={onChat}
+          onOpen={(id) => onOpen({ kind: "details", id })}
+          onEdit={() => onOpen({ kind: "edit", original: ticket })}
         />
       ) : (
-        <Header title={"TASK-" + screen.id} back={back} />
+        <>
+          <Header title={"TASK-" + screen.id} back={back} />
+          {ready && <Text style={shared.error}>{t.unavailable}</Text>}
+        </>
       );
     }
   }
 
   return (
     <View style={shared.flex}>
-      {!!(failure || error) && (
-        <Text style={shared.error}>{failure || error}</Text>
+      {notice}
+      {!!error && (
+        <Text onPress={() => live.refresh()} style={shared.error}>
+          {error} · {t.retry}
+        </Text>
       )}
       {content}
     </View>

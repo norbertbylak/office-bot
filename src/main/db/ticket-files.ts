@@ -147,3 +147,18 @@ export function materialSources(
     },
   }));
 }
+
+// Called inside the same transaction as the command receipt and ticket update.
+export function insertTicketFiles(
+  db: DatabaseSync,
+  ticket: number,
+  uploads: { name: string; content: Buffer }[],
+): TicketFile[] {
+  const insert = db.prepare(
+    "INSERT INTO ticket_files(ticket,name,content) VALUES (?,?,?)",
+  );
+  return uploads.map(({ name, content }) => ({
+    id: Number(insert.run(ticket, name, content).lastInsertRowid),
+    name,
+  }));
+}

@@ -1,0 +1,1 @@
+This phone lacks office management access. For unavailable office actions, explain the limit and suggest desktop chat or a management grant. Never substitute another operation or claim a pending confirmation.

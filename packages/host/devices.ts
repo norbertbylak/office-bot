@@ -27,6 +27,7 @@ interface Offer {
 
 export class Devices {
   private db: DatabaseSync;
+  private readonly managers = new Set<string>();
   private offer: Offer | undefined;
   readonly host: string;
   readonly origin: string;
@@ -118,17 +119,40 @@ export class Devices {
   cancel() {
     this.offer = undefined;
   }
+  // Management is opt-in for one paired phone and ends when sharing stops.
+  manage(workspace: string, id: string, enabled: boolean) {
+    if (
+      !this.devices().some(
+        (d) => d.id === id && d.role === "mobile" && d.workspace === workspace,
+      )
+    )
+      throw new RemoteError("denied");
+    if (enabled) this.managers.add(id);
+    else this.managers.delete(id);
+  }
+
+  manages(id: string) {
+    return this.managers.has(id);
+  }
+
   authenticate(token: string) {
     const device = this.db
       .prepare("SELECT id,name,role,workspace FROM devices WHERE digest=?")
       .get(digest(token));
     if (!device) throw new RemoteError("denied");
-    return device as unknown as Device;
+    return {
+      ...device,
+      management: this.manages(String(device.id)),
+    } as unknown as Device;
   }
   devices() {
     return this.db
       .prepare("SELECT id,name,workspace,role FROM devices")
-      .all() as unknown as Device[];
+      .all()
+      .map((row) => ({
+        ...row,
+        management: this.manages(String(row.id)),
+      })) as unknown as Device[];
   }
   notifications(id: string) {
     return Boolean(
@@ -147,9 +171,11 @@ export class Devices {
       .map((row) => String(row.push));
   }
   revoke(id: string) {
+    this.managers.delete(id);
     this.db.prepare("DELETE FROM devices WHERE id=?").run(id);
   }
   close() {
+    this.managers.clear();
     this.db.close();
   }
 }
