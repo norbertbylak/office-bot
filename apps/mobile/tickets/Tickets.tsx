@@ -71,7 +71,7 @@ export function Tickets({
     };
   }, [visible, onBack]);
 
-  async function save(action: Action) {
+  async function save(action: Action, onAccepted?: () => void) {
     if (busy) {
       return;
     }
@@ -79,6 +79,7 @@ export function Tickets({
     try {
       await client.change(submission.idFor(action), action);
       submission.clear();
+      onAccepted?.();
       currentBack.current?.();
     } catch (error) {
       setFailure(explain(error));
@@ -88,7 +89,8 @@ export function Tickets({
     }
   }
 
-  const onSave = (action: Action) => void save(action);
+  const onSave = (action: Action, onAccepted?: () => void) =>
+    void save(action, onAccepted);
   let content: ReactNode;
   switch (screen.kind) {
     case "list":
@@ -121,7 +123,7 @@ export function Tickets({
       const ticket = board?.tickets.find((item) => item.id === screen.id);
       content = ticket ? (
         <TicketDetails
-          key={[ticket.id, ticket.version, ticket.position].join("-")}
+          key={[ticket.id, ticket.version].join("-")}
           ticket={ticket}
           status={ticketStatus(ticket, board)}
           agents={summary.agents}

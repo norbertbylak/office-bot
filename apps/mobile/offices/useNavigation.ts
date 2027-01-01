@@ -24,6 +24,7 @@ export function useNavigation(
   { page, onNavigate, notification }: NavigationProps,
 ) {
   const [routes, setRoutes] = useState<Route[]>([]);
+  const [previousPage, setPreviousPage] = useState(page);
   const [handled, setHandled] = useState<string>();
   const [opening, setOpening] = useState(false);
   const [failure, setFailure] = useState<{
@@ -33,7 +34,12 @@ export function useNavigation(
   const request = useRef(0);
   const active = page === "offices" ? undefined : current(routes, page);
 
+  if (previousPage !== page) setPreviousPage(page);
+
   if (notification && notification.id !== handled) {
+    // The notification selects Tickets in the same update. Back needs the page it replaced.
+    const source =
+      previousPage === "offices" ? undefined : current(routes, previousPage);
     setHandled(notification.id);
     setRoutes(
       openRoute(
@@ -42,7 +48,7 @@ export function useNavigation(
           tab: "tickets",
           screen: { kind: "details", id: notification.ticket },
         },
-        active,
+        source,
       ),
     );
     setFailure(undefined);

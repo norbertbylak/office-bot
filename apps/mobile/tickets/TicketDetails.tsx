@@ -13,7 +13,7 @@ import { Choice, Owner } from "./TicketFields";
 interface TicketActionProps {
   ticket: Ticket;
   busy: boolean;
-  onSave: (action: Action) => void;
+  onSave: (action: Action, onAccepted?: () => void) => void;
 }
 
 function TicketAction({ ticket, busy, onSave }: TicketActionProps) {
@@ -85,12 +85,15 @@ function TicketReply({ ticket, choice, onSave, busy }: ReplyProps) {
     if (question) {
       onSave({ type: "answerTicket", current, reply });
     } else {
-      onSave({
-        type: "comment",
-        current,
-        text: comment,
-        position: ticket.position,
-      });
+      onSave(
+        {
+          type: "comment",
+          current,
+          text: comment,
+          position: ticket.position,
+        },
+        () => setComment((value) => (value === comment ? "" : value)),
+      );
     }
   }
 
@@ -152,6 +155,7 @@ export function TicketDetails({
         )}
       </Header>
       <ScrollView
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         keyboardDismissMode="on-drag"
         contentContainerStyle={shared.body}
         keyboardShouldPersistTaps="handled"
